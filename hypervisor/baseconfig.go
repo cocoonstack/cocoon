@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	defaultSocketWaitTimeout    = 5 * time.Second
-	defaultTerminateGracePeriod = 5 * time.Second
+	defaultSocketWaitSeconds     = 5
+	defaultTerminateGraceSeconds = 5
 )
 
 // BaseConfig holds the directory layout, binary and timeout defaults shared by all hypervisor backends.
@@ -61,17 +61,11 @@ func (c *BaseConfig) StopTimeout() time.Duration {
 func (c *BaseConfig) ForceStop() bool { return c.StopTimeoutSeconds < 0 }
 
 func (c *BaseConfig) SocketWaitTimeout() time.Duration {
-	if c.SocketWaitTimeoutSeconds > 0 {
-		return time.Duration(c.SocketWaitTimeoutSeconds) * time.Second
-	}
-	return defaultSocketWaitTimeout
+	return time.Duration(utils.OrDefault(c.SocketWaitTimeoutSeconds, defaultSocketWaitSeconds)) * time.Second
 }
 
 func (c *BaseConfig) TerminateGracePeriod() time.Duration {
-	if c.TerminateGracePeriodSeconds > 0 {
-		return time.Duration(c.TerminateGracePeriodSeconds) * time.Second
-	}
-	return defaultTerminateGracePeriod
+	return time.Duration(utils.OrDefault(c.TerminateGracePeriodSeconds, defaultTerminateGraceSeconds)) * time.Second
 }
 
 func (c *BaseConfig) LoadAndValidateMeta(dir string) (*snapshot.SnapshotMeta, error) {
