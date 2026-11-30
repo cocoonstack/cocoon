@@ -14,7 +14,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	ociProgress "github.com/cocoonstack/cocoon/progress/oci"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -34,7 +33,7 @@ func importTarLayers(ctx context.Context, conf *Config, store *images.Store[imag
 		}
 	}
 
-	tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhasePull, Index: -1, Total: len(file)})
+	tracker.OnEvent(progress.Event{Phase: progress.PhasePull, Index: -1, Total: len(file)})
 
 	workDir, cleanup, err := conf.WorkDir("import-*")
 	if err != nil {
@@ -58,7 +57,7 @@ func importTarLayers(ctx context.Context, conf *Config, store *images.Store[imag
 }
 
 func importTarFromReader(ctx context.Context, conf *Config, store *images.Store[imageEntry], name string, tracker progress.Tracker, r io.Reader) error {
-	tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhasePull, Index: -1, Total: 1})
+	tracker.OnEvent(progress.Event{Phase: progress.PhasePull, Index: -1, Total: 1})
 
 	workDir, cleanup, err := conf.WorkDir("import-*")
 	if err != nil {
@@ -122,7 +121,7 @@ func processTarReader(ctx context.Context, j tarImportJob, r io.Reader) error {
 	j.result.kernelPath = cmp.Or(j.result.kernelPath, kernelPath)
 	j.result.initrdPath = cmp.Or(j.result.initrdPath, initrdPath)
 
-	j.tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
+	j.tracker.OnEvent(progress.Event{Phase: progress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
 	return nil
 }
 

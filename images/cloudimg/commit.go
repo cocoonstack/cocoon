@@ -11,7 +11,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -37,7 +36,7 @@ func commit(ctx context.Context, conf *Config, store *images.Store[imageEntry], 
 		tmpBlobPath = path
 	}
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseCommit})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseCommit})
 
 	// Lock spans rename→index-commit so GC cannot delete a blob that is on disk but not yet indexed.
 	var blobLocks images.BlobLocks
@@ -64,7 +63,7 @@ func commit(ctx context.Context, conf *Config, store *images.Store[imageEntry], 
 		return fmt.Errorf("update index: %w", err)
 	}
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDone})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDone})
 	return nil
 }
 
@@ -92,7 +91,7 @@ func prepareTmpBlob(ctx context.Context, conf *Config, tracker progress.Tracker,
 		return sourcePath, nil
 	}
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseConvert})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseConvert})
 	// A process-unique target: concurrent importers of one digest each convert, and the blob lock publishes one.
 	target, err := os.CreateTemp(conf.TempDir(), ".tmp-"+digestHex+"-*.qcow2")
 	if err != nil {

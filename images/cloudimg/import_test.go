@@ -12,7 +12,6 @@ import (
 	"github.com/cocoonstack/cocoon/images"
 	metajson "github.com/cocoonstack/cocoon/meta/json"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -53,8 +52,8 @@ func TestImportPreservesSourceAcrossCacheGC(t *testing.T) {
 				t.Fatal(err)
 			}
 			commits := 0
-			tracker := progress.NewTracker(func(e cloudimgProgress.Event) {
-				if e.Phase != cloudimgProgress.PhaseCommit {
+			tracker := progress.Tracker(func(e progress.Event) {
+				if e.Phase != progress.PhaseCommit {
 					return
 				}
 				commits++
@@ -116,8 +115,8 @@ func TestCommitRepublishesABlobCollectedAfterTheEntryCheck(t *testing.T) {
 	if err := os.WriteFile(source, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tracker := progress.NewTracker(func(e cloudimgProgress.Event) {
-		if e.Phase == cloudimgProgress.PhaseCommit {
+	tracker := progress.Tracker(func(e progress.Event) {
+		if e.Phase == progress.PhaseCommit {
 			if err := os.Remove(c.conf.BlobPath(digest)); err != nil {
 				t.Fatal(err)
 			}

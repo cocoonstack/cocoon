@@ -12,7 +12,6 @@ import (
 	"github.com/cocoonstack/cocoon/images/cloudimg"
 	"github.com/cocoonstack/cocoon/images/oci"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 )
 
 func (h Handler) Pull(cmd *cobra.Command, args []string) error {
@@ -51,9 +50,9 @@ func (h Handler) pullOCI(ctx context.Context, store *oci.OCI, image string) erro
 
 func (h Handler) pullCloudimg(ctx context.Context, store *cloudimg.CloudImg, url string, force bool) error {
 	logger := log.WithFunc("cmd.images.pull")
-	tracker := progress.NewTracker(func(e cloudimgProgress.Event) {
+	tracker := progress.Tracker(func(e progress.Event) {
 		switch e.Phase {
-		case cloudimgProgress.PhaseDownload:
+		case progress.PhaseDownload:
 			switch {
 			case e.BytesDone == 0 && e.BytesTotal > 0:
 				logger.Infof(ctx, "downloading cloud image %s (%s)", url, cliutil.FormatSize(e.BytesTotal))
@@ -65,12 +64,12 @@ func (h Handler) pullCloudimg(ctx context.Context, store *cloudimg.CloudImg, url
 			default:
 				fmt.Printf("\r  %s downloaded", cliutil.FormatSize(e.BytesDone))
 			}
-		case cloudimgProgress.PhaseConvert:
+		case progress.PhaseConvert:
 			fmt.Println()
 			logger.Info(ctx, "converting to qcow2...")
-		case cloudimgProgress.PhaseCommit:
+		case progress.PhaseCommit:
 			logger.Info(ctx, "committing...")
-		case cloudimgProgress.PhaseDone:
+		case progress.PhaseDone:
 			logger.Infof(ctx, "done: %s", url)
 		}
 	})

@@ -19,7 +19,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -100,8 +99,8 @@ func (pc *progressCounter) add(n int64) {
 	pc.mu.Unlock()
 	// Emit outside the lock: the tracker callback is user-supplied and must not serialize the range workers.
 	if report {
-		pc.tracker.OnEvent(cloudimgProgress.Event{
-			Phase:      cloudimgProgress.PhaseDownload,
+		pc.tracker.OnEvent(progress.Event{
+			Phase:      progress.PhaseDownload,
 			BytesTotal: pc.total,
 			BytesDone:  done,
 		})
@@ -177,7 +176,7 @@ func downloadSerial(ctx context.Context, client Doer, url string, dst *os.File, 
 
 func streamBody(resp *http.Response, dst *os.File, tracker progress.Tracker) (string, error) {
 	url := resp.Request.URL.String()
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDownload, BytesTotal: resp.ContentLength})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload, BytesTotal: resp.ContentLength})
 	body := bufio.NewReader(io.LimitReader(resp.Body, maxDownloadBytes+1))
 	head, err := body.Peek(sniffLen)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -204,7 +203,7 @@ func downloadRangesParallel(ctx context.Context, client Doer, url string, dst *o
 		return fmt.Errorf("truncate temp file: %w", err)
 	}
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDownload, BytesTotal: ver.size})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload, BytesTotal: ver.size})
 	pc := &progressCounter{total: ver.size, tracker: tracker}
 
 	ranges := splitRanges(ver.size, pullConns)
@@ -214,7 +213,7 @@ func downloadRangesParallel(ctx context.Context, client Doer, url string, dst *o
 		return fmt.Errorf("download %s: %w", url, err)
 	}
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDownload, BytesTotal: ver.size, BytesDone: ver.size})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload, BytesTotal: ver.size, BytesDone: ver.size})
 	return nil
 }
 

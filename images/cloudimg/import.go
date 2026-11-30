@@ -13,14 +13,13 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
 func importQcow2File(ctx context.Context, conf *Config, store *images.Store[imageEntry], name string, tracker progress.Tracker, filePath string) error {
 	logger := log.WithFunc("cloudimg.importQcow2File")
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDownload})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload})
 
 	srcFile, err := os.Open(filePath) //nolint:gosec // filePath is caller input
 	if err != nil {
@@ -88,7 +87,7 @@ func finishQcow2Import(ctx context.Context, conf *Config, store *images.Store[im
 func importQcow2Reader(ctx context.Context, conf *Config, store *images.Store[imageEntry], name string, tracker progress.Tracker, r io.Reader) error {
 	logger := log.WithFunc("cloudimg.importQcow2Reader")
 
-	tracker.OnEvent(cloudimgProgress.Event{Phase: cloudimgProgress.PhaseDownload})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload})
 
 	head, full, err := utils.PeekReader(r, sniffLen)
 	if err != nil {
