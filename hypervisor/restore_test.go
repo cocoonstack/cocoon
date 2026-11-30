@@ -280,7 +280,8 @@ func TestKillForRestoreFailureKeepsOriginContract(t *testing.T) {
 			setVMState(t, b, id, tt.origin)
 			rec := recordOf(t, b, id)
 
-			killErr := b.KillForRestore(t.Context(), id, rec, func(int) error { return errors.New("kill refused") })
+			b.Terminate = func(context.Context, string, int) error { return errors.New("kill refused") }
+			killErr := b.KillForRestore(t.Context(), id, rec)
 			if killErr == nil || !strings.Contains(killErr.Error(), "stop running VM") {
 				t.Fatalf("KillForRestore: %v, want stop running VM error", killErr)
 			}

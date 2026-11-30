@@ -32,12 +32,7 @@ func (ch *CloudHypervisor) Snapshot(ctx context.Context, ref string, persist hyp
 }
 
 func (ch *CloudHypervisor) Hibernate(ctx context.Context, ref string, persist hypervisor.PersistFunc) error {
-	return ch.HibernateSequence(ctx, ref, hypervisor.HibernateSpec{
-		SnapshotSpec: ch.snapshotSpec(ctx),
-		Terminate: func(rec *hypervisor.VMRecord, pid int) error {
-			return ch.forceTerminate(ctx, hypervisor.SocketPath(rec.RunDir), pid)
-		},
-	}, persist)
+	return ch.HibernateSequence(ctx, ref, ch.snapshotSpec(ctx), persist)
 }
 
 func (ch *CloudHypervisor) snapshotSpec(ctx context.Context) hypervisor.SnapshotSpec {

@@ -147,12 +147,6 @@ type SnapshotSpec struct {
 	BuildMeta    func(rec *VMRecord, tmpDir string) (*snapshot.SnapshotMeta, error)
 }
 
-// HibernateSpec extends SnapshotSpec with the pause-window terminate hook.
-type HibernateSpec struct {
-	SnapshotSpec
-	Terminate func(rec *VMRecord, pid int) error
-}
-
 // Backend provides shared store operations for hypervisor backends.
 type Backend struct {
 	Typ      string

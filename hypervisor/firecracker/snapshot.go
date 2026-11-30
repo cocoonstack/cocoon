@@ -20,12 +20,7 @@ func (fc *Firecracker) Snapshot(ctx context.Context, ref string, persist hypervi
 }
 
 func (fc *Firecracker) Hibernate(ctx context.Context, ref string, persist hypervisor.PersistFunc) error {
-	return fc.HibernateSequence(ctx, ref, hypervisor.HibernateSpec{
-		SnapshotSpec: fc.snapshotSpec(ctx),
-		Terminate: func(rec *hypervisor.VMRecord, pid int) error {
-			return fc.terminateVMM(ctx, rec, pid)
-		},
-	}, persist)
+	return fc.HibernateSequence(ctx, ref, fc.snapshotSpec(ctx), persist)
 }
 
 func (fc *Firecracker) snapshotSpec(ctx context.Context) hypervisor.SnapshotSpec {

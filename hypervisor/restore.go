@@ -16,8 +16,10 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func (b *Backend) KillForRestore(ctx context.Context, vmID string, rec *VMRecord, terminate PIDHook) error {
-	killErr := b.WithRunningVM(ctx, rec, terminate)
+func (b *Backend) KillForRestore(ctx context.Context, vmID string, rec *VMRecord) error {
+	killErr := b.WithRunningVM(ctx, rec, func(pid int) error {
+		return b.Terminate(ctx, SocketPath(rec.RunDir), pid)
+	})
 	if killErr != nil && !errors.Is(killErr, ErrNotRunning) {
 		b.failRestore(ctx, vmID, rec.State)
 		return fmt.Errorf("stop running VM: %w", killErr)

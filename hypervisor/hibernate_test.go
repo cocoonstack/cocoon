@@ -23,7 +23,7 @@ func TestHibernateSequencePersistFailureResumesAndRollsBack(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	calls := &hibernateCalls{}
 
-	err := b.HibernateSequence(t.Context(), id, hibernateStubSpec(calls), func(_ *types.SnapshotConfig, _ string) error {
+	err := b.HibernateSequence(t.Context(), id, hibernateStubSpec(b, calls), func(_ *types.SnapshotConfig, _ string) error {
 		return errors.New("store full")
 	})
 	if err == nil || !strings.Contains(err.Error(), "persist snapshot") {
@@ -50,7 +50,7 @@ func TestHibernateSequenceSuccess(t *testing.T) {
 	calls := &hibernateCalls{}
 
 	var gotCfg *types.SnapshotConfig
-	err := b.HibernateSequence(t.Context(), id, hibernateStubSpec(calls), func(cfg *types.SnapshotConfig, srcDir string) error {
+	err := b.HibernateSequence(t.Context(), id, hibernateStubSpec(b, calls), func(cfg *types.SnapshotConfig, srcDir string) error {
 		gotCfg = cfg
 		if _, statErr := os.Stat(srcDir); statErr != nil {
 			return statErr
@@ -83,8 +83,8 @@ func TestHibernateSequenceTerminateFailureMarksError(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	calls := &hibernateCalls{}
 
-	spec := hibernateStubSpec(calls)
-	spec.Terminate = func(*VMRecord, int) error { return errors.New("kill refused") }
+	spec := hibernateStubSpec(b, calls)
+	b.Terminate = func(context.Context, string, int) error { return errors.New("kill refused") }
 	err := b.HibernateSequence(t.Context(), id, spec, func(_ *types.SnapshotConfig, srcDir string) error {
 		return os.RemoveAll(srcDir)
 	})
@@ -109,8 +109,8 @@ func TestHibernateSequenceQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	seedCNINetSetup(t, b, id)
 	quiesced := countQuiesces(b)
 	store := b.Meta
-	spec := hibernateStubSpec(&hibernateCalls{})
-	spec.Terminate = func(*VMRecord, int) error {
+	spec := hibernateStubSpec(b, &hibernateCalls{})
+	b.Terminate = func(context.Context, string, int) error {
 		b.Meta = busyStore{store}
 		return nil
 	}
@@ -131,7 +131,7 @@ func TestHibernateSequenceQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 
 func TestSnapshotSequencePersistsUnderTheOpsLock(t *testing.T) {
 	b, id := newHibernateTestVM(t)
-	spec := hibernateStubSpec(&hibernateCalls{}).SnapshotSpec
+	spec := hibernateStubSpec(b, &hibernateCalls{})
 
 	err := b.SnapshotSequence(t.Context(), id, spec, func(_ *types.SnapshotConfig, srcDir string) error {
 		if _, ok, lockErr := b.TryLockVMOps(t.Context(), id); lockErr != nil || ok {
@@ -146,7 +146,7 @@ func TestSnapshotSequencePersistsUnderTheOpsLock(t *testing.T) {
 
 func TestSnapshotSequencePersistFailureRollsBackTheRecord(t *testing.T) {
 	b, id := newHibernateTestVM(t)
-	spec := hibernateStubSpec(&hibernateCalls{}).SnapshotSpec
+	spec := hibernateStubSpec(b, &hibernateCalls{})
 
 	err := b.SnapshotSequence(t.Context(), id, spec, func(*types.SnapshotConfig, string) error {
 		return errors.New("store full")
@@ -170,7 +170,7 @@ func TestCaptureSequencesResumeWithTheDumpTimeoutAndReportFailure(t *testing.T) 
 
 	t.Run("hibernate", func(t *testing.T) {
 		b, id := newHibernateTestVM(t)
-		spec := hibernateStubSpec(&hibernateCalls{})
+		spec := hibernateStubSpec(b, &hibernateCalls{})
 		spec.Capture, spec.Resume = failedCapture, failedResume
 		err := b.HibernateSequence(t.Context(), id, spec, func(*types.SnapshotConfig, string) error { return nil })
 		if !errors.Is(err, captureErr) || !errors.Is(err, resumeErr) {
@@ -182,7 +182,7 @@ func TestCaptureSequencesResumeWithTheDumpTimeoutAndReportFailure(t *testing.T) 
 	})
 	t.Run("snapshot capture failed", func(t *testing.T) {
 		b, id := newHibernateTestVM(t)
-		spec := hibernateStubSpec(&hibernateCalls{}).SnapshotSpec
+		spec := hibernateStubSpec(b, &hibernateCalls{})
 		spec.Capture, spec.Resume = failedCapture, failedResume
 		err := b.SnapshotSequence(t.Context(), id, spec, func(*types.SnapshotConfig, string) error { return nil })
 		if !errors.Is(err, captureErr) || !errors.Is(err, resumeErr) {
@@ -194,7 +194,7 @@ func TestCaptureSequencesResumeWithTheDumpTimeoutAndReportFailure(t *testing.T) 
 	})
 	t.Run("snapshot captured", func(t *testing.T) {
 		b, id := newHibernateTestVM(t)
-		spec := hibernateStubSpec(&hibernateCalls{}).SnapshotSpec
+		spec := hibernateStubSpec(b, &hibernateCalls{})
 		spec.Resume = failedResume
 		err := b.SnapshotSequence(t.Context(), id, spec, func(*types.SnapshotConfig, string) error { return nil })
 		if !errors.Is(err, resumeErr) {
@@ -267,15 +267,15 @@ func reapOnCleanup(t *testing.T, cmd *exec.Cmd) <-chan struct{} {
 	return done
 }
 
-func hibernateStubSpec(calls *hibernateCalls) HibernateSpec {
-	return HibernateSpec{
+func hibernateStubSpec(b *Backend, calls *hibernateCalls) SnapshotSpec {
+	b.Terminate = func(context.Context, string, int) error { calls.terminated = true; return nil }
+	return SnapshotSpec{
 		Pause:  func(*VMRecord, *http.Client) error { return nil },
 		Resume: func(*VMRecord, *http.Client) error { calls.resumed = true; return nil },
 		Capture: func(_ *VMRecord, _ *http.Client, tmpDir string) error {
 			return os.WriteFile(filepath.Join(tmpDir, "mem"), []byte("x"), 0o600)
 		},
 		BuildMeta: func(*VMRecord, string) (*snapshot.SnapshotMeta, error) { return &snapshot.SnapshotMeta{}, nil },
-		Terminate: func(*VMRecord, int) error { calls.terminated = true; return nil },
 	}
 }
 

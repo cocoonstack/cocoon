@@ -56,7 +56,7 @@ func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec Snapsho
 }
 
 // HibernateSequence persists inside the pause window and terminates instead of resuming.
-func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec HibernateSpec, persist PersistFunc) (err error) {
+func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) (err error) {
 	vmID, rec, tmpDir, unlock, err := b.prepareSnapshot(ctx, ref)
 	if err != nil {
 		return err
@@ -81,7 +81,7 @@ func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec Hibern
 		if cErr := spec.Capture(&rec, hc, tmpDir); cErr != nil {
 			return failResume(cErr)
 		}
-		cfg, sErr := b.finalizeSnapshot(ctx, vmID, &rec, spec.SnapshotSpec, tmpDir)
+		cfg, sErr := b.finalizeSnapshot(ctx, vmID, &rec, spec, tmpDir)
 		if sErr != nil {
 			return failResume(sErr)
 		}
@@ -90,7 +90,7 @@ func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec Hibern
 			return failResume(fmt.Errorf("persist snapshot: %w", pErr))
 		}
 		snapID = cfg.ID
-		if kErr := spec.Terminate(&rec, pid); kErr != nil {
+		if kErr := b.Terminate(ctx, SocketPath(rec.RunDir), pid); kErr != nil {
 			killFailed = true
 			return fmt.Errorf("terminate: %w", kErr)
 		}
