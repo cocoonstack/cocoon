@@ -67,7 +67,7 @@ func Command(h Handler) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List VMs with status",
 		Args:    cobra.NoArgs,
-		RunE:    h.List,
+		RunE:    h.Status,
 	}
 	cliutil.AddFormatFlag(listCmd)
 
