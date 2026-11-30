@@ -20,7 +20,7 @@ func TestContract(t *testing.T) {
 }
 
 func TestCommitAtomicityUnderCrash(t *testing.T) {
-	steps := []string{"prev-linked", "prev-rotated", "main-renamed", "main-synced", "prev-synced", "dir-synced"}
+	steps := []string{"main-presynced", "prev-linked", "prev-rotated", "main-renamed", "main-synced", "prev-synced", "dir-synced"}
 	for _, step := range steps {
 		t.Run(step, func(t *testing.T) {
 			ctx := t.Context()
@@ -200,6 +200,30 @@ func TestDurableSyncOrder(t *testing.T) {
 	}
 	if !slices.Contains(steps, "main-renamed") {
 		t.Fatalf("relaxed commit skipped the atomic rename: %v", steps)
+	}
+}
+
+func TestCommitSyncsTheGenerationItRotatesIntoPrev(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t, t.TempDir(), "alpha")
+	c := meta.NewCollection[map[string]int]("alpha", "records")
+	insert := func(id string) {
+		if err := s.Update(ctx, meta.Scope{Write: "alpha"}, meta.CommitRelaxed, func(w meta.Writer) error {
+			return c.Insert(ctx, w, id, new(map[string]int{"n": 1}), meta.RelaxedOK)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("a")
+	var steps []string
+	testCrashStep = func(step string) error { steps = append(steps, step); return nil }
+	t.Cleanup(func() { testCrashStep = nil })
+
+	insert("b")
+
+	synced, linked := slices.Index(steps, "main-presynced"), slices.Index(steps, "prev-linked")
+	if synced < 0 || linked < 0 || synced > linked {
+		t.Fatalf("main became .prev before it was synced: %v", steps)
 	}
 }
 
