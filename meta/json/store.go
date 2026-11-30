@@ -70,34 +70,16 @@ func Open(namespaces ...Namespace) (*Store, error) {
 }
 
 func (s *Store) View(ctx context.Context, nss []string, fn meta.ViewFunc) error {
-	states, err := s.resolve(nss)
-	if err != nil {
-		return err
-	}
-	return s.withLocked(ctx, states, func() error {
-		models, err := s.loadAll(ctx, states)
-		if err != nil {
-			return err
-		}
-		return fn(&txReader{models: models})
-	})
+	return s.withLoaded(ctx, nss, func(models map[string]*loaded) error { return fn(&txReader{models: models}) })
 }
 
 func (s *Store) Update(ctx context.Context, sc meta.Scope, mode meta.CommitMode, fn meta.UpdateFunc) error {
 	if sc.Write == "" {
 		return fmt.Errorf("update requires a write namespace: %w", meta.ErrScope)
 	}
-	states, err := s.resolve(append([]string{sc.Write}, sc.Read...))
-	if err != nil {
-		return err
-	}
 	target := s.nss[sc.Write]
 	committed := false
-	if err := s.withLocked(ctx, states, func() error {
-		models, err := s.loadAll(ctx, states)
-		if err != nil {
-			return err
-		}
+	if err := s.withLoaded(ctx, append([]string{sc.Write}, sc.Read...), func(models map[string]*loaded) error {
 		w := &txWriter{
 			models: models,
 			write:  sc.Write,
@@ -147,24 +129,32 @@ func (s *Store) resolve(nss []string) ([]*nsState, error) {
 	return states, nil
 }
 
-// withLocked holds every namespace flock in sorted order; unlock errors log only, since joining them would make callers roll back an already-durable commit.
-func (s *Store) withLocked(ctx context.Context, states []*nsState, fn func() error) error {
-	logger := log.WithFunc("meta.json.withLocked")
+// withLoaded holds every namespace flock in sorted order and loads each model; unlock errors log only, since joining them would make callers roll back an already-durable commit.
+func (s *Store) withLoaded(ctx context.Context, nss []string, fn func(map[string]*loaded) error) error {
+	states, err := s.resolve(nss)
+	if err != nil {
+		return err
+	}
+	logger := log.WithFunc("meta.json.withLoaded")
 	held := 0
 	defer func() {
 		for _, st := range slices.Backward(states[:held]) {
-			if err := st.locker.Unlock(ctx); err != nil {
-				logger.Errorf(ctx, err, "unlock %s", st.def.Name)
+			if uErr := st.locker.Unlock(ctx); uErr != nil {
+				logger.Errorf(ctx, uErr, "unlock %s", st.def.Name)
 			}
 		}
 	}()
 	for _, st := range states {
-		if err := st.locker.Lock(ctx); err != nil {
-			return fmt.Errorf("lock %s: %w", st.def.Name, err)
+		if lErr := st.locker.Lock(ctx); lErr != nil {
+			return fmt.Errorf("lock %s: %w", st.def.Name, lErr)
 		}
 		held++
 	}
-	return fn()
+	models, err := s.loadAll(ctx, states)
+	if err != nil {
+		return err
+	}
+	return fn(models)
 }
 
 func (s *Store) loadAll(ctx context.Context, states []*nsState) (map[string]*loaded, error) {
