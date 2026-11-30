@@ -242,10 +242,7 @@ type txHandle struct {
 }
 
 func (h *txHandle) GetRaw(ctx context.Context, ns, table, id string) (jsontext.Value, bool, error) {
-	if err := h.checkRead(ns); err != nil {
-		return nil, false, err
-	}
-	ts, err := h.stmts(ns, table)
+	ts, err := h.readable(ns, table)
 	if err != nil {
 		return nil, false, err
 	}
@@ -261,10 +258,7 @@ func (h *txHandle) GetRaw(ctx context.Context, ns, table, id string) (jsontext.V
 }
 
 func (h *txHandle) ScanRaw(ctx context.Context, ns, table string, fn meta.RawScanFunc) error {
-	if err := h.checkRead(ns); err != nil {
-		return err
-	}
-	ts, err := h.stmts(ns, table)
+	ts, err := h.readable(ns, table)
 	if err != nil {
 		return err
 	}
@@ -318,11 +312,11 @@ func (h *txHandle) stmts(ns, table string) (tableStmts, error) {
 	return ts, nil
 }
 
-func (h *txHandle) checkRead(ns string) error {
+func (h *txHandle) readable(ns, table string) (tableStmts, error) {
 	if !slices.Contains(h.scope, ns) {
-		return fmt.Errorf("read %s: %w", ns, meta.ErrScope)
+		return tableStmts{}, fmt.Errorf("read %s: %w", ns, meta.ErrScope)
 	}
-	return nil
+	return h.stmts(ns, table)
 }
 
 type stmtCache struct {
