@@ -52,6 +52,24 @@ func TestDeleteByIDRejectsAmbiguousPrefix(t *testing.T) {
 }
 
 // testIndex has two distinct digests sharing a 16-hex prefix, so an ambiguous query can pass LookupRefs' minHexLen guard and reach the cross-digest check.
+func TestListImagesIsOrderedByRef(t *testing.T) {
+	index := map[string]*testEntry{}
+	var want []string
+	for _, ref := range []string{"a:1", "b:1", "c:1", "d:1", "e:1", "f:1", "g:1", "h:1"} {
+		index[ref] = &testEntry{id: "sha256:" + ref, ref: ref}
+		want = append(want, ref)
+	}
+	for range 20 {
+		var got []string
+		for _, img := range listImages(index, "test") {
+			got = append(got, img.Name)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("listImages order = %v, want %v", got, want)
+		}
+	}
+}
+
 func testIndex() map[string]*testEntry {
 	return map[string]*testEntry{
 		"img:v1":   {id: "sha256:aabb000011112222333344445555666a", ref: "img:v1"},
