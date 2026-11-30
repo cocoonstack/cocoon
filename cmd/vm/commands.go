@@ -300,15 +300,7 @@ func buildDiskCommand(h Handler) *cobra.Command {
 	attach.MarkFlagsMutuallyExclusive("directio", "from-snapshot", "from-dir")
 	cliutil.AddOutputFlag(attach)
 
-	detach := &cobra.Command{
-		Use:   useDetachVM,
-		Short: "Detach a hot-attached disk from a running VM (keeps a --path backing file, removes a snapshot copy)",
-		Args:  cobra.ExactArgs(1),
-		RunE:  h.DiskDetach,
-	}
-	detach.Flags().String("name", "", "disk name used at attach (required)")
-	_ = detach.MarkFlagRequired("name")
-	cliutil.AddOutputFlag(detach)
+	detach := detachCommand("Detach a hot-attached disk from a running VM (keeps a --path backing file, removes a snapshot copy)", "name", "disk name used at attach (required)", h.DiskDetach)
 
 	parent.AddCommand(attach, detach)
 	return parent
@@ -331,15 +323,7 @@ func buildFsCommand(h Handler) *cobra.Command {
 	_ = attach.MarkFlagRequired("tag")
 	cliutil.AddOutputFlag(attach)
 
-	detach := &cobra.Command{
-		Use:   useDetachVM,
-		Short: "Detach a vhost-user-fs device from a running VM",
-		Args:  cobra.ExactArgs(1),
-		RunE:  h.FsDetach,
-	}
-	detach.Flags().String("tag", "", "guest mount tag (required)")
-	_ = detach.MarkFlagRequired("tag")
-	cliutil.AddOutputFlag(detach)
+	detach := detachCommand("Detach a vhost-user-fs device from a running VM", "tag", "guest mount tag (required)", h.FsDetach)
 
 	parent.AddCommand(attach, detach)
 	return parent
@@ -359,18 +343,18 @@ func buildDeviceCommand(h Handler) *cobra.Command {
 	_ = attach.MarkFlagRequired("pci")
 	cliutil.AddOutputFlag(attach)
 
-	detach := &cobra.Command{
-		Use:   useDetachVM,
-		Short: "Detach a VFIO PCI device from a running VM",
-		Args:  cobra.ExactArgs(1),
-		RunE:  h.DeviceDetach,
-	}
-	detach.Flags().String("id", "", "device id returned by attach (required)")
-	_ = detach.MarkFlagRequired("id")
-	cliutil.AddOutputFlag(detach)
+	detach := detachCommand("Detach a VFIO PCI device from a running VM", "id", "device id returned by attach (required)", h.DeviceDetach)
 
 	parent.AddCommand(attach, detach)
 	return parent
+}
+
+func detachCommand(short, key, usage string, run func(*cobra.Command, []string) error) *cobra.Command {
+	cmd := &cobra.Command{Use: useDetachVM, Short: short, Args: cobra.ExactArgs(1), RunE: run}
+	cmd.Flags().String(key, "", usage)
+	_ = cmd.MarkFlagRequired(key)
+	cliutil.AddOutputFlag(cmd)
+	return cmd
 }
 
 func addVMFlags(cmd *cobra.Command) {
