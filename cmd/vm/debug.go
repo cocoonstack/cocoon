@@ -16,16 +16,6 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 )
 
-type chDebugSpec struct {
-	Configs []*types.StorageConfig
-	Boot    *types.BootConfig
-	VMCfg   *types.VMConfig
-	CowPath string
-	CHBin   string
-	MaxCPU  int
-	Balloon int
-}
-
 func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
@@ -52,9 +42,7 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	spec := buildCHDebugSpec(cmd, storageConfigs, boot, vmCfg)
-	spec.CHBin = cmp.Or(spec.CHBin, conf.CHBinary)
-	printCHDebug(spec)
+	printCHDebug(cmd, conf.CHBinary, storageConfigs, boot, vmCfg)
 	return nil
 }
 
@@ -111,52 +99,30 @@ func printFCDebug(configs []*types.StorageConfig, boot *types.BootConfig, vmCfg 
 	fmt.Println("  -d '{\"action_type\": \"InstanceStart\"}'")
 }
 
-func buildCHDebugSpec(cmd *cobra.Command, storageConfigs []*types.StorageConfig, boot *types.BootConfig, vmCfg *types.VMConfig) chDebugSpec {
-	maxCPU := cliutil.FlagInt(cmd, "max-cpu")
-	balloon := cliutil.FlagInt(cmd, "balloon")
+func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConfig, boot *types.BootConfig, vmCfg *types.VMConfig) {
 	cowPath := cliutil.FlagStr(cmd, "cow")
-	chBin := cliutil.FlagStr(cmd, "ch")
-	// Runtime gating wins over --balloon, so the printed command matches what cocoon would launch.
-	size, ok := hypervisor.BalloonSize(vmCfg.Config)
-	switch {
-	case !ok:
-		balloon = 0
-	case balloon == 0:
-		balloon = int(size >> 20)
-	}
-	return chDebugSpec{
-		Configs: storageConfigs,
-		Boot:    boot,
-		VMCfg:   vmCfg,
-		CowPath: cowPath,
-		CHBin:   chBin,
-		MaxCPU:  maxCPU,
-		Balloon: balloon,
-	}
-}
+	chBin = cmp.Or(cliutil.FlagStr(cmd, "ch"), chBin)
+	cpu := vmCfg.CPU
+	diskQueueSize := vmCfg.DiskQueueSize
+	noDirectIO := vmCfg.NoDirectIO
 
-func printCHDebug(s chDebugSpec) {
-	cpu := s.VMCfg.CPU
-	diskQueueSize := s.VMCfg.DiskQueueSize
-	noDirectIO := s.VMCfg.NoDirectIO
-
-	if hypervisor.IsDirectBoot(s.Boot) {
-		s.CowPath = cmp.Or(s.CowPath, fmt.Sprintf("cow-%s.raw", s.VMCfg.Name))
-		debugConfigs := slices.Concat(s.Configs, []*types.StorageConfig{
-			{Path: s.CowPath, RO: false, Serial: hypervisor.CowSerial},
+	if hypervisor.IsDirectBoot(boot) {
+		cowPath = cmp.Or(cowPath, fmt.Sprintf("cow-%s.raw", vmCfg.Name))
+		debugConfigs := slices.Concat(configs, []*types.StorageConfig{
+			{Path: cowPath, RO: false, Serial: hypervisor.CowSerial},
 		})
 		diskArgs := cloudhypervisor.DebugDiskCLIArgs(debugConfigs, cpu, diskQueueSize, noDirectIO)
-		cmdline := cloudhypervisor.DebugCmdline(s.Configs, s.VMCfg.Name)
+		cmdline := cloudhypervisor.DebugCmdline(configs, vmCfg.Name)
 
-		printPrepareCOWDisk(s.VMCfg.Storage>>30, s.CowPath)
-		fmt.Printf("# Launch VM: %s (image: %s, boot: direct kernel)\n", s.VMCfg.Name, s.VMCfg.Image)
-		fmt.Printf("%s \\\n", s.CHBin)
-		if s.Boot.FirmwarePath != "" {
-			fmt.Printf("  --firmware %s \\\n", s.Boot.FirmwarePath)
+		printPrepareCOWDisk(vmCfg.Storage>>30, cowPath)
+		fmt.Printf("# Launch VM: %s (image: %s, boot: direct kernel)\n", vmCfg.Name, vmCfg.Image)
+		fmt.Printf("%s \\\n", chBin)
+		if boot.FirmwarePath != "" {
+			fmt.Printf("  --firmware %s \\\n", boot.FirmwarePath)
 			fmt.Printf("  --fw-cfg-config %s \\\n", cloudhypervisor.FwCfgKernelBootArg)
 		}
-		fmt.Printf("  --kernel %s \\\n", s.Boot.KernelPath)
-		fmt.Printf("  --initramfs %s \\\n", s.Boot.InitrdPath)
+		fmt.Printf("  --kernel %s \\\n", boot.KernelPath)
+		fmt.Printf("  --initramfs %s \\\n", boot.InitrdPath)
 		fmt.Print("  --disk")
 		for _, d := range diskArgs {
 			fmt.Printf(" \\\n    \"%s\"", d)
@@ -164,22 +130,22 @@ func printCHDebug(s chDebugSpec) {
 		fmt.Print(" \\\n")
 		fmt.Printf("  --cmdline \"%s\" \\\n", cmdline)
 	} else {
-		s.CowPath = cmp.Or(s.CowPath, fmt.Sprintf("cow-%s.qcow2", s.VMCfg.Name))
-		basePath := s.Configs[0].Path
+		cowPath = cmp.Or(cowPath, fmt.Sprintf("cow-%s.qcow2", vmCfg.Name))
+		basePath := configs[0].Path
 		fmt.Println("# Prepare COW overlay")
-		fmt.Printf("qemu-img create -f qcow2 -F qcow2 -b %s %s\n", basePath, s.CowPath)
-		if s.VMCfg.Storage > 0 {
-			fmt.Printf("qemu-img resize %s %dG\n", s.CowPath, s.VMCfg.Storage>>30)
+		fmt.Printf("qemu-img create -f qcow2 -F qcow2 -b %s %s\n", basePath, cowPath)
+		if vmCfg.Storage > 0 {
+			fmt.Printf("qemu-img resize %s %dG\n", cowPath, vmCfg.Storage>>30)
 		}
 		fmt.Println()
-		fmt.Printf("# Launch VM: %s (image: %s, boot: UEFI firmware)\n", s.VMCfg.Name, s.VMCfg.Image)
-		fmt.Printf("%s \\\n", s.CHBin)
-		fmt.Printf("  --firmware %s \\\n", s.Boot.FirmwarePath)
+		fmt.Printf("# Launch VM: %s (image: %s, boot: UEFI firmware)\n", vmCfg.Name, vmCfg.Image)
+		fmt.Printf("%s \\\n", chBin)
+		fmt.Printf("  --firmware %s \\\n", boot.FirmwarePath)
 		fmt.Print("  --disk \\\n")
-		diskArgs := cloudhypervisor.DebugDiskCLIArgs([]*types.StorageConfig{{Path: s.CowPath, RO: false}}, cpu, diskQueueSize, noDirectIO)
+		diskArgs := cloudhypervisor.DebugDiskCLIArgs([]*types.StorageConfig{{Path: cowPath, RO: false}}, cpu, diskQueueSize, noDirectIO)
 		fmt.Printf("    \"%s\" \\\n", diskArgs[0])
 	}
-	printCommonCHArgs(s)
+	printCommonCHArgs(cmd, vmCfg)
 }
 
 func printPrepareCOWDisk(sizeGB int64, path string) {
@@ -189,18 +155,27 @@ func printPrepareCOWDisk(sizeGB int64, path string) {
 	fmt.Println()
 }
 
-func printCommonCHArgs(s chDebugSpec) {
+func printCommonCHArgs(cmd *cobra.Command, vmCfg *types.VMConfig) {
+	balloon := cliutil.FlagInt(cmd, "balloon")
+	// Runtime gating wins over --balloon, so the printed command matches what cocoon would launch.
+	size, ok := hypervisor.BalloonSize(vmCfg.Config)
+	switch {
+	case !ok:
+		balloon = 0
+	case balloon == 0:
+		balloon = int(size >> 20)
+	}
 	cpuExtra := ""
-	if s.VMCfg.Windows {
+	if vmCfg.Windows {
 		cpuExtra = ",kvm_hyperv=on"
 	}
-	fmt.Printf("  --cpus boot=%d,max=%d%s \\\n", s.VMCfg.CPU, max(s.MaxCPU, s.VMCfg.CPU), cpuExtra)
-	fmt.Printf("  --memory %s \\\n", cloudhypervisor.DebugMemoryCLIArg(&s.VMCfg.Config))
+	fmt.Printf("  --cpus boot=%d,max=%d%s \\\n", vmCfg.CPU, max(cliutil.FlagInt(cmd, "max-cpu"), vmCfg.CPU), cpuExtra)
+	fmt.Printf("  --memory %s \\\n", cloudhypervisor.DebugMemoryCLIArg(&vmCfg.Config))
 	fmt.Print("  --rng src=/dev/urandom \\\n")
-	if s.Balloon > 0 {
-		fmt.Printf("  --balloon size=%dM,deflate_on_oom=on,free_page_reporting=on \\\n", s.Balloon)
+	if balloon > 0 {
+		fmt.Printf("  --balloon size=%dM,deflate_on_oom=on,free_page_reporting=on \\\n", balloon)
 	}
-	if !s.VMCfg.NoWatchdog {
+	if !vmCfg.NoWatchdog {
 		fmt.Print("  --watchdog \\\n")
 	}
 	fmt.Println("  --serial tty --console off")
