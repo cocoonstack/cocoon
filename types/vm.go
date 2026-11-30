@@ -140,32 +140,22 @@ type VM struct {
 	StoppedAt *time.Time `json:"stopped_at,omitzero"`
 }
 
-func (v *VM) ResolvedNetnsPath() string {
-	if nic := v.firstNIC(); nic != nil {
-		return cmp.Or(v.NetnsPath, nic.NetnsPath)
-	}
-	return v.NetnsPath
-}
+func (v *VM) ResolvedNetnsPath() string { return cmp.Or(v.NetnsPath, v.firstNIC().NetnsPath) }
 
 func (v *VM) ResolvedNetBackend() string {
-	if nic := v.firstNIC(); nic != nil {
-		return cmp.Or(v.NetBackend, nic.Backend, BackendCNI)
+	if len(v.NetworkConfigs) == 0 || v.NetworkConfigs[0] == nil {
+		return v.NetBackend
 	}
-	return v.NetBackend
+	return cmp.Or(v.NetBackend, v.NetworkConfigs[0].Backend, BackendCNI)
 }
 
-func (v *VM) ResolvedNetBridgeDev() string {
-	if nic := v.firstNIC(); nic != nil {
-		return cmp.Or(v.NetBridgeDev, nic.BridgeDev)
-	}
-	return v.NetBridgeDev
-}
+func (v *VM) ResolvedNetBridgeDev() string { return cmp.Or(v.NetBridgeDev, v.firstNIC().BridgeDev) }
 
-func (v *VM) firstNIC() *NetworkConfig {
-	if len(v.NetworkConfigs) == 0 {
-		return nil
+func (v *VM) firstNIC() NetworkConfig {
+	if len(v.NetworkConfigs) == 0 || v.NetworkConfigs[0] == nil {
+		return NetworkConfig{}
 	}
-	return v.NetworkConfigs[0]
+	return *v.NetworkConfigs[0]
 }
 
 func validateQueueSize(flag string, size int) error {
