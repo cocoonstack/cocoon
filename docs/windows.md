@@ -32,6 +32,18 @@ Pre-built images are published as split OCI artifacts and imported with `oras pu
 - **DHCP networks**: the clone comes up on hot-swapped NICs with new MACs; if a NIC is left without IPv4, run the `Get-PnpDevice` rebind that `cocoon vm clone` prints
 - **Static IP**: after the rebind, run the printed `netsh interface ipv4 set address ...` inside the guest (SAC serial console via `cocoon vm console`). Windows keeps a static IPv4 setting per PCI slot, so a clone NIC that lands in the source's slot re-applies the source's address and collides with any running VM that holds it; prefer DHCP for clone sources, or reset the adapter's settings in the clone
 
+### Growing the Disk
+
+`cocoon vm resize --storage` grows the virtual disk of a stopped Windows VM; the guest sees a larger disk at its next boot and C: stays the size it was. The published `win11` images keep a Recovery partition right behind C:, so C: has nowhere to grow until that partition is gone. Inside the guest:
+
+```powershell
+reagentc /disable
+Get-Partition | Where-Object Type -eq 'Recovery' | Remove-Partition -Confirm:$false
+Resize-Partition -DriveLetter C -Size (Get-PartitionSupportedSize -DriveLetter C).SizeMax
+```
+
+This turns the Windows Recovery Environment off and deletes its partition: the guest loses Startup Repair, Reset this PC and the recovery command prompt. To keep them, shrink C: by about 1 GB after the grow, create a new partition of type Recovery in the freed space, copy `winre.wim` into it and run `reagentc /setreimage` and `reagentc /enable`; that path is not tested here. `Resize-Partition` alone, or Disk Management's Extend Volume, does nothing while the Recovery partition is in place.
+
 ### Clock After Clone and Restore
 
 `cocoon vm clone` and `cocoon vm restore` resume a Windows guest from the snapshot's clock (`clock_restore_mode=Preserve` on Cloud Hypervisor's restore). The guest's uptime continues from the snapshot, and its date and time are behind by the snapshot's age until something sets them in the guest, for example `Set-Date` over `cocoon vm exec`; `vm clone` prints the command. A hibernated Windows VM wakes the same way, behind by the time it slept.
