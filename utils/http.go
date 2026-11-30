@@ -77,6 +77,18 @@ func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte
 	return rb, nil
 }
 
+func GetJSON[T any](ctx context.Context, hc *http.Client, base, endpoint string) (*T, error) {
+	body, err := DoAPI(ctx, hc, http.MethodGet, base+endpoint, nil, http.StatusOK)
+	if err != nil {
+		return nil, fmt.Errorf("query %s: %w", endpoint, err)
+	}
+	out := new(T)
+	if err := json.Unmarshal(body, out); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", endpoint, err)
+	}
+	return out, nil
+}
+
 // CheckSocket verifies that a Unix socket is connectable.
 func CheckSocket(socketPath string) error {
 	conn, err := net.DialTimeout("unix", socketPath, 2*time.Second)

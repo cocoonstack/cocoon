@@ -2,8 +2,6 @@ package firecracker
 
 import (
 	"context"
-	"encoding/json/v2"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -202,24 +200,11 @@ func loadSnapshotFC(ctx context.Context, sockPath, sourceDir string, networkOver
 }
 
 func getInstanceInfo(ctx context.Context, hc *http.Client) (*fcInstanceInfo, error) {
-	var info fcInstanceInfo
-	return &info, getJSON(ctx, hc, "/", &info)
+	return utils.GetJSON[fcInstanceInfo](ctx, hc, "http://localhost", "/")
 }
 
 func getVMConfig(ctx context.Context, hc *http.Client) (*fcVMConfig, error) {
-	var cfg fcVMConfig
-	return &cfg, getJSON(ctx, hc, "/vm/config", &cfg)
-}
-
-func getJSON(ctx context.Context, hc *http.Client, endpoint string, out any) error {
-	body, err := utils.DoAPI(ctx, hc, http.MethodGet, "http://localhost"+endpoint, nil, http.StatusOK)
-	if err != nil {
-		return fmt.Errorf("query %s: %w", endpoint, err)
-	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("decode %s: %w", endpoint, err)
-	}
-	return nil
+	return utils.GetJSON[fcVMConfig](ctx, hc, "http://localhost", "/vm/config")
 }
 
 // hotplugDevice PUTs a device onto a running VM without retry — a retried PUT after a lost ACK echoes as "already exists".

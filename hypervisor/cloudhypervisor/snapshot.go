@@ -152,11 +152,11 @@ func waitPendingNICEjects(ctx context.Context, hc *http.Client, rec *hypervisor.
 		if !rec.Config.Windows {
 			return true, nil
 		}
-		ctr, err := getVMCounters(ctx, hc)
-		if err != nil {
+		ctr, err := utils.GetJSON[chCounters](ctx, hc, chAPIBase, "vm.counters")
+		if err != nil || ctr == nil {
 			return false, err
 		}
-		return !slices.ContainsFunc(cur.Config.Nets, func(n chNet) bool { return ctr[n.ID]["tx_frames"] == 0 }), nil
+		return !slices.ContainsFunc(cur.Config.Nets, func(n chNet) bool { return (*ctr)[n.ID]["tx_frames"] == 0 }), nil
 	})
 	if err == nil || ctx.Err() != nil {
 		return err

@@ -2,7 +2,6 @@ package cloudhypervisor
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -220,27 +219,7 @@ func addCocoonNIC(ctx context.Context, hc *http.Client, nc *types.NetworkConfig)
 }
 
 func getVMInfo(ctx context.Context, hc *http.Client) (*chVMInfoResponse, error) {
-	body, err := utils.DoAPI(ctx, hc, http.MethodGet, chAPIBase+"vm.info", nil, http.StatusOK)
-	if err != nil {
-		return nil, fmt.Errorf("query vm.info: %w", err)
-	}
-	var info chVMInfoResponse
-	if err := json.Unmarshal(body, &info); err != nil {
-		return nil, fmt.Errorf("decode vm.info: %w", err)
-	}
-	return &info, nil
-}
-
-func getVMCounters(ctx context.Context, hc *http.Client) (chCounters, error) {
-	body, err := utils.DoAPI(ctx, hc, http.MethodGet, chAPIBase+"vm.counters", nil, http.StatusOK)
-	if err != nil {
-		return nil, fmt.Errorf("query vm.counters: %w", err)
-	}
-	var ctr chCounters
-	if err := json.Unmarshal(body, &ctr); err != nil {
-		return nil, fmt.Errorf("decode vm.counters: %w", err)
-	}
-	return ctr, nil
+	return utils.GetJSON[chVMInfoResponse](ctx, hc, chAPIBase, "vm.info")
 }
 
 func powerButton(ctx context.Context, hc *http.Client) error {
