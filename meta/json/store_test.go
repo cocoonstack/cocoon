@@ -35,8 +35,9 @@ func TestCommitAtomicityUnderCrash(t *testing.T) {
 			}
 
 			errCrash := errors.New("crash")
-			testCrashStep = (&crashPoint{step: step, err: errCrash}).hook
-			defer func() { testCrashStep = nil }()
+			prev := crash
+			crash = (&crashPoint{step: step, err: errCrash}).hook
+			defer func() { crash = prev }()
 			err := s.Update(ctx, meta.Scope{Write: "alpha"}, meta.CommitDurable, func(w meta.Writer) error {
 				if err := c.Replace(ctx, w, "a", new(map[string]int{"v": 2})); err != nil {
 					return err
@@ -46,7 +47,7 @@ func TestCommitAtomicityUnderCrash(t *testing.T) {
 			if !errors.Is(err, errCrash) {
 				t.Fatalf("crash injection: %v", err)
 			}
-			testCrashStep = nil
+			crash = prev
 
 			s2 := newStore(t, dir, "alpha")
 			c2 := meta.NewCollection[map[string]int]("alpha", "records")
@@ -169,8 +170,9 @@ func TestOpenValidation(t *testing.T) {
 
 func TestDurableSyncOrder(t *testing.T) {
 	var steps []string
-	testCrashStep = func(step string) error { steps = append(steps, step); return nil }
-	t.Cleanup(func() { testCrashStep = nil })
+	prev := crash
+	crash = func(step string) error { steps = append(steps, step); return nil }
+	t.Cleanup(func() { crash = prev })
 	ctx := t.Context()
 	dir := t.TempDir()
 	s := newStore(t, dir, "alpha")
@@ -216,8 +218,9 @@ func TestCommitSyncsTheGenerationItRotatesIntoPrev(t *testing.T) {
 	}
 	insert("a")
 	var steps []string
-	testCrashStep = func(step string) error { steps = append(steps, step); return nil }
-	t.Cleanup(func() { testCrashStep = nil })
+	prev := crash
+	crash = func(step string) error { steps = append(steps, step); return nil }
+	t.Cleanup(func() { crash = prev })
 
 	insert("b")
 
@@ -229,8 +232,9 @@ func TestCommitSyncsTheGenerationItRotatesIntoPrev(t *testing.T) {
 
 func TestCleanUpdateSkipsCommit(t *testing.T) {
 	var steps []string
-	testCrashStep = func(step string) error { steps = append(steps, step); return nil }
-	t.Cleanup(func() { testCrashStep = nil })
+	prev := crash
+	crash = func(step string) error { steps = append(steps, step); return nil }
+	t.Cleanup(func() { crash = prev })
 	ctx := t.Context()
 	dir := t.TempDir()
 	s := newStore(t, dir, "alpha")

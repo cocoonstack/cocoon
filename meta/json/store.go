@@ -21,8 +21,8 @@ import (
 
 const prevSuffix = ".prev"
 
-// testCrashStep aborts a commit right after the named write step when set.
-var testCrashStep func(step string) error
+// crash aborts a commit right after the named write step in tests; a no-op in prod.
+var crash = func(string) error { return nil }
 
 // Namespace declares one namespace's file, lock and format.
 type Namespace struct {
@@ -343,13 +343,6 @@ func syncCommitted(st *nsState, mode meta.CommitMode) error {
 		return code(err, meta.ErrIO)
 	}
 	return crash("dir-synced")
-}
-
-func crash(step string) error {
-	if testCrashStep == nil {
-		return nil
-	}
-	return testCrashStep(step)
 }
 
 func code(err, mark error) error {

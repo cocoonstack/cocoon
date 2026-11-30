@@ -12,8 +12,8 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-// testBackupStep injects crashes between backup steps; nil in prod.
-var testBackupStep func(step string) error
+// backupStep injects crashes between backup steps; a no-op in prod.
+var backupStep = func(string) error { return nil }
 
 // MarkConverted records a namespace's conversion provenance in meta_state.
 func MarkConverted(ctx context.Context, dbPath, ns, source, sha256 string, records int) error {
@@ -101,13 +101,6 @@ func backupLocked(ctx context.Context, dbPath, destPath string) (err error) {
 		return err
 	}
 	return utils.SyncParentDir(filepath.Dir(destPath))
-}
-
-func backupStep(step string) error {
-	if testBackupStep == nil {
-		return nil
-	}
-	return testBackupStep(step)
 }
 
 func withDB(dbPath string, fn func(*sql.DB) error) (err error) {

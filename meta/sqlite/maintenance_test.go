@@ -83,11 +83,12 @@ func TestBackupCrashSteps(t *testing.T) {
 	if err := Backup(ctx, filepath.Join(dir, DBFileName), dest); err != nil {
 		t.Fatalf("publish first backup: %v", err)
 	}
-	t.Cleanup(func() { testBackupStep = nil })
+	prev := backupStep
+	t.Cleanup(func() { backupStep = prev })
 
 	errCrash := errors.New("injected crash")
 	for _, step := range []string{"vacuumed", "verified", "synced", "renamed"} {
-		testBackupStep = func(at string) error {
+		backupStep = func(at string) error {
 			if at == step {
 				return errCrash
 			}
@@ -103,7 +104,7 @@ func TestBackupCrashSteps(t *testing.T) {
 			}
 		}
 
-		testBackupStep = nil
+		backupStep = prev
 		if err := Backup(ctx, filepath.Join(dir, DBFileName), dest); err != nil {
 			t.Fatalf("rerun after %s: %v", step, err)
 		}
@@ -161,7 +162,8 @@ func TestBackupConcurrentSameDest(t *testing.T) {
 		dest := filepath.Join(dir, "backup", "meta.db")
 		done := make(chan error, 1)
 		launched := false
-		testBackupStep = func(at string) error {
+		prev := backupStep
+		backupStep = func(at string) error {
 			if at == "vacuumed" && !launched {
 				launched = true
 				go func() { done <- Backup(ctx, filepath.Join(dir, DBFileName), dest) }()
@@ -169,7 +171,7 @@ func TestBackupConcurrentSameDest(t *testing.T) {
 			}
 			return nil
 		}
-		defer func() { testBackupStep = nil }()
+		defer func() { backupStep = prev }()
 		if err := Backup(ctx, filepath.Join(dir, DBFileName), dest); err != nil {
 			t.Fatalf("first backup: %v", err)
 		}
