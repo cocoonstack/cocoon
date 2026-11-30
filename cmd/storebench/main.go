@@ -40,6 +40,8 @@ func (c benchConfig) VMRunDir(id string) string           { return filepath.Join
 func (c benchConfig) VMLogDir(id string) string           { return filepath.Join(c.dir, id) }
 func (c benchConfig) CgroupParentDir() string             { return filepath.Join(c.dir, "cgroup") }
 func (c benchConfig) CgroupCPUFence() string              { return "" }
+func (c benchConfig) StopTimeout() time.Duration          { return time.Second }
+func (c benchConfig) ForceStop() bool                     { return false }
 
 func main() {
 	minArgs := map[string]int{"update": 5, opGet: 5, "create": 6, "createworker": 6, "micro": 6}

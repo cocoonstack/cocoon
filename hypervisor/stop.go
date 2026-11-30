@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/projecteru2/core/log"
@@ -15,7 +14,7 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func (b *Backend) GracefulStop(force bool, timeout time.Duration, press func(context.Context, *http.Client) error, terminate TerminateHook) ProcessHook {
+func (b *Backend) GracefulStop(force bool, timeout time.Duration, press PressHook, terminate TerminateHook) ProcessHook {
 	return func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		if force {
 			return terminate(ctx, sockPath, pid)
@@ -76,6 +75,21 @@ func (b *Backend) DeleteAll(ctx context.Context, refs []string, force bool, stop
 		}
 		return b.deleteOneLocked(ctx, id, force, stopLocked, &rec, procScan)
 	})
+}
+
+func (b *Backend) Stop(ctx context.Context, refs []string) ([]string, error) {
+	return b.StopAll(ctx, refs, b.stopHook())
+}
+
+// Delete requires force=true for running VMs and blocks while a live clone holds a shared lease on the VM.
+func (b *Backend) Delete(ctx context.Context, refs []string, force bool) ([]string, error) {
+	return b.DeleteAll(ctx, refs, force, func(ctx context.Context, id string) error {
+		return b.StopOneLocked(ctx, id, b.stopHook())
+	})
+}
+
+func (b *Backend) stopHook() ProcessHook {
+	return b.GracefulStop(b.Conf.ForceStop(), b.Conf.StopTimeout(), b.Press, b.Terminate)
 }
 
 // stopOneSequence stops id under its ops lock; a VMM that is down with its record or plumbing unsettled fails the stop, and a rerun settles it.

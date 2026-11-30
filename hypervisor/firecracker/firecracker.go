@@ -2,8 +2,6 @@
 package firecracker
 
 import (
-	"context"
-
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
@@ -34,10 +32,7 @@ func New(conf *config.Config, rec metering.Recorder, store meta.Store) (*Firecra
 		return nil, err
 	}
 	backend.RuntimeFiles = runtimeFiles
-	return &Firecracker{Backend: backend, conf: cfg}, nil
-}
-
-// Delete requires force=true for running VMs and blocks while a live clone holds a shared lease on the VM.
-func (fc *Firecracker) Delete(ctx context.Context, refs []string, force bool) ([]string, error) {
-	return fc.DeleteAll(ctx, refs, force, fc.stopOneLocked)
+	fc := &Firecracker{Backend: backend, conf: cfg}
+	backend.Press, backend.Terminate = sendCtrlAltDel, fc.forceTerminate
+	return fc, nil
 }
