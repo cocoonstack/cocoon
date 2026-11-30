@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -85,6 +86,38 @@ func TestCacheReleaseStopsDelivery(t *testing.T) {
 	c.publish([]VMStatus{statusOf("vm1", types.VMStateRunning, 1, true)}, true, 0, time.Now())
 	if got := collect(t, events); len(got) != 0 {
 		t.Errorf("got %+v, want nothing after release", got)
+	}
+}
+
+func TestCacheCutsOffASubscriberThatFellBehind(t *testing.T) {
+	c := newCache()
+	slow, releaseSlow := c.subscribe()
+	defer releaseSlow()
+	all := make([]VMStatus, subQueue+1)
+	for i := range all {
+		all[i] = statusOf(fmt.Sprintf("vm%d", i), types.VMStateRunning, 1, true)
+	}
+
+	c.publish(all, true, 0, time.Now())
+
+	for range subQueue {
+		if _, ok := <-slow; !ok {
+			t.Fatal("the stream closed before its queued events were read")
+		}
+	}
+	select {
+	case _, ok := <-slow:
+		if ok {
+			t.Fatal("got an event past the queue bound")
+		}
+	default:
+		t.Fatal("a subscriber that lost an event still has an open stream")
+	}
+	fresh, releaseFresh := c.subscribe()
+	defer releaseFresh()
+	c.publish(append(all, statusOf("late", types.VMStateRunning, 1, true)), true, 0, time.Now())
+	if got := collect(t, fresh); len(got) != 1 {
+		t.Errorf("a new subscriber got %d events after the cut-off, want 1", len(got))
 	}
 }
 

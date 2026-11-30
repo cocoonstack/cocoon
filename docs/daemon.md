@@ -77,7 +77,7 @@ a rotation, or run the `meta` metering backend instead.
 The `file` backend only ever appends: cocoon never rotates, truncates, or prunes
 the ledger, so it grows without bound until an external rotation trims it.
 
-Each entry is written after the state change it reports commits. A SIGKILL between the two loses that entry and a retry does not write it again, and a retried restore can repeat a stop, so downstream must tolerate an unpaired or repeated endpoint.
+Each entry is written after the state change it reports commits. A SIGKILL between the two loses that entry and a retry does not write it again, a power loss can lose the last entries written (the ledger is not fsynced), and a retried restore can repeat a stop, so downstream must tolerate an unpaired or repeated endpoint.
 
 `--gc-interval` runs the same sweep as a bare `cocoon gc` — orphans and stale
 records only. It never evicts healthy snapshots by access recency: the LRU policy
@@ -162,8 +162,9 @@ curl --unix-socket /var/lib/cocoon/run/cocoond.sock -N http://localhost/v1/event
 - `GET /v1/events` — SSE. Opens with a `sync` snapshot, then streams `change`
   events whose `type` is `ADDED`, `MODIFIED` or `DELETED`.
 
-The stream is a hint, not a log: it replays nothing and a slow reader loses
-events. After a reconnect, compare each VM's `transition_generation` against the
-last one you handled — a generation you have not seen whose state is `stopped`
-and whose reason is `unexpected-exit` is a crash you missed. A `MODIFIED` can
-repeat a generation: `live` and the quiesce-pending flag change without bumping it.
+The stream is a hint, not a log: it replays nothing, and the daemon closes the
+stream of a reader that falls 128 events behind. After a reconnect, compare each
+VM's `transition_generation` against the last one you handled — a generation you
+have not seen whose state is `stopped` and whose reason is `unexpected-exit` is a
+crash you missed. A `MODIFIED` can repeat a generation: `live` and the
+quiesce-pending flag change without bumping it.

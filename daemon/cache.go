@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"maps"
-	"slices"
 	"sync"
 	"time"
 
@@ -16,7 +15,7 @@ const (
 	changeModified changeKind = "MODIFIED"
 	changeDeleted  changeKind = "DELETED"
 
-	// subQueue bounds one subscriber's backlog; the stream is a hint, so a slow reader loses events rather than stalling the pass.
+	// subQueue bounds one subscriber's backlog; a reader that falls further behind is cut off, so it reconnects to a fresh snapshot and the pass never stalls.
 	subQueue = 128
 )
 
@@ -120,16 +119,27 @@ func (c *cache) publish(all []VMStatus, healthy bool, degraded int, at time.Time
 	default:
 		close(c.ready)
 	}
-	subs := slices.Collect(maps.Values(c.subs))
+	subs := maps.Clone(c.subs)
 	c.mu.Unlock()
 
 	for _, ev := range events {
-		for _, ch := range subs {
+		for id, ch := range subs {
 			select {
 			case ch <- ev:
 			default:
+				delete(subs, id)
+				c.drop(id, ch)
 			}
 		}
+	}
+}
+
+func (c *cache) drop(id int, ch chan changeEvent) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.subs[id] == ch {
+		delete(c.subs, id)
+		close(ch)
 	}
 }
 
