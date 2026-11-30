@@ -146,7 +146,7 @@ func (c *CNI) tearDownNICs(ctx context.Context, vmID, nsPath string, records []n
 			if !ok {
 				logger.Warnf(ctx, "parse ifname %q for %s (skip tap delete)", rec.IfName, vmID)
 			} else if delErr := deleteTAPFn(nsPath, tapNameForVM(vmID, idx)); delErr != nil {
-				recErr = errors.Join(recErr, fmt.Errorf("delete tap %s: %w", tapNameForVM(vmID, idx), delErr))
+				recErr = errors.Join(recErr, delErr)
 				logger.Warnf(ctx, "delete tap %s in netns %s: %v", tapNameForVM(vmID, idx), nsPath, delErr)
 			}
 		}
