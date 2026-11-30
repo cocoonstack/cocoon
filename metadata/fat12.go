@@ -81,17 +81,12 @@ func (b *fat12Builder) addFile(name string, content []byte) error {
 		b.nextCluster += uint16(numClusters) //nolint:gosec
 	}
 
-	var shortName [11]byte
-	if needsLFN(name) {
-		b.shortSeq++
-		shortName = generateShortName(name, b.shortSeq)
-		for _, entry := range makeLFNEntries(name, shortName) {
-			if _, err := b.writeDirEntry(entry); err != nil {
-				return err
-			}
+	b.shortSeq++
+	shortName := generateShortName(name, b.shortSeq)
+	for _, entry := range makeLFNEntries(name, shortName) {
+		if _, err := b.writeDirEntry(entry); err != nil {
+			return err
 		}
-	} else {
-		shortName = toShortName(name)
 	}
 
 	off, err := b.writeDirEntry(shortName[:])
@@ -201,37 +196,15 @@ func setFATEntry(fat []byte, cluster int, val uint16) {
 	fat[off+1] = byte(word >> 8)
 }
 
-func needsLFN(name string) bool {
-	upper := strings.ToUpper(name)
-	base, ext := splitName(upper)
-	return len(base) > 8 || len(ext) > 3 || name != upper || strings.Count(name, ".") > 1
-}
-
 func blankSFN() [11]byte {
 	return [11]byte{' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '}
-}
-
-func splitName(upper string) (base, ext string) {
-	if base, ext, ok := strings.CutLast(upper, "."); ok {
-		return base, ext
-	}
-	return upper, ""
-}
-
-// toShortName pads a simple name (already fits 8.3, uppercase) into an 11-byte SFN.
-func toShortName(name string) [11]byte {
-	result := blankSFN()
-	base, ext := splitName(strings.ToUpper(name))
-	copy(result[:8], base)
-	copy(result[8:], ext)
-	return result
 }
 
 // generateShortName builds an 8.3 name with numeric tail (e.g. "META-D~1   ").
 func generateShortName(name string, seq int) [11]byte {
 	result := blankSFN()
 
-	base, ext := splitName(strings.ToUpper(name))
+	base, ext, _ := strings.CutLast(strings.ToUpper(name), ".")
 	base = strings.ReplaceAll(base, ".", "")
 
 	tail := fmt.Sprintf("~%d", seq)
