@@ -49,7 +49,7 @@ func (c *CNI) GCModule(vmInUse network.VMInUse) gc.Module[cniSnapshot] {
 			return snap, nil
 		},
 		Resolve: func(_ context.Context, snap cniSnapshot, others map[string]any) []string {
-			active := gc.Collect(others, gc.VMIDs)
+			active := gc.VMIDs(others)
 			candidates := maps.Clone(snap.dbVMIDs)
 			for _, name := range snap.netnsIDs {
 				candidates[name] = struct{}{}

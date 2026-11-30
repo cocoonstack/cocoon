@@ -31,7 +31,7 @@ func CgroupGCModule(parentDir string, vmInUse network.VMInUse) gc.Module[[]strin
 			return cgroup.ListScopeVMIDs(parentDir)
 		},
 		Resolve: func(_ context.Context, scopes []string, others map[string]any) []string {
-			return utils.FilterUnreferenced(scopes, gc.Collect(others, gc.VMIDs))
+			return utils.FilterUnreferenced(scopes, gc.VMIDs(others))
 		},
 		Collect: func(ctx context.Context, ids, _ []string) error {
 			logger := log.WithFunc("gc.cgroup")

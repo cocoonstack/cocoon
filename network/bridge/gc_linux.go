@@ -45,7 +45,7 @@ func GCModule(tapPrefix string, vmInUse network.VMInUse) gc.Module[bridgeSnapsho
 			return snap, nil
 		},
 		Resolve: func(_ context.Context, snap bridgeSnapshot, others map[string]any) []string {
-			active := gc.Collect(others, gc.VMIDs)
+			active := gc.VMIDs(others)
 
 			activePrefixes := make(map[string]struct{}, len(active))
 			for id := range active {
