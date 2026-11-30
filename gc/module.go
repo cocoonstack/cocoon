@@ -18,24 +18,3 @@ type Module[S any] struct {
 
 	Collect func(ctx context.Context, ids []string, snap S) error
 }
-
-func (m Module[S]) getName() string { return m.Name }
-
-func (m Module[S]) recover(ctx context.Context) []error {
-	if m.Recover == nil {
-		return nil
-	}
-	return m.Recover(ctx)
-}
-
-func (m Module[S]) readSnapshot(ctx context.Context) (any, error) {
-	return m.ReadDB(ctx)
-}
-
-func (m Module[S]) resolveTargets(ctx context.Context, snap any, others map[string]any) []string {
-	return m.Resolve(ctx, snap.(S), others)
-}
-
-func (m Module[S]) collect(ctx context.Context, ids []string, snap any) error {
-	return m.Collect(ctx, ids, snap.(S))
-}
