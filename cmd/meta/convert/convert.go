@@ -9,10 +9,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cocoonstack/cocoon/config"
@@ -50,6 +50,11 @@ type nsRecord struct {
 	SHA256  string   `json:"sha256"`
 	Records int      `json:"records"`
 	Done    bool     `json:"done"`
+}
+
+type row struct {
+	table, id string
+	raw       jsontext.Value
 }
 
 // Run performs (or resumes) the cutover to target ("sqlite" or "json").
@@ -179,7 +184,7 @@ func checkFreshTarget(spec Spec, target string) error {
 func newManifest(ctx context.Context, spec Spec, target string, src meta.Store) (*manifest, error) {
 	m := &manifest{Target: target, Namespaces: map[string]*nsRecord{}, StartedAt: time.Now()}
 	for _, ns := range spec.Decls {
-		digest, count, err := canonicalDigest(ctx, src, ns)
+		digest, count, _, err := canonicalDigest(ctx, src, ns)
 		if err != nil {
 			return nil, err
 		}
@@ -224,7 +229,7 @@ func openTarget(ctx context.Context, spec Spec, target string) (meta.Store, erro
 
 func convertNamespace(ctx context.Context, src, dst meta.Store, ns metasqlite.Namespace, rec *nsRecord, m *manifest, spec Spec) error {
 	// A committed-but-unmarked target (crash window) is re-verified and claimed, never redone.
-	dstDigest, dstCount, err := canonicalDigest(ctx, dst, ns)
+	dstDigest, dstCount, _, err := canonicalDigest(ctx, dst, ns)
 	if err != nil {
 		return err
 	}
@@ -289,7 +294,7 @@ func partialTarget(spec Spec, target string) string {
 }
 
 func copyAndVerify(ctx context.Context, src, dst meta.Store, ns metasqlite.Namespace, rec *nsRecord, partial string) error {
-	srcDigest, srcCount, err := canonicalDigest(ctx, src, ns)
+	srcDigest, srcCount, rows, err := canonicalDigest(ctx, src, ns)
 	if err != nil {
 		return err
 	}
@@ -299,10 +304,10 @@ func copyAndVerify(ctx context.Context, src, dst meta.Store, ns metasqlite.Names
 	if verr := verifyNames(ctx, src, ns); verr != nil {
 		return verr
 	}
-	if cerr := copyNamespace(ctx, src, dst, ns); cerr != nil {
+	if cerr := copyNamespace(ctx, dst, ns.Name, rows); cerr != nil {
 		return cerr
 	}
-	gotDigest, gotCount, err := canonicalDigest(ctx, dst, ns)
+	gotDigest, gotCount, _, err := canonicalDigest(ctx, dst, ns)
 	if err != nil {
 		return err
 	}
@@ -312,28 +317,10 @@ func copyAndVerify(ctx context.Context, src, dst meta.Store, ns metasqlite.Names
 	return nil
 }
 
-func copyNamespace(ctx context.Context, src, dst meta.Store, ns metasqlite.Namespace) error {
-	type row struct {
-		table, id string
-		raw       jsontext.Value
-	}
-	var rows []row
-	if err := src.View(ctx, []string{ns.Name}, func(r meta.Reader) error {
-		for _, tbl := range ns.Tables {
-			if err := r.ScanRaw(ctx, ns.Name, tbl, func(id string, raw jsontext.Value) error {
-				rows = append(rows, row{tbl, id, raw})
-				return nil
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	return dst.Update(ctx, meta.Scope{Write: ns.Name}, meta.CommitDurable, func(w meta.Writer) error {
+func copyNamespace(ctx context.Context, dst meta.Store, nsName string, rows []row) error {
+	return dst.Update(ctx, meta.Scope{Write: nsName}, meta.CommitDurable, func(w meta.Writer) error {
 		for _, r := range rows {
-			if err := w.PutRaw(ctx, ns.Name, r.table, r.id, r.raw, false); err != nil {
+			if err := w.PutRaw(ctx, nsName, r.table, r.id, r.raw, false); err != nil {
 				return err
 			}
 		}
@@ -365,31 +352,33 @@ func verifyNames(ctx context.Context, s meta.Store, ns metasqlite.Namespace) err
 }
 
 // canonicalDigest is the engine-neutral namespace fingerprint: rows sorted by id per table, tables in declaration order; count is records only.
-func canonicalDigest(ctx context.Context, s meta.Store, ns metasqlite.Namespace) (string, int, error) {
-	h := sha256.New()
-	count := 0
+func canonicalDigest(ctx context.Context, s meta.Store, ns metasqlite.Namespace) (string, int, []row, error) {
+	var rows []row
 	err := s.View(ctx, []string{ns.Name}, func(r meta.Reader) error {
 		for _, tbl := range ns.Tables {
-			collected := map[string]jsontext.Value{}
+			start := len(rows)
 			if err := r.ScanRaw(ctx, ns.Name, tbl, func(id string, raw jsontext.Value) error {
-				collected[id] = raw
+				rows = append(rows, row{tbl, id, raw})
 				return nil
 			}); err != nil {
 				return err
 			}
-			for _, id := range slices.Sorted(maps.Keys(collected)) {
-				_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x0a", tbl, id, collected[id])
-				if tbl == "records" {
-					count++
-				}
-			}
+			slices.SortFunc(rows[start:], func(a, b row) int { return strings.Compare(a.id, b.id) })
 		}
 		return nil
 	})
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
-	return hex.EncodeToString(h.Sum(nil)), count, nil
+	h := sha256.New()
+	count := 0
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x0a", r.table, r.id, r.raw)
+		if r.table == "records" {
+			count++
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), count, rows, nil
 }
 
 // retireSources renames verified source files aside; renamed files are skipped on rerun.

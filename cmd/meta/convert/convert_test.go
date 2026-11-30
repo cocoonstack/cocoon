@@ -101,7 +101,11 @@ func TestResumeClaimsCommittedTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open target: %v", err)
 	}
-	if err := copyNamespace(ctx, src, dst, spec.Decls[0]); err != nil {
+	_, _, rows, err := canonicalDigest(ctx, src, spec.Decls[0])
+	if err != nil {
+		t.Fatalf("digest: %v", err)
+	}
+	if err := copyNamespace(ctx, dst, spec.Decls[0].Name, rows); err != nil {
 		t.Fatalf("copy: %v", err)
 	}
 	putRaw(t, src, "vms", "records", "late", `{}`)
