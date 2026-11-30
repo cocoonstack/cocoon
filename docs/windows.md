@@ -38,7 +38,7 @@ Pre-built images are published as split OCI artifacts and imported with `oras pu
 
 ```powershell
 reagentc /disable
-Get-Partition -DiskNumber (Get-Partition -DriveLetter C).DiskNumber | Sort-Object Offset | Format-Table PartitionNumber, Type, Offset, Size
+Get-Partition -DiskNumber (Get-Partition -DriveLetter C).DiskNumber | Sort-Object Offset | Format-Table DiskNumber, PartitionNumber, DriveLetter, Type, Offset, Size
 Remove-Partition -DiskNumber 0 -PartitionNumber 4 -Confirm:$false
 Resize-Partition -DriveLetter C -Size (Get-PartitionSupportedSize -DriveLetter C).SizeMax
 ```
