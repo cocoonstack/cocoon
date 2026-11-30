@@ -38,9 +38,12 @@ Pre-built images are published as split OCI artifacts and imported with `oras pu
 
 ```powershell
 reagentc /disable
-Get-Partition | Where-Object Type -eq 'Recovery' | Remove-Partition -Confirm:$false
+Get-Partition -DiskNumber (Get-Partition -DriveLetter C).DiskNumber | Sort-Object Offset | Format-Table PartitionNumber, Type, Offset, Size
+Remove-Partition -DiskNumber 0 -PartitionNumber 4 -Confirm:$false
 Resize-Partition -DriveLetter C -Size (Get-PartitionSupportedSize -DriveLetter C).SizeMax
 ```
+
+The second command lists the partitions of C:'s disk in their order on the disk. The one to remove is the Recovery partition directly after C:; on the published image that is partition 4 of disk 0. Take the two numbers for the third command from your own listing, so that a Recovery partition anywhere else stays.
 
 This turns the Windows Recovery Environment off and deletes its partition: the guest loses Startup Repair, Reset this PC and the recovery command prompt. To keep them, shrink C: by about 1 GB after the grow, create a new partition of type Recovery in the freed space, copy `winre.wim` into it and run `reagentc /setreimage` and `reagentc /enable`; that path is not tested here. `Resize-Partition` alone, or Disk Management's Extend Volume, does nothing while the Recovery partition is in place.
 
