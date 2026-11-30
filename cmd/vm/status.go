@@ -33,7 +33,7 @@ type vmEvent struct {
 type vmSnapshot struct {
 	id, name, state, ip, image string
 	cpu                        int
-	memory                     int64
+	memory, storage            int64
 }
 
 type eventEmitter struct {
@@ -237,13 +237,14 @@ func stateLabel(state types.VMState, stale bool) string {
 
 func takeSnapshot(vm *types.VM, state string) vmSnapshot {
 	return vmSnapshot{
-		id:     vm.ID,
-		name:   vm.Config.Name,
-		state:  state,
-		cpu:    vm.Config.CPU,
-		memory: vm.Config.Memory,
-		ip:     vmIPs(vm),
-		image:  vm.Config.Image,
+		id:      vm.ID,
+		name:    vm.Config.Name,
+		state:   state,
+		cpu:     vm.Config.CPU,
+		memory:  vm.Config.Memory,
+		storage: vm.Config.Storage,
+		ip:      vmIPs(vm),
+		image:   vm.Config.Image,
 	}
 }
 
