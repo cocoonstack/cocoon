@@ -54,17 +54,13 @@ func (b *Backend) LoadRecord(ctx context.Context, id string) (VMRecord, error) {
 
 // ResolveAndLoad combines resolveRef + LoadRecord in a single transaction.
 func (b *Backend) ResolveAndLoad(ctx context.Context, ref string) (string, VMRecord, error) {
-	var (
-		id  string
-		rec VMRecord
-	)
-	err := b.view(ctx, func(t *vmTx) error {
+	var id string
+	rec, err := b.viewValue(ctx, func(t *vmTx) (VMRecord, error) {
 		var err error
 		if id, err = t.resolve(ref); err != nil {
-			return err
+			return VMRecord{}, err
 		}
-		rec, err = t.loadDetached(id)
-		return err
+		return t.loadDetached(id)
 	})
 	return id, rec, err
 }
