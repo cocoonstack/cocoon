@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/snapshot/localfile"
-	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/version"
 )
 
@@ -38,7 +38,6 @@ func parseSnapshotPolicy(cmd *cobra.Command) (localfile.EvictionPolicy, error) {
 	enabled, _ := cmd.Flags().GetBool("snapshot")
 	keep, _ := cmd.Flags().GetInt("snapshot-keep")
 	age, _ := cmd.Flags().GetDuration("snapshot-age")
-	sizeStr, _ := cmd.Flags().GetString("snapshot-size")
 	dryRun, _ := cmd.Flags().GetBool("snapshot-dry-run")
 
 	if keep < 0 {
@@ -48,13 +47,9 @@ func parseSnapshotPolicy(cmd *cobra.Command) (localfile.EvictionPolicy, error) {
 		return localfile.EvictionPolicy{}, fmt.Errorf("--snapshot-age must be >= 0, got %s", age)
 	}
 
-	var size int64
-	if sizeStr != "" {
-		n, err := types.ParseSize(sizeStr)
-		if err != nil {
-			return localfile.EvictionPolicy{}, fmt.Errorf("--snapshot-size %q: %w", sizeStr, err)
-		}
-		size = n
+	size, err := cliutil.FlagSize(cmd, "snapshot-size")
+	if err != nil {
+		return localfile.EvictionPolicy{}, err
 	}
 
 	if !enabled && (keep > 0 || age > 0 || size > 0 || dryRun) {
