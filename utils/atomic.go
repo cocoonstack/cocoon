@@ -32,13 +32,7 @@ func ReadJSONFile(path string, v any) error {
 
 // SyncParentDir fsyncs dir so its entries are durable.
 func SyncParentDir(dir string) error {
-	parent, err := os.Open(dir) //nolint:gosec // directory is derived from cocoon-managed target path
-	if err != nil {
-		return err
-	}
-	defer parent.Close() //nolint:errcheck
-
-	if err := parent.Sync(); err != nil &&
+	if err := SyncFile(dir); err != nil &&
 		!errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTSUP) && !errors.Is(err, syscall.EBADF) {
 		return err
 	}
