@@ -57,6 +57,11 @@ func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*typ
 	if from == to {
 		return b.ToVM(&rec), nil
 	}
+	if cfg.Storage > old.Storage {
+		var cancel context.CancelFunc
+		ctx, cancel = detachedWrite(ctx)
+		defer cancel()
+	}
 	if err = b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
 		r.Config.CPU, r.Config.Memory, r.Config.Storage = cfg.CPU, cfg.Memory, cfg.Storage
 		return []metering.Entry{
