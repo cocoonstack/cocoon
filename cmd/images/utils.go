@@ -25,7 +25,7 @@ func ociTracker(ctx context.Context, logger *log.Fields, name string, pullMsg pu
 	}
 }
 
-// Imports have no byte progress; pullCloudimg keeps its own progress-bar tracker.
+// Imports have no byte progress; cloudimgPullTracker keeps its own progress-bar tracker.
 func cloudimgImportTracker(ctx context.Context, logger *log.Fields, name, downloadMsg string) progress.Tracker {
 	return func(e progress.Event) {
 		switch e.Phase {
