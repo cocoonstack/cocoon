@@ -103,6 +103,8 @@ type DirHook func(rec *VMRecord, dir string) error
 
 type ProcessHook func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error
 
+type TerminateHook func(ctx context.Context, sockPath string, pid int) error
+
 type TransitionHook func(rec *VMRecord, hc *http.Client) error
 
 // RestoreSpec carries backend hooks for RestoreSequence and DirectRestoreSequence; only the direct form calls CloneFiles.
@@ -121,11 +123,6 @@ type StartSpec struct {
 	Launch          func(ctx context.Context, rec *VMRecord, sockPath string) (int, error)
 	PostLaunch      ProcessHook
 	ConvergeRunning ProcessHook
-}
-
-// StopSpec carries stopOneSequence inputs.
-type StopSpec struct {
-	Shutdown ProcessHook
 }
 
 // CreateSpec carries CreateSequence inputs.

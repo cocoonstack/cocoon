@@ -8,25 +8,15 @@ import (
 )
 
 func (fc *Firecracker) Stop(ctx context.Context, refs []string) ([]string, error) {
-	return fc.StopAll(ctx, refs, fc.stopSpec())
+	return fc.StopAll(ctx, refs, fc.stopHook())
 }
 
 func (fc *Firecracker) stopOneLocked(ctx context.Context, id string) error {
-	return fc.StopOneLocked(ctx, id, fc.stopSpec())
+	return fc.StopOneLocked(ctx, id, fc.stopHook())
 }
 
-func (fc *Firecracker) stopSpec() hypervisor.StopSpec {
-	return hypervisor.StopSpec{
-		Shutdown: func(ctx context.Context, rec *hypervisor.VMRecord, sockPath string, pid int) error {
-			if fc.conf.ForceStop() {
-				return fc.forceTerminate(ctx, sockPath, pid)
-			}
-			hc := utils.NewSocketHTTPClient(sockPath)
-			return fc.GracefulStop(ctx, rec.ID, pid, fc.conf.StopTimeout(),
-				func() error { return sendCtrlAltDel(ctx, hc) },
-				func() error { return fc.forceTerminate(ctx, sockPath, pid) })
-		},
-	}
+func (fc *Firecracker) stopHook() hypervisor.ProcessHook {
+	return fc.GracefulStop(fc.conf.ForceStop(), fc.conf.StopTimeout(), sendCtrlAltDel, fc.forceTerminate)
 }
 
 func (fc *Firecracker) forceTerminate(ctx context.Context, sockPath string, pid int) error {

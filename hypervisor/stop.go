@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/projecteru2/core/log"
@@ -14,37 +15,42 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func (b *Backend) GracefulStop(ctx context.Context, vmID string, pid int, timeout time.Duration, signal, escalate func() error) error {
-	logger := log.WithFunc(b.Typ + ".GracefulStop")
-	if err := signal(); err != nil {
-		logger.Warnf(ctx, "shutdown signal %s: %v — escalating", vmID, err)
-		return escalate()
+func (b *Backend) GracefulStop(force bool, timeout time.Duration, press func(context.Context, *http.Client) error, terminate TerminateHook) ProcessHook {
+	return func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
+		if force {
+			return terminate(ctx, sockPath, pid)
+		}
+		logger := log.WithFunc(b.Typ + ".GracefulStop")
+		if err := press(ctx, utils.NewSocketHTTPClient(sockPath)); err != nil {
+			logger.Warnf(ctx, "shutdown signal %s: %v — escalating", rec.ID, err)
+			return terminate(ctx, sockPath, pid)
+		}
+		if err := utils.WaitProcessExit(ctx, pid, timeout); err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		logger.Warnf(ctx, "VM %s did not shut down within %s, escalating", rec.ID, timeout)
+		return terminate(ctx, sockPath, pid)
 	}
-	if err := utils.WaitProcessExit(ctx, pid, timeout); err == nil {
-		return nil
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	logger.Warnf(ctx, "VM %s did not shut down within %s, escalating", vmID, timeout)
-	return escalate()
 }
 
 // StopOneLocked skips the lock for DeleteAll, which already holds it and removes the record and the plumbing itself.
-func (b *Backend) StopOneLocked(ctx context.Context, id string, spec StopSpec) error {
-	settleErr, err := b.stopOne(ctx, id, spec)
+func (b *Backend) StopOneLocked(ctx context.Context, id string, shutdown ProcessHook) error {
+	settleErr, err := b.stopOne(ctx, id, shutdown)
 	log.WithFunc(b.Typ+".StopOneLocked").Errorf(ctx, settleErr, "settle stopped VM %s before delete", id)
 	return err
 }
 
 // StopAll stops each ref, each flipping its own state under its VM's ops lock.
-func (b *Backend) StopAll(ctx context.Context, refs []string, spec StopSpec) ([]string, error) {
+func (b *Backend) StopAll(ctx context.Context, refs []string, shutdown ProcessHook) ([]string, error) {
 	ids, err := b.resolveRefs(ctx, refs)
 	if err != nil {
 		return nil, err
 	}
 	return b.forEachVM(ctx, ids, "Stop", func(ctx context.Context, id string) error {
-		return b.stopOneSequence(ctx, id, spec)
+		return b.stopOneSequence(ctx, id, shutdown)
 	})
 }
 
@@ -73,17 +79,17 @@ func (b *Backend) DeleteAll(ctx context.Context, refs []string, force bool, stop
 }
 
 // stopOneSequence stops id under its ops lock; a VMM that is down with its record or plumbing unsettled fails the stop, and a rerun settles it.
-func (b *Backend) stopOneSequence(ctx context.Context, id string, spec StopSpec) error {
+func (b *Backend) stopOneSequence(ctx context.Context, id string, shutdown ProcessHook) error {
 	unlock, err := b.LockVMOps(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	settleErr, err := b.stopOne(ctx, id, spec)
+	settleErr, err := b.stopOne(ctx, id, shutdown)
 	return cmp.Or(err, settleErr)
 }
 
-func (b *Backend) stopOne(ctx context.Context, id string, spec StopSpec) (settleErr, err error) {
+func (b *Backend) stopOne(ctx context.Context, id string, shutdown ProcessHook) (settleErr, err error) {
 	rec, err := b.LoadRecord(ctx, id)
 	if err != nil {
 		return nil, err
@@ -93,7 +99,7 @@ func (b *Backend) stopOne(ctx context.Context, id string, spec StopSpec) (settle
 	}
 	sockPath := SocketPath(rec.RunDir)
 	shutdownErr := b.WithRunningVM(ctx, &rec, func(pid int) error {
-		return spec.Shutdown(ctx, &rec, sockPath, pid)
+		return shutdown(ctx, &rec, sockPath, pid)
 	})
 	settled := errors.Is(shutdownErr, ErrNotRunning) && rec.State == types.VMStateStopped && !hasOpenComputeInterval(&rec)
 	if shutdownErr != nil && !errors.Is(shutdownErr, ErrNotRunning) {
