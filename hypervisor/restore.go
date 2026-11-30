@@ -119,7 +119,9 @@ func (b *Backend) restoreCore(ctx context.Context, vmID string, rec *VMRecord, s
 	if killErr := spec.Kill(ctx, vmID, rec); killErr != nil {
 		return nil, killErr
 	}
-	b.emitRestoreComputeStop(ctx, vmID, oldShape, spec.SourceSnapshotID)
+	if err := b.emitRestoreComputeStop(ctx, vmID, oldShape, spec.SourceSnapshotID); err != nil {
+		return nil, err
+	}
 
 	var result *types.VM
 	inner := func() error {
@@ -190,7 +192,7 @@ func (b *Backend) prepareRestore(ctx context.Context, vmRef string, vmCfg *types
 }
 
 // emitRestoreComputeStop closes the compute interval after a confirmed kill; a vanished record gets no phantom entry.
-func (b *Backend) emitRestoreComputeStop(ctx context.Context, vmID string, oldShape metering.Shape, sourceSnapshotID string) {
+func (b *Backend) emitRestoreComputeStop(ctx context.Context, vmID string, oldShape metering.Shape, sourceSnapshotID string) error {
 	now := timeNow()
 	closed := false
 	if err := b.update(ctx, func(t *vmTx) error {
@@ -208,13 +210,12 @@ func (b *Backend) emitRestoreComputeStop(ctx context.Context, vmID string, oldSh
 		closed = true
 		return t.Put(vmID, r)
 	}); err != nil {
-		log.WithFunc(b.Typ+".emitRestoreComputeStop").Warnf(ctx, "mark stopped after kill %s: %v", vmID, err)
-		return
+		return fmt.Errorf("mark vm %s stopped after the kill: %w", vmID, err)
 	}
-	if !closed {
-		return
+	if closed {
+		b.Metering.Emit(ctx, b.makeSourceEntry(metering.KindVMComputeStop, vmID, sourceSnapshotID, metering.ReasonRestore, oldShape, now))
 	}
-	b.Metering.Emit(ctx, b.makeSourceEntry(metering.KindVMComputeStop, vmID, sourceSnapshotID, metering.ReasonRestore, oldShape, now))
+	return nil
 }
 
 // prepareStagingDir extracts inside the run dir; a top-level sibling would look like an orphan to the GC run-dir scan.
