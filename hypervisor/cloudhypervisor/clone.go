@@ -68,17 +68,15 @@ func (ch *CloudHypervisor) cloneAfterExtractParsed(ctx context.Context, rec *hyp
 	if directBoot {
 		cowPath = ch.conf.COWRawPath(vmID)
 	}
-	if err = updateCOWPath(storageConfigs, cowPath); err != nil {
-		return nil, fmt.Errorf("update COW path: %w", err)
+	// Snapshot may omit cidata if taken post-restart.
+	hadCidataInSnapshot, err := retargetCloneStorage(storageConfigs, cowPath, runDir, ch.conf.CidataPath(vmID), directBoot)
+	if err != nil {
+		return nil, err
 	}
-	updateDataDiskPaths(storageConfigs, runDir)
 	blobIDs, err := cloneBlobIDs(storageConfigs, bootCfg, cowPath)
 	if err != nil {
 		return nil, err
 	}
-
-	// Snapshot may omit cidata if taken post-restart.
-	hadCidataInSnapshot := updateCloneCidataPath(storageConfigs, directBoot, ch.conf.CidataPath(vmID))
 
 	if err = hypervisor.VerifyBaseFiles(storageConfigs, bootCfg); err != nil {
 		return nil, fmt.Errorf("verify base files: %w", err)
@@ -246,45 +244,28 @@ func cloneBlobIDs(storageConfigs []*types.StorageConfig, bootCfg *types.BootConf
 	return map[string]struct{}{hypervisor.BlobHexFromPath(hdr.BackingFile): {}}, nil
 }
 
-func updateCloneCidataPath(storageConfigs []*types.StorageConfig, directBoot bool, cidataPath string) bool {
-	if directBoot {
-		return false
-	}
-	hadCidataInSnapshot := false
-	for _, sc := range storageConfigs {
-		if sc.Role == types.StorageRoleCidata {
-			sc.Path = cidataPath
-			hadCidataInSnapshot = true
-		}
-	}
-	return hadCidataInSnapshot
-}
-
 func hasCidataRole(sc *types.StorageConfig) bool {
 	return sc.Role == types.StorageRoleCidata
 }
 
-// The sidecar carries the source's paths, so Role==Data needs retargeting.
-func updateDataDiskPaths(configs []*types.StorageConfig, newRunDir string) {
+func retargetCloneStorage(configs []*types.StorageConfig, cowPath, runDir, cidataPath string, directBoot bool) (bool, error) {
+	foundCOW, hadCidata := false, false
 	for _, sc := range configs {
-		if sc.Role == types.StorageRoleData {
-			sc.Path = filepath.Join(newRunDir, hypervisor.DataDiskBaseName(sc.Serial))
+		switch sc.Role {
+		case types.StorageRoleCOW:
+			sc.Path, foundCOW = cowPath, true
+		case types.StorageRoleData:
+			sc.Path = filepath.Join(runDir, hypervisor.DataDiskBaseName(sc.Serial))
+		case types.StorageRoleCidata:
+			if !directBoot {
+				sc.Path, hadCidata = cidataPath, true
+			}
 		}
 	}
-}
-
-func updateCOWPath(configs []*types.StorageConfig, newCOWPath string) error {
-	found := false
-	for _, sc := range configs {
-		if sc.Role == types.StorageRoleCOW {
-			sc.Path = newCOWPath
-			found = true
-		}
+	if !foundCOW {
+		return false, fmt.Errorf("update COW path: no COW disk found in storage configs")
 	}
-	if !found {
-		return fmt.Errorf("no COW disk found in storage configs")
-	}
-	return nil
+	return hadCidata, nil
 }
 
 func buildCmdline(storageConfigs []*types.StorageConfig, networkConfigs []*types.NetworkConfig, vmName string, dnsServers []string) string {
