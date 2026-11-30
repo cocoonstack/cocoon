@@ -127,9 +127,6 @@ func openStore(dbPath string, namespaces []Namespace) (*Store, error) {
 }
 
 func (s *Store) View(ctx context.Context, nss []string, fn meta.ViewFunc) error {
-	if err := s.checkScope(nss); err != nil {
-		return err
-	}
 	sm, err := s.stmtsReaders.forScope(nss)
 	if err != nil {
 		return err
@@ -147,9 +144,6 @@ func (s *Store) Update(ctx context.Context, sc meta.Scope, mode meta.CommitMode,
 		return fmt.Errorf("update requires a write namespace: %w", meta.ErrScope)
 	}
 	nss := append([]string{sc.Write}, sc.Read...)
-	if err := s.checkScope(nss); err != nil {
-		return err
-	}
 	writer, cache := s.writerDurable, s.stmtsDurable
 	if mode == meta.CommitRelaxed {
 		writer, cache = s.writerRelaxed, s.stmtsRelaxed
@@ -200,15 +194,6 @@ func (s *Store) Close() error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func (s *Store) checkScope(nss []string) error {
-	for _, name := range nss {
-		if _, ok := s.nss[name]; !ok {
-			return fmt.Errorf("namespace %q: %w", name, meta.ErrScope)
-		}
-	}
-	return nil
 }
 
 // verifyIdentity never writes: a wrong id or a mismatched version fails closed, and a namespace with no meta_state row is uninitialized, never empty.
@@ -363,6 +348,11 @@ func (c *stmtCache) forScope(scope []string) (stmtSet, error) {
 	cur := *c.cur.Load()
 	if cur.covers(scope) {
 		return cur, nil
+	}
+	for _, name := range scope {
+		if _, ok := c.decls[name]; !ok {
+			return nil, fmt.Errorf("namespace %q: %w", name, meta.ErrScope)
+		}
 	}
 	next := maps.Clone(cur)
 	for _, name := range scope {
