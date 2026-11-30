@@ -68,14 +68,7 @@ func (h Handler) Run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("start VM %s: %w", vm.ID, err)
 	}
 	if cliutil.WantJSON(cmd) {
-		info, inspectErr := hyper.Inspect(ctx, vm.ID)
-		switch {
-		case inspectErr != nil:
-			logger.Warnf(ctx, "inspect after start failed: %v (json payload may be stale)", inspectErr)
-		case info != nil:
-			vm = info
-		}
-		return cliutil.OutputJSON(vm)
+		return cliutil.OutputJSON(refreshVM(ctx, hyper, vm))
 	}
 	for _, id := range started {
 		logger.Infof(ctx, "started: %s", id)
