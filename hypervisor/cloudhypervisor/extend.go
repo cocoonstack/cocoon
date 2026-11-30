@@ -116,7 +116,7 @@ func (ch *CloudHypervisor) DiskDetach(ctx context.Context, vmRef, name string) e
 }
 
 func (ch *CloudHypervisor) DiskList(ctx context.Context, vmRef string) ([]disk.Attached, error) {
-	info, _, err := ch.runningInfo(ctx, vmRef)
+	info, _, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
 	if info == nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (ch *CloudHypervisor) DeviceDetach(ctx context.Context, vmRef, id string) e
 }
 
 func (ch *CloudHypervisor) RunningView(ctx context.Context, vmRef string) (*hypervisor.RunningView, error) {
-	info, rec, err := ch.runningInfo(ctx, vmRef)
+	info, rec, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
 	if info == nil {
 		return nil, err
 	}
@@ -261,19 +261,6 @@ func (ch *CloudHypervisor) detachWith(ctx context.Context, vmRef string, findID 
 		return nil
 	}
 	return afterEject(&rec)
-}
-
-// runningInfo returns a nil info (not error) for a stopped VM so inspect can omit the field.
-func (ch *CloudHypervisor) runningInfo(ctx context.Context, vmRef string) (*chVMInfoResponse, hypervisor.VMRecord, error) {
-	hc, rec, err := ch.RunningVMClient(ctx, vmRef)
-	if errors.Is(err, hypervisor.ErrNotRunning) {
-		return nil, rec, nil
-	}
-	if err != nil {
-		return nil, rec, err
-	}
-	info, err := getVMInfo(ctx, hc)
-	return info, rec, err
 }
 
 func disksAttached(info *chVMInfoResponse) []disk.Attached {

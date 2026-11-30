@@ -2,7 +2,6 @@ package firecracker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -21,15 +20,8 @@ func (fc *Firecracker) BalloonResize(ctx context.Context, vmRef string, spec bal
 }
 
 func (fc *Firecracker) BalloonStatus(ctx context.Context, vmRef string) (*balloon.Status, error) {
-	hc, rec, err := fc.RunningVMClient(ctx, vmRef)
-	if err != nil {
-		if errors.Is(err, hypervisor.ErrNotRunning) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	cfg, err := getVMConfig(ctx, hc)
-	if err != nil || cfg.Balloon == nil {
+	cfg, rec, err := fc.RunningQuery(ctx, vmRef, getVMConfig)
+	if cfg == nil || cfg.Balloon == nil {
 		return nil, err
 	}
 	return new(balloonStatus(&rec, cfg.Balloon.AmountMiB)), nil

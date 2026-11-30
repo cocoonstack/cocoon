@@ -24,7 +24,7 @@ func (ch *CloudHypervisor) BalloonResize(ctx context.Context, vmRef string, spec
 }
 
 func (ch *CloudHypervisor) BalloonStatus(ctx context.Context, vmRef string) (*balloon.Status, error) {
-	info, rec, err := ch.runningInfo(ctx, vmRef)
+	info, rec, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
 	if info == nil || info.Config.Balloon == nil {
 		return nil, err
 	}
