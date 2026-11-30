@@ -86,3 +86,5 @@ func (c *CloudImg) Config(ctx context.Context, vm *types.VMConfig) (configs []*t
 	})
 	return configs, boot, err
 }
+
+func (c *CloudImg) BlobPath(hex string) string { return c.conf.BlobPath(hex) }

@@ -46,7 +46,7 @@ func TestImportPreservesSourceAcrossCacheGC(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m := c.GCModule()
+			m := images.BuildGCModule(c.GCConfig())
 			snap, err := m.ReadDB(ctx)
 			if err != nil {
 				t.Fatal(err)
