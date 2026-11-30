@@ -25,8 +25,8 @@ import (
 
 const asideSuffix = ".converted-"
 
-// testCrashStep injects crashes between protocol steps; nil in prod.
-var testCrashStep func(step string) error
+// crashStep injects crashes between protocol steps in tests; a no-op in prod.
+var crashStep = func(string) error { return nil }
 
 // Spec carries both engines' declarations from the composition root.
 type Spec struct {
@@ -109,13 +109,6 @@ func lockStore(ctx context.Context, spec Spec) (func(), error) {
 		held = append(held, l)
 	}
 	return unlock, nil
-}
-
-func crashStep(step string) error {
-	if testCrashStep == nil {
-		return nil
-	}
-	return testCrashStep(step)
 }
 
 func convertAll(ctx context.Context, spec Spec, target string, m *manifest) error {
