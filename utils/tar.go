@@ -213,39 +213,15 @@ func tarFileMaybeSparse(tw *tar.Writer, path, nameInTar string) error {
 	if err != nil {
 		return err
 	}
-	size := fi.Size()
-
-	segments, err := scanDataSegments(int(f.Fd()), size)
-	if err != nil {
-		return rewindAndTarFull(tw, f, fi, path, nameInTar)
-	}
-
-	var dataSize int64
-	for _, seg := range segments {
-		dataSize += seg.Length
-	}
-	if dataSize == size {
-		return rewindAndTarFull(tw, f, fi, path, nameInTar)
-	}
-
-	mapJSON, err := json.Marshal(segments)
-	if err != nil {
-		return fmt.Errorf("marshal sparse map for %s: %w", path, err)
-	}
-
-	if len(mapJSON) > maxSparseMapJSONSize {
-		return rewindAndTarFull(tw, f, fi, path, nameInTar)
-	}
-
 	hdr, err := tar.FileInfoHeader(fi, "")
 	if err != nil {
 		return fmt.Errorf("tar header for %s: %w", path, err)
 	}
 	hdr.Name = nameInTar
-	hdr.Size = dataSize
-	hdr.PAXRecords = map[string]string{
-		paxSparseMap:  string(mapJSON),
-		paxSparseSize: strconv.FormatInt(size, 10),
+
+	segments, err := sparseSegments(f, hdr)
+	if err != nil {
+		return fmt.Errorf("marshal sparse map for %s: %w", path, err)
 	}
 
 	if err := tw.WriteHeader(hdr); err != nil {
@@ -265,22 +241,33 @@ func tarFileMaybeSparse(tw *tar.Writer, path, nameInTar string) error {
 	return nil
 }
 
-func rewindAndTarFull(tw *tar.Writer, f *os.File, fi os.FileInfo, path, nameInTar string) error {
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("seek %s: %w", path, err)
-	}
-	hdr, err := tar.FileInfoHeader(fi, "")
+func sparseSegments(f *os.File, hdr *tar.Header) ([]sparseSegment, error) {
+	segments, err := scanDataSegments(int(f.Fd()), hdr.Size)
 	if err != nil {
-		return fmt.Errorf("tar header for %s: %w", path, err)
-	}
-	hdr.Name = nameInTar
-
-	if err := tw.WriteHeader(hdr); err != nil {
-		return fmt.Errorf("write header %s: %w", nameInTar, err)
+		return []sparseSegment{{Length: hdr.Size}}, nil
 	}
 
-	if _, err := io.Copy(tw, f); err != nil {
-		return fmt.Errorf("write data %s: %w", nameInTar, err)
+	var dataSize int64
+	for _, seg := range segments {
+		dataSize += seg.Length
 	}
-	return nil
+	if dataSize == hdr.Size {
+		return []sparseSegment{{Length: hdr.Size}}, nil
+	}
+
+	mapJSON, err := json.Marshal(segments)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(mapJSON) > maxSparseMapJSONSize {
+		return []sparseSegment{{Length: hdr.Size}}, nil
+	}
+
+	hdr.PAXRecords = map[string]string{
+		paxSparseMap:  string(mapJSON),
+		paxSparseSize: strconv.FormatInt(hdr.Size, 10),
+	}
+	hdr.Size = dataSize
+	return segments, nil
 }

@@ -33,8 +33,8 @@ func TestTarFile(t *testing.T) {
 
 			var buf bytes.Buffer
 			tw := tar.NewWriter(&buf)
-			if err := openAndTarFile(tw, src, tt.nameInTar); err != nil {
-				t.Fatalf("openAndTarFile: %v", err)
+			if err := tarFileMaybeSparse(tw, src, tt.nameInTar); err != nil {
+				t.Fatalf("tarFileMaybeSparse: %v", err)
 			}
 			if err := tw.Close(); err != nil {
 				t.Fatal(err)
@@ -67,7 +67,7 @@ func TestTarFile(t *testing.T) {
 
 func TestTarFile_NotExist(t *testing.T) {
 	tw := tar.NewWriter(io.Discard)
-	if err := openAndTarFile(tw, "/nonexistent/file.txt", "file.txt"); err == nil {
+	if err := tarFileMaybeSparse(tw, "/nonexistent/file.txt", "file.txt"); err == nil {
 		t.Fatal("expected error for nonexistent file")
 	}
 }
@@ -530,19 +530,6 @@ func TestIsAllZero(t *testing.T) {
 			}
 		})
 	}
-}
-
-func openAndTarFile(tw *tar.Writer, path, nameInTar string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	return rewindAndTarFull(tw, f, fi, path, nameInTar)
 }
 
 func makeTar(t *testing.T, files map[string][]byte) *bytes.Buffer {
