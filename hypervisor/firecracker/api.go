@@ -213,7 +213,7 @@ func hotplugDevice(ctx context.Context, hc *http.Client, endpoint string, payloa
 }
 
 func deleteDevice(ctx context.Context, hc *http.Client, endpoint string) error {
-	_, err := utils.DoAPIOnce(ctx, hc, http.MethodDelete, "http://localhost"+endpoint, nil, http.StatusNoContent)
+	_, err := utils.DoAPI(ctx, hc, http.MethodDelete, "http://localhost"+endpoint, nil, http.StatusNoContent)
 	return err
 }
 

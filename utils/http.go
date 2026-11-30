@@ -45,8 +45,8 @@ func NewSocketHTTPClientWithTimeout(socketPath string, timeout time.Duration) *h
 	}
 }
 
-// DoAPI sends a request and returns the body when the status is expectedStatus.
-func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte, expectedStatus int) ([]byte, error) {
+// DoAPI sends one request; successCodes defaults to 204, and a status in codes[1:] returns a nil body and no error.
+func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte, successCodes ...int) ([]byte, error) {
 	var reqBody io.Reader
 	if body != nil {
 		reqBody = bytes.NewReader(body)
@@ -64,7 +64,14 @@ func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	rb, readErr := io.ReadAll(resp.Body)
-	if resp.StatusCode != expectedStatus {
+	primary := http.StatusNoContent
+	if len(successCodes) > 0 {
+		primary = successCodes[0]
+	}
+	if resp.StatusCode != primary {
+		if len(successCodes) > 1 && slices.Contains(successCodes[1:], resp.StatusCode) {
+			return nil, nil
+		}
 		msg := fmt.Sprintf("%s %s → %d: %s", method, url, resp.StatusCode, rb)
 		if readErr != nil {
 			msg += fmt.Sprintf(" (body read error: %v)", readErr)
@@ -117,29 +124,13 @@ func DoWithRetry[T any](ctx context.Context, fn func() (T, error)) (T, error) {
 	}
 }
 
-// DoAPIOnce sends one non-retried request; successCodes defaults to 204 and codes[1:] are tolerated alternatives.
-func DoAPIOnce(ctx context.Context, hc *http.Client, method, url string, body []byte, successCodes ...int) ([]byte, error) {
-	primary := http.StatusNoContent
-	if len(successCodes) > 0 {
-		primary = successCodes[0]
-	}
-	resp, apiErr := DoAPI(ctx, hc, method, url, body, primary)
-	if apiErr == nil {
-		return resp, nil
-	}
-	if ae, ok := errors.AsType[*APIError](apiErr); ok && len(successCodes) > 1 && slices.Contains(successCodes[1:], ae.Code) {
-		return nil, nil
-	}
-	return nil, apiErr
-}
-
-// DoJSONOnce marshals payload and sends it via DoAPIOnce; kind names the payload in the marshal error.
+// DoJSONOnce marshals payload and sends it via DoAPI; kind names the payload in the marshal error.
 func DoJSONOnce(ctx context.Context, hc *http.Client, method, url, kind string, payload any, successCodes ...int) ([]byte, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s: %w", kind, err)
 	}
-	return DoAPIOnce(ctx, hc, method, url, body, successCodes...)
+	return DoAPI(ctx, hc, method, url, body, successCodes...)
 }
 
 // isRetryable returns true for transient errors (connection failures, 5xx, 429).

@@ -105,7 +105,7 @@ func requireMemoryRangeFile(srcDir string) error {
 
 // vmAPIOnce never retries: the CH endpoints it serves are not idempotent.
 func vmAPIOnce(ctx context.Context, hc *http.Client, endpoint string) ([]byte, error) {
-	return utils.DoAPIOnce(ctx, hc, http.MethodPut, chAPIBase+endpoint, nil)
+	return utils.DoAPI(ctx, hc, http.MethodPut, chAPIBase+endpoint, nil)
 }
 
 func vmPutJSON(ctx context.Context, hc *http.Client, endpoint, kind string, payload any, successCodes ...int) error {
