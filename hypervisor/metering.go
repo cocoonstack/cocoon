@@ -21,12 +21,6 @@ func (b *Backend) makeSourceEntry(kind metering.Kind, vmID, sourceSnapshotID str
 	return e
 }
 
-func (b *Backend) emitAll(ctx context.Context, entries []metering.Entry) {
-	for _, e := range entries {
-		b.Metering.Emit(ctx, e)
-	}
-}
-
 // now comes from the caller so adjacent stop/start timestamps stay aligned.
 func (b *Backend) emitOpenInterval(ctx context.Context, vm *types.VM, reason metering.Reason, sourceSnapshotID string, now time.Time) {
 	shape := shapeFromConfig(vm.Config)

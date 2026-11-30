@@ -162,16 +162,11 @@ func (b *Backend) observe(ctx context.Context, rec *VMRecord, scan *utils.ProcSc
 
 // convergeDeadRecord commits the stop transition and publishes its staged metering entry; the quiesce it schedules is the caller's to run.
 func (b *Backend) convergeDeadRecord(ctx context.Context, id string, gen uint64, observedAt time.Time) error {
-	var emit []metering.Entry
-	if err := b.update(ctx, func(t *vmTx) error {
-		emit = nil
-		r, err := t.Get(id)
-		if err != nil || r == nil {
-			return err
-		}
+	return b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		if r.TransitionGeneration != gen || !NeedsDeadConvergence(r) {
-			return nil
+			return nil, false
 		}
+		var emit []metering.Entry
 		if hasOpenComputeInterval(r) {
 			emit = []metering.Entry{b.makeEntry(metering.KindVMComputeStop, id, metering.ReasonStopCrash, shapeFromConfig(r.Config), observedAt)}
 		}
@@ -179,12 +174,8 @@ func (b *Backend) convergeDeadRecord(ctx context.Context, id string, gen uint64,
 		r.StoppedAt = &observedAt
 		markTransition(r, types.VMStateStopped, types.TransitionUnexpectedExit, observedAt)
 		r.QuiescePending = needsQuiesce(r)
-		return t.Put(id, r)
-	}); err != nil {
-		return err
-	}
-	b.emitAll(ctx, emit)
-	return nil
+		return emit, true
+	})
 }
 
 // collectStaleCreate runs the reclaim under the caller's held ops lock: no orphan VMM may survive, then the tombstoned delete protocol.

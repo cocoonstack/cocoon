@@ -54,12 +54,12 @@ func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*typ
 		ctx, cancel = detachedWrite(ctx)
 		defer cancel()
 	}
-	if err = b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
+	if err = b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		r.Config.CPU, r.Config.Memory, r.Config.Storage = cfg.CPU, cfg.Memory, cfg.Storage
 		return []metering.Entry{
 			b.makeEntry(metering.KindVMStorageStop, id, metering.ReasonResize, from, now),
 			b.makeEntry(metering.KindVMStorageStart, id, metering.ReasonResize, to, now),
-		}
+		}, true
 	}); err != nil {
 		return nil, err
 	}
