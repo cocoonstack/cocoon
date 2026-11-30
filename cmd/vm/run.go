@@ -28,6 +28,8 @@ const rollbackTimeout = 30 * time.Second
 
 type cloneFn func(vmID string, vmCfg *types.VMConfig, netSetup types.NetSetup) (*types.VM, error)
 
+type restoreFn func() (*types.VM, error)
+
 type cloneResult struct {
 	*types.VM
 	Hints []string `json:"hints,omitempty"`
@@ -166,16 +168,8 @@ func (h Handler) Restore(cmd *cobra.Command, args []string) error {
 	defer stream.Close() //nolint:errcheck
 	defer cmdcore.CloseOnCancel(ctx, stream)()
 
-	logger.Infof(ctx, "restoring VM %s from snapshot %s ...", vmRef, snapRef)
-
-	result, err := hyper.Restore(ctx, vm.ID, vmCfg, stream, snapInfo.ID)
-	if err != nil {
-		return fmt.Errorf("restore: %w", err)
-	}
-	h.reseedAfterResume(ctx, conf, hyper, result, false)
-
-	return outputOrLog(cmd, result, func() {
-		logger.Infof(ctx, "VM %s restored (state: %s)", result.ID, result.State)
+	return h.runRestore(ctx, cmd, conf, hyper, vmRef, fmt.Sprintf("snapshot %s", snapRef), logger, func() (*types.VM, error) {
+		return hyper.Restore(ctx, vm.ID, vmCfg, stream, snapInfo.ID)
 	})
 }
 
@@ -204,8 +198,9 @@ func (h Handler) restoreFromDir(ctx context.Context, cmd *cobra.Command, conf *c
 		return err
 	}
 	defer releasePins()
-	return h.runDirectRestore(ctx, cmd, conf, hyper, vm.ID, vmCfg, dir, cfg.ID,
-		fmt.Sprintf("dir %s", dir), logger)
+	return h.runRestore(ctx, cmd, conf, hyper, vm.ID, fmt.Sprintf("dir %s (direct)", dir), logger, func() (*types.VM, error) {
+		return hyper.DirectRestore(ctx, vm.ID, vmCfg, dir, cfg.ID)
+	})
 }
 
 func (h Handler) cloneDirect(ctx context.Context, cmd *cobra.Command, conf *config.Config, hyper hypervisor.Hypervisor, da snapshot.Direct, snapRef string, logger *log.Fields) error {
@@ -338,13 +333,14 @@ func (h Handler) restoreDirect(ctx context.Context, cmd *cobra.Command, conf *co
 		return fmt.Errorf("open snapshot: %w", err)
 	}
 	defer release()
-	return h.runDirectRestore(ctx, cmd, conf, hyper, vmRef, vmCfg, dataDir, snapCfg.ID,
-		fmt.Sprintf("snapshot %s", snapRef), logger)
+	return h.runRestore(ctx, cmd, conf, hyper, vmRef, fmt.Sprintf("snapshot %s (direct)", snapRef), logger, func() (*types.VM, error) {
+		return hyper.DirectRestore(ctx, vmRef, vmCfg, dataDir, snapCfg.ID)
+	})
 }
 
-func (h Handler) runDirectRestore(ctx context.Context, cmd *cobra.Command, conf *config.Config, hyper hypervisor.Hypervisor, vmRef string, vmCfg *types.VMConfig, srcDir, sourceSnapshotID, sourceLabel string, logger *log.Fields) error {
-	logger.Infof(ctx, "restoring VM %s from %s (direct) ...", vmRef, sourceLabel)
-	result, err := hyper.DirectRestore(ctx, vmRef, vmCfg, srcDir, sourceSnapshotID)
+func (h Handler) runRestore(ctx context.Context, cmd *cobra.Command, conf *config.Config, hyper hypervisor.Hypervisor, vmRef, sourceLabel string, logger *log.Fields, do restoreFn) error {
+	logger.Infof(ctx, "restoring VM %s from %s ...", vmRef, sourceLabel)
+	result, err := do()
 	if err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
