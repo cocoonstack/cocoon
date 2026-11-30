@@ -162,19 +162,11 @@ func (b *Backend) prepareSnapshot(ctx context.Context, ref string) (string, VMRe
 }
 
 func (b *Backend) lockForCapture(ctx context.Context, ref string) (string, VMRecord, func(), error) {
-	vmID, err := b.resolveRef(ctx, ref)
+	vmID, rec, unlock, err := b.lockEntry(ctx, ref)
 	if err != nil {
 		return "", VMRecord{}, nil, err
 	}
-	unlock, err := b.LockVMOps(ctx, vmID)
-	if err != nil {
-		return "", VMRecord{}, nil, err
-	}
-	rec, err := b.entryGuardLoad(ctx, vmID)
-	if err == nil {
-		err = validateRecordInvariants(&rec)
-	}
-	if err != nil {
+	if err = validateRecordInvariants(&rec); err != nil {
 		unlock()
 		return "", VMRecord{}, nil, err
 	}

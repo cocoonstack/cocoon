@@ -64,6 +64,23 @@ func (b *Backend) entryGuardLoad(ctx context.Context, id string) (VMRecord, erro
 	return *rec, nil
 }
 
+func (b *Backend) lockEntry(ctx context.Context, ref string) (string, VMRecord, func(), error) {
+	id, err := b.resolveRef(ctx, ref)
+	if err != nil {
+		return "", VMRecord{}, nil, err
+	}
+	unlock, err := b.LockVMOps(ctx, id)
+	if err != nil {
+		return "", VMRecord{}, nil, err
+	}
+	rec, err := b.entryGuardLoad(ctx, id)
+	if err != nil {
+		unlock()
+		return "", VMRecord{}, nil, err
+	}
+	return id, rec, unlock, nil
+}
+
 func (b *Backend) tombstones() *tombstone.Table {
 	return tombstone.NewTable(b.NS)
 }

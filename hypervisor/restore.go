@@ -159,22 +159,13 @@ func (b *Backend) prepareRestore(ctx context.Context, vmRef string, vmCfg *types
 	if err := validateHostCPU(vmCfg.CPU); err != nil {
 		return "", nil, nil, err
 	}
-	vmID, err := b.resolveRef(ctx, vmRef)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	unlock, err := b.LockVMOps(ctx, vmID)
+	vmID, rec, unlock, err := b.lockEntry(ctx, vmRef)
 	if err != nil {
 		return "", nil, nil, err
 	}
 	fail := func(err error) (string, *VMRecord, func(), error) {
 		unlock()
 		return "", nil, nil, err
-	}
-	// Revalidate under the lock; the pre-lock record may predate a concurrent mutating verb.
-	rec, err := b.entryGuardLoad(ctx, vmID)
-	if err != nil {
-		return fail(err)
 	}
 	if sErr := restorableState(vmID, &rec); sErr != nil {
 		return fail(sErr)

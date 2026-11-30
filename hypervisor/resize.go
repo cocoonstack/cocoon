@@ -21,19 +21,11 @@ type ResizeSpec struct {
 }
 
 func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*types.VM, error) {
-	id, err := b.resolveRef(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	unlock, err := b.LockVMOps(ctx, id)
+	id, rec, unlock, err := b.lockEntry(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	rec, err := b.entryGuardLoad(ctx, id)
-	if err != nil {
-		return nil, err
-	}
 	if err = b.requireStopped(ctx, &rec); err != nil {
 		return nil, err
 	}
