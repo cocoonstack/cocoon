@@ -50,14 +50,9 @@ func CheckReflink(dir string) error {
 }
 
 func tryFiclone(dst, src string, mode SyncMode) error {
-	return CopyWithCleanup(dst, src, func(srcFile, dstFile *os.File) error {
+	return CopyWithCleanup(dst, src, mode, func(srcFile, dstFile *os.File) error {
 		if err := unix.IoctlFileClone(int(dstFile.Fd()), int(srcFile.Fd())); err != nil {
 			return fmt.Errorf("ficlone: %w", err)
-		}
-		if mode == Sync {
-			if err := dstFile.Sync(); err != nil {
-				return fmt.Errorf("sync dst: %w", err)
-			}
 		}
 		return nil
 	})

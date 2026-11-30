@@ -156,8 +156,8 @@ func RemoveMatching(ctx context.Context, dir string, match func(os.DirEntry) boo
 	return errs
 }
 
-// CopyWithCleanup opens src and creates dst for fn and removes dst when fn fails; fn must not close dst.
-func CopyWithCleanup(dst, src string, fn func(srcFile, dstFile *os.File) error) (err error) {
+// CopyWithCleanup opens src and creates dst for fn, fsyncs dst in Sync mode, and removes dst when either fails; fn must not close dst.
+func CopyWithCleanup(dst, src string, mode SyncMode, fn func(srcFile, dstFile *os.File) error) (err error) {
 	srcFile, err := os.Open(src) //nolint:gosec // caller-controlled internal path
 	if err != nil {
 		return fmt.Errorf("open src: %w", err)
@@ -177,7 +177,13 @@ func CopyWithCleanup(dst, src string, fn func(srcFile, dstFile *os.File) error) 
 		err = closeErr
 	}()
 
-	return fn(srcFile, dstFile)
+	if err = fn(srcFile, dstFile); err != nil || mode == NoSync {
+		return err
+	}
+	if err = dstFile.Sync(); err != nil {
+		return fmt.Errorf("sync dst: %w", err)
+	}
+	return nil
 }
 
 func scanDir(dir string, fn func(os.DirEntry) (string, bool)) ([]string, error) {
