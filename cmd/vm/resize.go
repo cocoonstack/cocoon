@@ -30,7 +30,11 @@ func (h Handler) Resize(cmd *cobra.Command, args []string) error {
 	logger.Infof(ctx, "resized vm=%s cpu=%d memory=%s storage=%s; the next vm start cold-boots at this size",
 		args[0], vm.Config.CPU, cliutil.FormatSize(vm.Config.Memory), cliutil.FormatSize(vm.Config.Storage))
 	if vm.Config.Storage > before.Config.Storage && vm.Config.ImageType == types.ImageTypeCloudImg {
-		logger.Warnf(ctx, "%s boots a cloud image: grow the partition and filesystem inside the guest, e.g. growpart /dev/vda 1 && resize2fs /dev/vda1", args[0])
+		if vm.Config.Windows {
+			logger.Warnf(ctx, "%s boots a Windows image: C: takes the new space only after the Recovery partition behind it is gone; the steps are in docs/windows.md, Growing the Disk", args[0])
+		} else {
+			logger.Warnf(ctx, "%s boots a cloud image: grow the partition and filesystem inside the guest, e.g. growpart /dev/vda 1 && resize2fs /dev/vda1", args[0])
+		}
 	}
 	return nil
 }

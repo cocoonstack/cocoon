@@ -90,6 +90,11 @@ func TestVMIPsAndSort(t *testing.T) {
 	if snap.id != "1" || snap.name != "earlier" || snap.image != "img-a" {
 		t.Fatalf("takeSnapshot() = %+v", snap)
 	}
+	grown := *vms[0]
+	grown.Config.Storage += 10 << 30
+	if takeSnapshot(&grown, "running") == snap {
+		t.Fatal("a storage-only resize leaves the event snapshot equal, so vm status --event stays silent")
+	}
 }
 
 func TestRenderVMList(t *testing.T) {

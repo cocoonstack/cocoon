@@ -287,7 +287,7 @@ func loadNamespace(ctx context.Context, def Namespace) (*loaded, error) {
 	return &loaded{model: prev, recovered: true}, nil
 }
 
-// commitLocked rotates .prev via link+rename (one exists at every instant), then renames the fresh bytes in.
+// commitLocked rotates .prev via link+rename (one exists at every instant) after syncing main, which the writer before this one syncs only after it drops the flock, then renames the fresh bytes in.
 func commitLocked(st *nsState, l *loaded) error {
 	data, err := st.def.Codec.Encode(l.model)
 	if err != nil {
@@ -295,23 +295,7 @@ func commitLocked(st *nsState, l *loaded) error {
 	}
 	path := st.def.FilePath
 	if !l.recovered {
-		tmp := path + prevSuffix + ".tmp"
-		if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return code(err, meta.ErrIO)
-		}
-		switch err := os.Link(path, tmp); {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return code(err, meta.ErrIO)
-		default:
-			if err := crash("prev-linked"); err != nil {
-				return err
-			}
-			if err := os.Rename(tmp, path+prevSuffix); err != nil {
-				return code(err, meta.ErrIO)
-			}
-		}
-		if err := crash("prev-rotated"); err != nil {
+		if err := rotatePrev(path); err != nil {
 			return err
 		}
 	}
@@ -319,6 +303,32 @@ func commitLocked(st *nsState, l *loaded) error {
 		return code(err, meta.ErrIO)
 	}
 	return crash("main-renamed")
+}
+
+func rotatePrev(path string) error {
+	if err := utils.SyncFile(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return code(err, meta.ErrIO)
+	}
+	if err := crash("main-presynced"); err != nil {
+		return err
+	}
+	tmp := path + prevSuffix + ".tmp"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return code(err, meta.ErrIO)
+	}
+	switch err := os.Link(path, tmp); {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return code(err, meta.ErrIO)
+	default:
+		if err := crash("prev-linked"); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, path+prevSuffix); err != nil {
+			return code(err, meta.ErrIO)
+		}
+	}
+	return crash("prev-rotated")
 }
 
 // Syncs main first so a .prev sync failure still leaves the caller's generation durable.

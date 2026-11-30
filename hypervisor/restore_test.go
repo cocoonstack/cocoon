@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -416,6 +418,43 @@ func TestRestoreRejectsDifferentImageBeforeStagingOrKill(t *testing.T) {
 	}
 }
 
+func TestRestoreStopsWhenTheStopAfterTheKillDoesNotCommit(t *testing.T) {
+	b, ledger := newMeteringTestBackend(t)
+	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
+	store := &failOnceStore{Store: b.Meta}
+	b.Meta = store
+	spec := RestoreSpec{
+		VMCfg:            &types.VMConfig{CPU: 4, Memory: 4 << 30, Storage: 30 << 30},
+		SourceSnapshotID: "snap-src",
+		Preflight:        func(string, *VMRecord) error { return nil },
+		Kill: func(context.Context, string, *VMRecord) error {
+			store.fail.Store(true)
+			return nil
+		},
+		Clean: func(string) error { return nil },
+		CloneFiles: func(string, string) error {
+			t.Error("the run dir was repopulated although the stop did not commit")
+			return errors.New("stop here")
+		},
+		AfterExtract: func(context.Context, string, *types.VMConfig, *VMRecord) (*types.VM, error) {
+			t.Error("the VMM was relaunched although the stop did not commit")
+			return nil, errors.New("stop here")
+		},
+	}
+
+	if _, err := b.DirectRestoreSequence(t.Context(), "vm1", spec, t.TempDir()); err == nil {
+		t.Fatal("restore went on after its stop failed to commit")
+	}
+
+	rec := recordOf(t, b, "vm1")
+	if !hasOpenComputeInterval(rec) || len(ledger.Entries()) != 0 {
+		t.Errorf("record open=%v, ledger %+v; want the interval still open and nothing emitted, so a retry closes it once", hasOpenComputeInterval(rec), ledger.Entries())
+	}
+	if _, err := os.Stat(filepath.Join(rec.RunDir, restoreDirtyName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("restore-dirty marker: %v, want none", err)
+	}
+}
+
 func tarWithFiles(t *testing.T, names ...string) io.Reader {
 	t.Helper()
 	var buf bytes.Buffer
@@ -432,4 +471,16 @@ func tarWithFiles(t *testing.T, names ...string) io.Reader {
 		t.Fatalf("tar close: %v", err)
 	}
 	return &buf
+}
+
+type failOnceStore struct {
+	meta.Store
+	fail atomic.Bool
+}
+
+func (s *failOnceStore) Update(ctx context.Context, sc meta.Scope, mode meta.CommitMode, fn meta.UpdateFunc) error {
+	if s.fail.CompareAndSwap(true, false) {
+		return errors.New("store busy")
+	}
+	return s.Store.Update(ctx, sc, mode, fn)
 }

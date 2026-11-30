@@ -1,11 +1,14 @@
 package hypervisor
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/cocoonstack/cocoon/metering"
 	"github.com/cocoonstack/cocoon/types"
@@ -180,6 +183,52 @@ func TestGrowCOWRunsResize2fsOnlyAfterACheckedFilesystem(t *testing.T) {
 				t.Errorf("growCOW = %v, resize2fs ran = %v; want resize2fs to run = %v", err, statErr == nil, tt.wantResize)
 			}
 		})
+	}
+}
+
+func TestResizeLandsTheRecordWhenCanceledAfterTheDiskGrew(t *testing.T) {
+	const gib = int64(1) << 30
+	bin := t.TempDir()
+	started, gate := filepath.Join(bin, "started"), filepath.Join(bin, "gate")
+	if err := syscall.Mkfifo(gate, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	for tool, script := range map[string]string{"e2fsck": ": > " + started + "; read _ < " + gate, "resize2fs": ":"} {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatalf("write %s: %v", tool, err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	b, _ := newMeteringTestBackend(t)
+	seedVMRecord(t, b, "vm1", 2, 4*gib, 10*gib, true)
+	cow := filepath.Join(recordOf(t, b, "vm1").RunDir, types.COWRawFileName)
+	if err := createSparseFile(cow, 10*gib); err != nil {
+		t.Fatalf("create cow: %v", err)
+	}
+	if err := b.UpdateRecord(t.Context(), "vm1", func(r *VMRecord) error {
+		r.StorageConfigs = []*types.StorageConfig{{Path: cow, Serial: CowSerial, Role: types.StorageRoleCOW}}
+		return nil
+	}); err != nil {
+		t.Fatalf("record the cow: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		for t.Context().Err() == nil {
+			if _, err := os.Stat(started); err == nil {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		_ = os.WriteFile(gate, []byte("\n"), 0)
+	}()
+
+	if _, err := b.Resize(ctx, "vm1", ResizeSpec{Storage: 20 * gib}); err != nil {
+		t.Fatalf("Resize canceled while e2fsck ran: %v", err)
+	}
+
+	if got := recordOf(t, b, "vm1").Config.Storage; got != 20*gib {
+		t.Errorf("recorded storage %d after the disk grew to %d", got, 20*gib)
 	}
 }
 

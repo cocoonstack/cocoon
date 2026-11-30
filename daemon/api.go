@@ -130,7 +130,10 @@ func (d *Daemon) handleEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case ev := <-events:
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
 			if err := writeSSE(w, rc, "change", ev); err != nil {
 				return
 			}
