@@ -77,14 +77,6 @@ func OutputJSON(v any) error {
 	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  ")), v, json.Deterministic(true))
 }
 
-// MaybeOutputJSON emits JSON iff --output=json; (true, _) means caller should stop logging.
-func MaybeOutputJSON(cmd *cobra.Command, v any) (bool, error) {
-	if !WantJSON(cmd) {
-		return false, nil
-	}
-	return true, OutputJSON(v)
-}
-
 func OutputFormatted(cmd *cobra.Command, data any, tableFn TableFunc) error {
 	return OutputFormattedStr(FlagStr(cmd, "format"), data, tableFn)
 }

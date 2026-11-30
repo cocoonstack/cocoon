@@ -29,8 +29,8 @@ func (h Handler) resolveRunningVM(ctx context.Context, conf *config.Config, op, 
 }
 
 func outputOrLog(cmd *cobra.Command, out any, logFn func()) error {
-	if done, jsonErr := cliutil.MaybeOutputJSON(cmd, out); done {
-		return jsonErr
+	if cliutil.WantJSON(cmd) {
+		return cliutil.OutputJSON(out)
 	}
 	logFn()
 	return nil
