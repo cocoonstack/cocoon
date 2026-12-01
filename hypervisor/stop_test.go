@@ -74,7 +74,7 @@ func TestStopAfterUnexpectedExitIsIdempotent(t *testing.T) {
 	}
 	quiesced := countQuiesces(b)
 
-	if err := b.StopOneLocked(ctx, id, StopSpec{}); err != nil {
+	if err := b.StopOneLocked(ctx, id, nil); err != nil {
 		t.Fatalf("StopOneLocked: %v", err)
 	}
 	rec := recordOf(t, b, id)
@@ -93,7 +93,7 @@ func TestStopRefusesACreatingPlaceholder(t *testing.T) {
 	seedVMRecord(t, b, id, 1, 1<<30, 10<<30, false)
 	setVMState(t, b, id, types.VMStateCreating)
 
-	err := b.StopOneLocked(ctx, id, StopSpec{})
+	err := b.StopOneLocked(ctx, id, nil)
 	if err == nil || !strings.Contains(err.Error(), "still being created") {
 		t.Fatalf("StopOneLocked: %v, want a still-being-created refusal", err)
 	}
@@ -124,7 +124,7 @@ func TestDeleteForceTerminatesACreatingOrphan(t *testing.T) {
 		t.Fatalf("close listener: %v", err)
 	}
 	b.RuntimeFiles = []string{APISocketName}
-	stopLocked := stopLockedWith(b, StopSpec{})
+	stopLocked := stopLockedWith(b, nil)
 
 	deleted, err := b.DeleteAll(ctx, []string{id}, true, stopLocked)
 	if err != nil {
@@ -179,7 +179,7 @@ func TestStopStaleStoppedRecordWithLiveVMMStillTransitions(t *testing.T) {
 	}
 	quiesced := countQuiesces(b)
 
-	err := b.StopOneLocked(ctx, id, StopSpec{Shutdown: terminateVMM})
+	err := b.StopOneLocked(ctx, id, terminateVMM)
 	if err != nil {
 		t.Fatalf("StopOneLocked: %v", err)
 	}
@@ -199,10 +199,10 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	quiesced := countQuiesces(b)
 	store := b.Meta
 
-	err := b.StopOneLocked(ctx, id, StopSpec{Shutdown: func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.StopOneLocked(ctx, id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
 		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
-	}})
+	})
 	b.Meta = store
 	if err != nil {
 		t.Fatalf("StopOneLocked: %v", err)
@@ -216,15 +216,15 @@ func TestStopSequenceFailsWhenTheStoppedFlipFails(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	store := b.Meta
 
-	err := b.stopOneSequence(t.Context(), id, StopSpec{Shutdown: func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.stopOneSequence(t.Context(), id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
 		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
-	}})
+	})
 	b.Meta = store
 	if err == nil || !strings.Contains(err.Error(), "mark stopped") {
 		t.Fatalf("stopOneSequence = %v, want the failed flip reported", err)
 	}
-	if err := b.stopOneSequence(t.Context(), id, StopSpec{}); err != nil {
+	if err := b.stopOneSequence(t.Context(), id, nil); err != nil {
 		t.Fatalf("rerun: %v", err)
 	}
 	if rec := recordOf(t, b, id); rec.State != types.VMStateStopped {
@@ -242,7 +242,7 @@ func TestStopSequenceFailsWhenTheQuiesceFails(t *testing.T) {
 		}
 		return nil
 	}})
-	shutdown := StopSpec{Shutdown: terminateVMM}
+	shutdown := terminateVMM
 
 	if err := b.stopOneSequence(t.Context(), id, shutdown); err == nil || !strings.Contains(err.Error(), "quiesce network") {
 		t.Fatalf("stopOneSequence = %v, want the failed quiesce reported", err)
@@ -272,9 +272,9 @@ func TestStopFailureKeepsThePlacementOfALiveVMM(t *testing.T) {
 		t.Fatalf("placement rows before stop = %q, want %s=8-9;", got, id)
 	}
 
-	err := b.StopOneLocked(ctx, id, StopSpec{Shutdown: func(context.Context, *VMRecord, string, int) error {
+	err := b.StopOneLocked(ctx, id, func(context.Context, *VMRecord, string, int) error {
 		return errors.New("timeout after 5s")
-	}})
+	})
 	if err == nil {
 		t.Fatal("StopOneLocked = nil, want the shutdown error")
 	}
@@ -300,7 +300,7 @@ func TestDeleteAllForceStopsUnderLock(t *testing.T) {
 	}
 
 	b.RuntimeFiles = []string{APISocketName}
-	stopLocked := stopLockedWith(b, StopSpec{Shutdown: terminateVMM})
+	stopLocked := stopLockedWith(b, terminateVMM)
 	deleted, err := b.DeleteAll(ctx, []string{id}, true, stopLocked)
 	if err != nil {
 		t.Fatalf("DeleteAll --force: %v", err)
@@ -343,7 +343,7 @@ func TestDeleteForceEmitsOneComputeStop(t *testing.T) {
 	}
 
 	b.RuntimeFiles = []string{APISocketName}
-	stopLocked := stopLockedWith(b, StopSpec{Shutdown: func(context.Context, *VMRecord, string, int) error { return nil }})
+	stopLocked := stopLockedWith(b, func(context.Context, *VMRecord, string, int) error { return nil })
 	if _, err := b.DeleteAll(ctx, []string{id}, true, stopLocked); err != nil {
 		t.Fatalf("DeleteAll: %v", err)
 	}
@@ -373,6 +373,6 @@ func terminateVMM(ctx context.Context, _ *VMRecord, sockPath string, pid int) er
 	return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
 }
 
-func stopLockedWith(b *Backend, spec StopSpec) VMOp {
-	return func(ctx context.Context, id string) error { return b.StopOneLocked(ctx, id, spec) }
+func stopLockedWith(b *Backend, shutdown ProcessHook) VMOp {
+	return func(ctx context.Context, id string) error { return b.StopOneLocked(ctx, id, shutdown) }
 }

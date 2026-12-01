@@ -3,6 +3,8 @@ package images
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,8 +120,8 @@ func listImages[E Entry](images map[string]*E, typ string) []*types.Image {
 		return nil
 	}
 	out := make([]*types.Image, 0, len(images))
-	for _, ep := range images {
-		out = append(out, entryToImage(ep, typ))
+	for _, ref := range slices.Sorted(maps.Keys(images)) {
+		out = append(out, entryToImage(images[ref], typ))
 	}
 	return out
 }

@@ -32,12 +32,7 @@ func (ch *CloudHypervisor) Snapshot(ctx context.Context, ref string, persist hyp
 }
 
 func (ch *CloudHypervisor) Hibernate(ctx context.Context, ref string, persist hypervisor.PersistFunc) error {
-	return ch.HibernateSequence(ctx, ref, hypervisor.HibernateSpec{
-		SnapshotSpec: ch.snapshotSpec(ctx),
-		Terminate: func(rec *hypervisor.VMRecord, pid int) error {
-			return ch.forceTerminate(ctx, hypervisor.SocketPath(rec.RunDir), pid)
-		},
-	}, persist)
+	return ch.HibernateSequence(ctx, ref, ch.snapshotSpec(ctx), persist)
 }
 
 func (ch *CloudHypervisor) snapshotSpec(ctx context.Context) hypervisor.SnapshotSpec {
@@ -93,7 +88,7 @@ func (ch *CloudHypervisor) snapshotSpec(ctx context.Context) hypervisor.Snapshot
 	}
 }
 
-// buildSnapshotMeta mirrors config.json's disk shape (not activeDisks — diverges for cloudimg post-FirstBooted pre-restart where CH still holds cidata).
+// buildSnapshotMeta mirrors config.json's disk shape (not the launch disk list — diverges for cloudimg post-FirstBooted pre-restart where CH still holds cidata).
 func buildSnapshotMeta(rec *hypervisor.VMRecord, tmpDir string) (*snapshot.SnapshotMeta, error) {
 	chCfg, err := parseCHConfig(filepath.Join(tmpDir, configJSONName))
 	if err != nil {
@@ -157,11 +152,11 @@ func waitPendingNICEjects(ctx context.Context, hc *http.Client, rec *hypervisor.
 		if !rec.Config.Windows {
 			return true, nil
 		}
-		ctr, err := getVMCounters(ctx, hc)
-		if err != nil {
+		ctr, err := utils.GetJSON[chCounters](ctx, hc, chAPIBase, "vm.counters")
+		if err != nil || ctr == nil {
 			return false, err
 		}
-		return !slices.ContainsFunc(cur.Config.Nets, func(n chNet) bool { return ctr[n.ID]["tx_frames"] == 0 }), nil
+		return !slices.ContainsFunc(cur.Config.Nets, func(n chNet) bool { return (*ctr)[n.ID]["tx_frames"] == 0 }), nil
 	})
 	if err == nil || ctx.Err() != nil {
 		return err

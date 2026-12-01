@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/projecteru2/core/log"
 
@@ -41,10 +42,12 @@ func New(ctx context.Context, rootDir string, poolSize int, metaStore meta.Store
 	logger.Debugf(ctx, "OCI image backend initialized, pool size: %d", cfg.PoolSize)
 
 	return &OCI{
-		conf:  cfg,
-		Store: images.NewMetaStore[imageEntry](metaStore, NamespaceName),
-		Typ:   typ,
-		Base:  &cfg.BaseConfig,
+		conf:          cfg,
+		Store:         images.NewMetaStore[imageEntry](metaStore, NamespaceName),
+		Typ:           typ,
+		Base:          &cfg.BaseConfig,
+		ExtraDisk:     func() ([]string, error) { return utils.ScanSubdirs(cfg.BootBaseDir()) },
+		ExtraRemovers: []images.BlobRemover{func(hex string) error { return os.RemoveAll(cfg.BootDir(hex)) }},
 	}, nil
 }
 

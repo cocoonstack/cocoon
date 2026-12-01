@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	ociProgress "github.com/cocoonstack/cocoon/progress/oci"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -30,7 +29,7 @@ func moveBootFile(src, dst, bootDir string, layerIdx int, name string) error {
 func finishImport(ctx context.Context, conf *Config, store *images.Store[imageEntry], name string, manifestDigest images.Digest, results []pullLayerResult, tracker progress.Tracker, verb string) error {
 	logger := log.WithFunc("oci.finishImport")
 
-	tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhaseCommit, Index: -1, Total: len(results)})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseCommit, Index: -1, Total: len(results)})
 	var locks images.BlobLocks
 	defer locks.Release()
 	lockPaths := make([]string, 0, len(results))
@@ -53,7 +52,7 @@ func finishImport(ctx context.Context, conf *Config, store *images.Store[imageEn
 	}); err != nil {
 		return err
 	}
-	tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhaseDone, Index: -1, Total: len(results)})
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDone, Index: -1, Total: len(results)})
 	logger.Infof(ctx, "%s: %s (digest: %s, layers: %d)", verb, name, manifestDigest, len(results))
 	return nil
 }

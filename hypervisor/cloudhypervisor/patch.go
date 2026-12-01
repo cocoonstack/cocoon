@@ -46,11 +46,16 @@ func patchCHConfig(path string, opts *patchOptions) error {
 
 	if vsockRaw := raw["vsock"]; vsockRaw.Kind() == jsontext.KindBeginObject {
 		// Preserve id so CH reuses the snapshot's PCI slot instead of allocating a colliding new one.
-		patched, patchErr := patchRawObject(vsockRaw, func(obj map[string]jsontext.Value) error {
-			return setField(obj, "socket", opts.vsockSock)
-		})
-		if patchErr != nil {
-			return fmt.Errorf("patch vsock: %w", patchErr)
+		var obj map[string]jsontext.Value
+		if err := json.Unmarshal(vsockRaw, &obj); err != nil {
+			return fmt.Errorf("patch vsock: decode object: %w", err)
+		}
+		if err := setField(obj, "socket", opts.vsockSock); err != nil {
+			return fmt.Errorf("patch vsock: %w", err)
+		}
+		patched, err := json.Marshal(obj, json.Deterministic(true))
+		if err != nil {
+			return fmt.Errorf("patch vsock: %w", err)
 		}
 		raw["vsock"] = patched
 	}
@@ -124,15 +129,4 @@ func patchRawArray(raw jsontext.Value, count int, fn func(int, map[string]jsonte
 		arr[i] = patched
 	}
 	return json.Marshal(arr)
-}
-
-func patchRawObject(raw jsontext.Value, fn func(map[string]jsontext.Value) error) (jsontext.Value, error) {
-	var obj map[string]jsontext.Value
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return nil, fmt.Errorf("decode object: %w", err)
-	}
-	if err := fn(obj); err != nil {
-		return nil, err
-	}
-	return json.Marshal(obj, json.Deterministic(true))
 }

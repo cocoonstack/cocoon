@@ -61,6 +61,8 @@ type BackendConfig interface {
 	VMLogDir(id string) string
 	CgroupParentDir() string
 	CgroupCPUFence() string
+	StopTimeout() time.Duration
+	ForceStop() bool
 }
 
 // LaunchSpec is the per-call input to Backend.LaunchVMProcess; PID-file and socket paths derive from Rec.RunDir.
@@ -103,6 +105,10 @@ type DirHook func(rec *VMRecord, dir string) error
 
 type ProcessHook func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error
 
+type TerminateHook func(ctx context.Context, sockPath string, pid int) error
+
+type PressHook func(ctx context.Context, hc *http.Client) error
+
 type TransitionHook func(rec *VMRecord, hc *http.Client) error
 
 // RestoreSpec carries backend hooks for RestoreSequence and DirectRestoreSequence; only the direct form calls CloneFiles.
@@ -123,11 +129,6 @@ type StartSpec struct {
 	ConvergeRunning ProcessHook
 }
 
-// StopSpec carries stopOneSequence inputs.
-type StopSpec struct {
-	Shutdown ProcessHook
-}
-
 // CreateSpec carries CreateSequence inputs.
 type CreateSpec struct {
 	VMCfg          *types.VMConfig
@@ -146,12 +147,6 @@ type SnapshotSpec struct {
 	BuildMeta    func(rec *VMRecord, tmpDir string) (*snapshot.SnapshotMeta, error)
 }
 
-// HibernateSpec extends SnapshotSpec with the pause-window terminate hook.
-type HibernateSpec struct {
-	SnapshotSpec
-	Terminate func(rec *VMRecord, pid int) error
-}
-
 // Backend provides shared store operations for hypervisor backends.
 type Backend struct {
 	Typ      string
@@ -164,6 +159,8 @@ type Backend struct {
 	Net VMNetwork
 
 	RuntimeFiles []string
+	Press        PressHook
+	Terminate    TerminateHook
 	// PinsQueues marks a backend that pins writable disk queue threads, so launch derives their host cpus.
 	PinsQueues bool
 	// PeerNS lists the other backends' VM namespaces; placement counts their placements too.

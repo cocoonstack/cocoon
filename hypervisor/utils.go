@@ -362,7 +362,7 @@ func buildIPParams(networkConfigs []*types.NetworkConfig, vmName string, dnsServ
 }
 
 func copyFile(dst, src string) error {
-	return utils.CopyWithCleanup(dst, src, func(srcFile, dstFile *os.File) error {
+	return utils.CopyWithCleanup(dst, src, utils.NoSync, func(srcFile, dstFile *os.File) error {
 		fi, err := srcFile.Stat()
 		if err != nil {
 			return err

@@ -101,7 +101,11 @@ func TestResumeClaimsCommittedTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open target: %v", err)
 	}
-	if err := copyNamespace(ctx, src, dst, spec.Decls[0]); err != nil {
+	_, _, rows, err := canonicalDigest(ctx, src, spec.Decls[0])
+	if err != nil {
+		t.Fatalf("digest: %v", err)
+	}
+	if err := copyNamespace(ctx, dst, spec.Decls[0].Name, rows); err != nil {
 		t.Fatalf("copy: %v", err)
 	}
 	putRaw(t, src, "vms", "records", "late", `{}`)
@@ -463,14 +467,15 @@ func beginConversion(t *testing.T, spec Spec) meta.Store {
 func runCrashingAt(t *testing.T, spec Spec, target, step string) {
 	t.Helper()
 	errCrash := errors.New("injected crash")
-	testCrashStep = func(at string) error {
+	prev := crashStep
+	crashStep = func(at string) error {
 		if at == step {
 			return errCrash
 		}
 		return nil
 	}
 	err := Run(t.Context(), spec, target)
-	testCrashStep = nil
+	crashStep = prev
 	if !errors.Is(err, errCrash) {
 		t.Fatalf("step %s: want injected crash, got %v", step, err)
 	}

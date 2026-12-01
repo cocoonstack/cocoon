@@ -74,8 +74,12 @@ func buildVMConfig(rec *hypervisor.VMRecord, consoleSockPath string, dnsServers 
 	}
 
 	queueCPUs := hypervisor.QueueCPUs(rec)
-	for _, storageConfig := range activeDisks(rec) {
-		cfg.Disks = append(cfg.Disks, storageConfigToDisk(storageConfig, cpu, rec.Config.DiskQueueSize, rec.Config.NoDirectIO, queueCPUs))
+	skipCidata := rec.FirstBooted && !hypervisor.IsDirectBoot(rec.BootConfig)
+	for _, sc := range rec.StorageConfigs {
+		if skipCidata && sc.Role == types.StorageRoleCidata {
+			continue
+		}
+		cfg.Disks = append(cfg.Disks, storageConfigToDisk(sc, cpu, rec.Config.DiskQueueSize, rec.Config.NoDirectIO, queueCPUs))
 	}
 
 	for _, nc := range rec.NetworkConfigs {
@@ -313,16 +317,4 @@ func queueAffinityToCLI(qa []chQueueAffinity) string {
 		parts[i] = fmt.Sprintf("%d@[%d]", a.QueueIndex, a.HostCPUs[0])
 	}
 	return "[" + strings.Join(parts, ",") + "]"
-}
-
-func activeDisks(rec *hypervisor.VMRecord) []*types.StorageConfig {
-	skipCidata := rec.FirstBooted && !hypervisor.IsDirectBoot(rec.BootConfig)
-	out := make([]*types.StorageConfig, 0, len(rec.StorageConfigs))
-	for _, sc := range rec.StorageConfigs {
-		if skipCidata && sc.Role == types.StorageRoleCidata {
-			continue
-		}
-		out = append(out, sc)
-	}
-	return out
 }

@@ -30,7 +30,7 @@ func (ch *CloudHypervisor) restoreSpec(ctx context.Context, vmCfg *types.VMConfi
 			meta, err = ch.preflightRestore(ctx, srcDir, rec, vmCfg)
 			return err
 		},
-		Kill:  ch.killForRestore,
+		Kill:  ch.KillForRestore,
 		Clean: cleanSnapshotFiles,
 		CloneFiles: func(dstDir, srcDir string) error {
 			_, err := cloneSnapshotFiles(ctx, dstDir, srcDir)
@@ -55,12 +55,6 @@ func (ch *CloudHypervisor) preflightRestore(ctx context.Context, srcDir string, 
 		return nil, err
 	}
 	return meta, validateRestoreNICs(chCfg, rec)
-}
-
-func (ch *CloudHypervisor) killForRestore(ctx context.Context, vmID string, rec *hypervisor.VMRecord) error {
-	return ch.KillForRestore(ctx, vmID, rec, func(pid int) error {
-		return ch.forceTerminate(ctx, hypervisor.SocketPath(rec.RunDir), pid)
-	})
 }
 
 func (ch *CloudHypervisor) restoreAfterExtract(ctx context.Context, vmID string, vmCfg *types.VMConfig, rec *hypervisor.VMRecord, meta *snapshot.SnapshotMeta) (_ *types.VM, err error) {

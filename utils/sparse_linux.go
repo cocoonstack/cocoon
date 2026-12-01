@@ -16,7 +16,7 @@ const copyBlockSize = 1 << 20
 
 // SparseCopy copies src to dst preserving sparsity via SEEK_HOLE/SEEK_DATA, and from FUSE or NFS also leaves all-zero 1 MiB blocks as holes; dst is truncated to src size.
 func SparseCopy(dst, src string, mode SyncMode) error {
-	return CopyWithCleanup(dst, src, func(srcFile, dstFile *os.File) error {
+	return CopyWithCleanup(dst, src, mode, func(srcFile, dstFile *os.File) error {
 		fi, err := srcFile.Stat()
 		if err != nil {
 			return fmt.Errorf("stat src: %w", err)
@@ -38,13 +38,6 @@ func SparseCopy(dst, src string, mode SyncMode) error {
 			if err := copySegment(dstFile, srcFile, seg, zeroSkipBuf); err != nil {
 				return fmt.Errorf("copy segment at %d len %d: %w", seg.Offset, seg.Length, err)
 			}
-		}
-
-		if mode == NoSync {
-			return nil
-		}
-		if err := dstFile.Sync(); err != nil {
-			return fmt.Errorf("sync dst: %w", err)
 		}
 		return nil
 	})

@@ -100,17 +100,7 @@ func tapProvisionedInNetns(nsPath, tapName string) error {
 
 // deleteTAPInNetns treats an absent TAP or netns as success, so a teardown retry cannot wedge on the missing device.
 func deleteTAPInNetns(nsPath, tapName string) error {
-	err := cns.WithNetNSPath(nsPath, func(_ cns.NetNS) error {
-		link, err := netlink.LinkByName(tapName)
-		if err != nil {
-			if _, ok := errors.AsType[netlink.LinkNotFoundError](err); ok {
-				return nil
-			}
-			return fmt.Errorf("find %s: %w", tapName, err)
-		}
-		return netlink.LinkDel(link)
-	})
-	return ignoreMissingNetns(err)
+	return ignoreMissingNetns(cns.WithNetNSPath(nsPath, func(_ cns.NetNS) error { return network.DeleteTAP(tapName) }))
 }
 
 // setLinkStateInNetns treats a missing netns or link as success: Quiesce and Unquiesce run where the plumbing may already be gone.

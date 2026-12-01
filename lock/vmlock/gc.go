@@ -18,7 +18,7 @@ func GCModule(rootDir string) gc.Module[[]string] {
 			return utils.ScanFileStems(lockDir(rootDir), lockSuffix)
 		},
 		Resolve: func(_ context.Context, ids []string, others map[string]any) []string {
-			return utils.FilterUnreferenced(ids, gc.Collect(others, gc.VMIDs))
+			return utils.FilterUnreferenced(ids, gc.VMIDs(others))
 		},
 		Collect: func(ctx context.Context, ids, _ []string) error {
 			logger := log.WithFunc("gc.vmlock")

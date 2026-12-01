@@ -21,23 +21,13 @@ func (fc *Firecracker) restoreSpec(ctx context.Context, vmCfg *types.VMConfig, s
 		VMCfg:            vmCfg,
 		SourceSnapshotID: sourceSnapshotID,
 		Preflight:        fc.preflightRestore,
-		Kill:             fc.killForRestore,
+		Kill:             fc.KillForRestore,
 		Clean:            cleanSnapshotFiles,
 		CloneFiles: func(dstDir, srcDir string) error {
 			return cloneSnapshotFiles(ctx, dstDir, srcDir)
 		},
 		AfterExtract: fc.restoreAfterExtract,
 	}
-}
-
-func (fc *Firecracker) killForRestore(ctx context.Context, vmID string, rec *hypervisor.VMRecord) error {
-	return fc.KillForRestore(ctx, vmID, rec, func(pid int) error {
-		return fc.terminateVMM(ctx, rec, pid)
-	})
-}
-
-func (fc *Firecracker) terminateVMM(ctx context.Context, rec *hypervisor.VMRecord, pid int) error {
-	return fc.forceTerminate(ctx, hypervisor.SocketPath(rec.RunDir), pid)
 }
 
 func (fc *Firecracker) restoreAfterExtract(ctx context.Context, vmID string, vmCfg *types.VMConfig, rec *hypervisor.VMRecord) (_ *types.VM, err error) {

@@ -12,7 +12,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	ociProgress "github.com/cocoonstack/cocoon/progress/oci"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -70,7 +69,7 @@ func processLayer(ctx context.Context, j layerJob) error {
 	j.result.kernelPath = kernelPath
 	j.result.initrdPath = initrdPath
 	j.result.erofsPath = erofsPath
-	j.tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
+	j.tracker.OnEvent(progress.Event{Phase: progress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
 	return nil
 }
 
@@ -95,7 +94,7 @@ func handleCachedLayer(ctx context.Context, j layerJob, digestHex string) {
 	logger.Debugf(ctx, "Layer %d: sha256:%s already cached", j.idx, digestHex[:12])
 	applyCachedLayerPaths(j.conf, j.result, digestHex)
 	selfHealBootFiles(ctx, j, digestHex)
-	j.tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
+	j.tracker.OnEvent(progress.Event{Phase: progress.PhaseLayer, Index: j.idx, Total: j.total, Digest: digestHex[:12]})
 }
 
 // applyCachedLayerPaths fills result with cached blob/kernel/initrd paths for digestHex; caller asserts the erofs blob exists, kernel/initrd are best-effort.

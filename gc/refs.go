@@ -10,27 +10,22 @@ type activeVMIDs interface {
 	ActiveVMIDs() map[string]struct{}
 }
 
-// Collect aggregates ID sets from snapshots via accessor; snapshots that don't implement it are skipped.
-func Collect(others map[string]any, accessor func(any) map[string]struct{}) map[string]struct{} {
+// BlobIDs unions the blob hex IDs of every peer snapshot that implements UsedBlobIDs.
+func BlobIDs(others map[string]any) map[string]struct{} {
+	return collect(others, usedBlobIDs.UsedBlobIDs)
+}
+
+// VMIDs unions the active VM IDs of every peer snapshot that implements ActiveVMIDs.
+func VMIDs(others map[string]any) map[string]struct{} {
+	return collect(others, activeVMIDs.ActiveVMIDs)
+}
+
+func collect[I any](others map[string]any, ids func(I) map[string]struct{}) map[string]struct{} {
 	result := make(map[string]struct{})
 	for _, snap := range others {
-		maps.Copy(result, accessor(snap))
+		if s, ok := snap.(I); ok {
+			maps.Copy(result, ids(s))
+		}
 	}
 	return result
-}
-
-// BlobIDs extracts blob hex IDs from a snapshot; nil if it doesn't implement UsedBlobIDs.
-func BlobIDs(snap any) map[string]struct{} {
-	if u, ok := snap.(usedBlobIDs); ok {
-		return u.UsedBlobIDs()
-	}
-	return nil
-}
-
-// VMIDs extracts active VM IDs from a snapshot; nil if it doesn't implement ActiveVMIDs.
-func VMIDs(snap any) map[string]struct{} {
-	if a, ok := snap.(activeVMIDs); ok {
-		return a.ActiveVMIDs()
-	}
-	return nil
 }

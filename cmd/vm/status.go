@@ -41,20 +41,6 @@ type eventEmitter struct {
 	end  func()
 }
 
-func (h Handler) List(cmd *cobra.Command, _ []string) error {
-	ctx, conf := h.Init(cmd)
-
-	hypers, err := cmdcore.InitAllHypervisors(ctx, conf)
-	if err != nil {
-		return err
-	}
-	format, err := cliutil.Format(cmd)
-	if err != nil {
-		return err
-	}
-	return statusOnce(ctx, hypers, nil, format, conf.CgroupParentDir())
-}
-
 func (h Handler) Status(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 

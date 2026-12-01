@@ -17,7 +17,7 @@ const initLockName = "init.lock"
 // Init creates a fresh store — schema, identity pragmas and one meta_state row per namespace — in one transaction, so a crash mid-init leaves an empty database or a complete store.
 func Init(ctx context.Context, dbPath string, namespaces ...Namespace) error {
 	return withInitLock(ctx, dbPath, func() error {
-		return initStore(ctx, dbPath, namespaces)
+		return initStore(ctx, dbPath, namespaces, true)
 	})
 }
 
@@ -27,23 +27,13 @@ func InitIfMissing(ctx context.Context, dbPath string, namespaces ...Namespace) 
 		return nil
 	}
 	return withInitLock(ctx, dbPath, func() error {
-		return retryBusy(ctx, func() error {
-			need, err := initNeeded(ctx, dbPath)
-			if err != nil || !need {
-				return err
-			}
-			return initStore(ctx, dbPath, namespaces)
-		})
+		return retryBusy(ctx, func() error { return initStore(ctx, dbPath, namespaces, false) })
 	})
 }
 
 // InitForRecoveryIfNeeded creates or repairs the conversion target without the manifest guard, which the conversion necessarily trips, and passes a completed one through.
 func InitForRecoveryIfNeeded(ctx context.Context, dbPath string, namespaces ...Namespace) error {
-	need, err := initNeeded(ctx, dbPath)
-	if err != nil || !need {
-		return err
-	}
-	return initStore(ctx, dbPath, namespaces)
+	return initStore(ctx, dbPath, namespaces, false)
 }
 
 func withInitLock(ctx context.Context, dbPath string, fn func() error) error {
@@ -56,7 +46,7 @@ func withInitLock(ctx context.Context, dbPath string, fn func() error) error {
 	return withFlock(ctx, flock.NewTransient(filepath.Join(filepath.Dir(dbPath), initLockName)), fn)
 }
 
-func initStore(ctx context.Context, dbPath string, namespaces []Namespace) (err error) {
+func initStore(ctx context.Context, dbPath string, namespaces []Namespace, refuseExisting bool) (err error) {
 	if merr := utils.EnsureDirs(filepath.Dir(dbPath)); merr != nil {
 		return merr
 	}
@@ -64,7 +54,7 @@ func initStore(ctx context.Context, dbPath string, namespaces []Namespace) (err 
 		return ferr
 	}
 	need, nerr := initNeeded(ctx, dbPath)
-	if nerr != nil {
+	if nerr != nil || (!need && !refuseExisting) {
 		return nerr
 	}
 	if !need {

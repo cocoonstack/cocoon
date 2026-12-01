@@ -194,8 +194,8 @@ func batchRoutedCmd(ctx context.Context, cmd *cobra.Command, name, pastTense str
 	if err != nil {
 		err = fmt.Errorf("%s: %w", name, err)
 	}
-	if done, jsonErr := cliutil.MaybeOutputJSON(cmd, map[string][]string{"succeeded": allDone}); done {
-		return cmp.Or(jsonErr, err)
+	if cliutil.WantJSON(cmd) {
+		return cmp.Or(cliutil.OutputJSON(map[string][]string{"succeeded": allDone}), err)
 	}
 	if err != nil {
 		return err

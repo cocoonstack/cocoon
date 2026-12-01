@@ -2,8 +2,6 @@
 package cloudhypervisor
 
 import (
-	"context"
-
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
@@ -41,9 +39,7 @@ func New(conf *config.Config, rec metering.Recorder, store meta.Store) (*CloudHy
 	}
 	backend.PinsQueues = true
 	backend.RuntimeFiles = runtimeFiles
-	return &CloudHypervisor{Backend: backend, conf: cfg}, nil
-}
-
-func (ch *CloudHypervisor) Delete(ctx context.Context, refs []string, force bool) ([]string, error) {
-	return ch.DeleteAll(ctx, refs, force, ch.stopOneLocked)
+	ch := &CloudHypervisor{Backend: backend, conf: cfg}
+	backend.Press, backend.Terminate = powerButton, ch.forceTerminate
+	return ch, nil
 }

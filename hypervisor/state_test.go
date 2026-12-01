@@ -629,6 +629,8 @@ func (stubBackendConfig) TerminateGracePeriod() time.Duration { return time.Seco
 func (stubBackendConfig) SocketWaitTimeout() time.Duration    { return time.Second }
 func (stubBackendConfig) EffectivePoolSize() int              { return 1 }
 func (stubBackendConfig) EnsureDirs() error                   { return nil }
+func (stubBackendConfig) StopTimeout() time.Duration          { return time.Second }
+func (stubBackendConfig) ForceStop() bool                     { return false }
 func (stubBackendConfig) RunDir() string                      { panic("RunDir: not implemented in stub") }
 
 func (stubBackendConfig) LogDir() string { panic("LogDir: not implemented in stub") }

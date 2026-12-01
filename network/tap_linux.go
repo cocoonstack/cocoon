@@ -3,6 +3,7 @@
 package network
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/vishvananda/netlink"
@@ -51,4 +52,18 @@ func CreateTAP(name string, numQueues int) (int, error) {
 		_ = netlink.QdiscReplace(&netlink.GenericQdisc{LinkIndex: index, Parent: netlink.HANDLE_ROOT, QdiscType: "noqueue"})
 	}
 	return index, nil
+}
+
+func DeleteTAP(name string) error {
+	link, err := netlink.LinkByName(name)
+	if _, gone := errors.AsType[netlink.LinkNotFoundError](err); gone {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find tap %s: %w", name, err)
+	}
+	if err := netlink.LinkDel(link); err != nil {
+		return fmt.Errorf("delete tap %s: %w", name, err)
+	}
+	return nil
 }

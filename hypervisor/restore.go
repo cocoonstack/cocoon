@@ -16,8 +16,10 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func (b *Backend) KillForRestore(ctx context.Context, vmID string, rec *VMRecord, terminate PIDHook) error {
-	killErr := b.WithRunningVM(ctx, rec, terminate)
+func (b *Backend) KillForRestore(ctx context.Context, vmID string, rec *VMRecord) error {
+	killErr := b.WithRunningVM(ctx, rec, func(pid int) error {
+		return b.Terminate(ctx, SocketPath(rec.RunDir), pid)
+	})
 	if killErr != nil && !errors.Is(killErr, ErrNotRunning) {
 		b.failRestore(ctx, vmID, rec.State)
 		return fmt.Errorf("stop running VM: %w", killErr)
@@ -159,22 +161,13 @@ func (b *Backend) prepareRestore(ctx context.Context, vmRef string, vmCfg *types
 	if err := validateHostCPU(vmCfg.CPU); err != nil {
 		return "", nil, nil, err
 	}
-	vmID, err := b.resolveRef(ctx, vmRef)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	unlock, err := b.LockVMOps(ctx, vmID)
+	vmID, rec, unlock, err := b.lockEntry(ctx, vmRef)
 	if err != nil {
 		return "", nil, nil, err
 	}
 	fail := func(err error) (string, *VMRecord, func(), error) {
 		unlock()
 		return "", nil, nil, err
-	}
-	// Revalidate under the lock; the pre-lock record may predate a concurrent mutating verb.
-	rec, err := b.entryGuardLoad(ctx, vmID)
-	if err != nil {
-		return fail(err)
 	}
 	if sErr := restorableState(vmID, &rec); sErr != nil {
 		return fail(sErr)

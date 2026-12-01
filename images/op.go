@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 
+	"github.com/cocoonstack/cocoon/gc"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
@@ -14,6 +15,8 @@ type Ops[E Entry] struct {
 	Typ             string
 	Base            *BaseConfig
 	PinnedElsewhere PinRecheck
+	ExtraDisk       DiskScanFunc
+	ExtraRemovers   []BlobRemover
 }
 
 func (o *Ops[E]) Type() string { return o.Typ }
@@ -31,13 +34,16 @@ func (o *Ops[E]) GCConfig() GCModuleConfig[E] {
 		LockPath: o.Base.BlobLockPath,
 		ReadRefs: ReferencedDigests[E],
 		ScanDisk: func() ([]string, error) { return utils.ScanFileStems(o.Base.BlobsDir(), o.Base.BlobExt) },
-		Removers: []BlobRemover{
+		Removers: append([]BlobRemover{
 			func(hex string) error { return os.Remove(o.Base.BlobPath(hex)) },
-		},
+		}, o.ExtraRemovers...),
+		ExtraDisk:       o.ExtraDisk,
 		TempDir:         o.Base.TempDir(),
 		PinnedElsewhere: o.PinnedElsewhere,
 	}
 }
+
+func (o *Ops[E]) RegisterGC(orch *gc.Orchestrator) { orch.Register(BuildGCModule(o.GCConfig())) }
 
 // Inspect returns (nil, nil) when no entry matches id or the id is an ambiguous prefix spanning distinct digests (LookupOne semantics).
 func (o *Ops[E]) Inspect(ctx context.Context, id string) (result *types.Image, err error) {

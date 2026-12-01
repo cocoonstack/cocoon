@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	ociProgress "github.com/cocoonstack/cocoon/progress/oci"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -48,7 +47,7 @@ func pull(ctx context.Context, conf *Config, store *images.Store[imageEntry], im
 		return nil
 	}
 
-	tracker.OnEvent(ociProgress.Event{Phase: ociProgress.PhasePull, Index: -1, Total: len(layers)})
+	tracker.OnEvent(progress.Event{Phase: progress.PhasePull, Index: -1, Total: len(layers)})
 
 	workDir, cleanup, mkErr := conf.WorkDir("pull-*")
 	if mkErr != nil {

@@ -51,33 +51,25 @@ func newRootCmd() *cobra.Command {
 	}
 
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
-	cmd.PersistentFlags().String("root-dir", "", "root data directory")
-	cmd.PersistentFlags().String("run-dir", "", "runtime directory")
-	cmd.PersistentFlags().String("log-dir", "", "log directory")
-	cmd.PersistentFlags().String("cni-conf-dir", "", "CNI plugin config directory (default: /etc/cni/net.d)")
-	cmd.PersistentFlags().String("cni-bin-dir", "", "CNI plugin binary directory (default: /opt/cni/bin)")
-	cmd.PersistentFlags().String("dns", "", `DNS servers for VMs, comma or semicolon separated (default: "8.8.8.8,1.1.1.1")`)
-	cmd.PersistentFlags().String("log-level", "", `log level: debug, info, warn, error (default: "info")`)
-
-	_ = viper.BindPFlag("root_dir", cmd.PersistentFlags().Lookup("root-dir"))
-	_ = viper.BindPFlag("run_dir", cmd.PersistentFlags().Lookup("run-dir"))
-	_ = viper.BindPFlag("log_dir", cmd.PersistentFlags().Lookup("log-dir"))
-	_ = viper.BindPFlag("cni_conf_dir", cmd.PersistentFlags().Lookup("cni-conf-dir"))
-	_ = viper.BindPFlag("cni_bin_dir", cmd.PersistentFlags().Lookup("cni-bin-dir"))
-	_ = viper.BindPFlag("dns", cmd.PersistentFlags().Lookup("dns"))
-	_ = viper.BindPFlag("log.level", cmd.PersistentFlags().Lookup("log-level"))
+	for _, f := range []struct{ flag, key, def, usage string }{
+		{"root-dir", "root_dir", "/var/lib/cocoon", "root data directory"},
+		{"run-dir", "run_dir", "/var/lib/cocoon/run", "runtime directory"},
+		{"log-dir", "log_dir", "/var/log/cocoon", "log directory"},
+		{"cni-conf-dir", "cni_conf_dir", "/etc/cni/net.d", "CNI plugin config directory (default: /etc/cni/net.d)"},
+		{"cni-bin-dir", "cni_bin_dir", "/opt/cni/bin", "CNI plugin binary directory (default: /opt/cni/bin)"},
+		{"dns", "dns", "8.8.8.8,1.1.1.1", `DNS servers for VMs, comma or semicolon separated (default: "8.8.8.8,1.1.1.1")`},
+		{"log-level", "log.level", "info", `log level: debug, info, warn, error (default: "info")`},
+	} {
+		cmd.PersistentFlags().String(f.flag, "", f.usage)
+		_ = viper.BindPFlag(f.key, cmd.PersistentFlags().Lookup(f.flag))
+		viper.SetDefault(f.key, f.def)
+	}
 
 	viper.SetEnvPrefix("COCOON")
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	viper.AutomaticEnv()
-	viper.SetDefault("root_dir", "/var/lib/cocoon")
-	viper.SetDefault("run_dir", "/var/lib/cocoon/run")
-	viper.SetDefault("log_dir", "/var/log/cocoon")
 	viper.SetDefault("ch_binary", "cloud-hypervisor")
 	viper.SetDefault("fc_binary", "firecracker")
-	viper.SetDefault("cni_conf_dir", "/etc/cni/net.d")
-	viper.SetDefault("cni_bin_dir", "/opt/cni/bin")
-	viper.SetDefault("dns", "8.8.8.8,1.1.1.1")
 	viper.SetDefault("stop_timeout_seconds", 30)
 	viper.SetDefault("socket_wait_timeout_seconds", 5)
 	viper.SetDefault("terminate_grace_period_seconds", 5)
@@ -91,7 +83,6 @@ func newRootCmd() *cobra.Command {
 	viper.SetDefault("cgroup_parent", cgroup.DefaultParent)
 	viper.SetDefault("cgroup_cpus", "")
 	viper.SetDefault("net_scope", "")
-	viper.SetDefault("log.level", "info")
 	viper.SetDefault("log.maxsize", 500)
 	viper.SetDefault("log.maxage", 28)
 	viper.SetDefault("log.maxbackups", 3)

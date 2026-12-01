@@ -350,16 +350,12 @@ func checkScopePlacements(parentDir, fence string) error {
 	}
 	fenceCPUs, _ := ParseCPUList(fence)
 	for _, id := range ids {
-		placement, err := readControl(ScopeDir(parentDir, id), cpusetName)
-		if err != nil || placement == "" {
-			continue
-		}
-		cpus, err := ParseCPUList(placement)
+		cpus, err := ReadCPUList(filepath.Join(ScopeDir(parentDir, id), cpusetName))
 		if err != nil {
 			continue
 		}
 		if i := slices.IndexFunc(cpus, func(c int) bool { return !slices.Contains(fenceCPUs, c) }); i >= 0 {
-			return fmt.Errorf("fence %q excludes cpu %d used by vm %s placement %q; stop that VM or widen the fence", fence, cpus[i], id, placement)
+			return fmt.Errorf("fence %q excludes cpu %d used by vm %s placement %q; stop that VM or widen the fence", fence, cpus[i], id, FormatCPUList(cpus))
 		}
 	}
 	return nil

@@ -34,23 +34,14 @@ func (b *Backend) WithRunningVM(ctx context.Context, rec *VMRecord, fn PIDHook) 
 // ReconcileToRunning returns the committed generation (zero if unchanged) and emits a fresh compute.start when no interval is open.
 func (b *Backend) ReconcileToRunning(ctx context.Context, id string) (uint64, error) {
 	now := timeNow()
-	var (
-		emit   bool
-		gen    uint64
-		shape  metering.Shape
-		reason metering.Reason
-	)
-	if err := b.update(ctx, func(t *vmTx) error {
-		emit, gen = false, 0
-		r, err := t.Get(id)
-		if err != nil {
-			return err
-		}
-		if r == nil || r.State == types.VMStateRunning || r.State == types.VMStateCreating || r.Quarantine != "" {
-			return nil
+	var gen uint64
+	if err := b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
+		gen = 0
+		if r.State == types.VMStateRunning || r.State == types.VMStateCreating || r.Quarantine != "" {
+			return nil, false
 		}
 		if _, statErr := os.Stat(filepath.Join(r.RunDir, restoreDirtyName)); statErr == nil {
-			return nil
+			return nil, false
 		}
 		emitReason, transition := bootReasons(r.FirstBooted)
 		open := hasOpenComputeInterval(r)
@@ -58,20 +49,15 @@ func (b *Backend) ReconcileToRunning(ctx context.Context, id string) (uint64, er
 		r.StoppedAt = nil
 		r.QuiescePending = false
 		gen = r.TransitionGeneration
-		if !open {
-			emit = true
-			shape = shapeFromConfig(r.Config)
-			reason = emitReason
-			r.StartedAt = &now
-			r.FirstBooted = true
+		if open {
+			return nil, true
 		}
-		return t.Put(id, r)
+		r.StartedAt = &now
+		r.FirstBooted = true
+		return []metering.Entry{b.makeEntry(metering.KindVMComputeStart, id, emitReason, shapeFromConfig(r.Config), now)}, true
 	}); err != nil {
 		log.WithFunc(b.Typ+".ReconcileToRunning").Warnf(ctx, "flip %s to running: %v", id, err)
 		return 0, err
-	}
-	if emit {
-		b.Metering.Emit(ctx, b.makeEntry(metering.KindVMComputeStart, id, reason, shape, now))
 	}
 	return gen, nil
 }
@@ -95,10 +81,10 @@ func (b *Backend) isAPISocketLive(ctx context.Context, rec *VMRecord) (bool, err
 // updateState flips id to Stopped or Error; Running→Stopped emits compute.stop.
 func (b *Backend) updateState(ctx context.Context, id string, state types.VMState) error {
 	now := timeNow()
-	return b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
+	return b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		if state != types.VMStateStopped {
 			markTransition(r, state, types.TransitionError, now)
-			return nil
+			return nil, true
 		}
 		open := hasOpenComputeInterval(r)
 		wasUp := open || r.State == types.VMStateRunning
@@ -109,9 +95,9 @@ func (b *Backend) updateState(ctx context.Context, id string, state types.VMStat
 			r.StoppedAt = &now
 		}
 		if !open {
-			return nil
+			return nil, true
 		}
-		return []metering.Entry{b.makeEntry(metering.KindVMComputeStop, id, metering.ReasonStopUser, shapeFromConfig(r.Config), now)}
+		return []metering.Entry{b.makeEntry(metering.KindVMComputeStop, id, metering.ReasonStopUser, shapeFromConfig(r.Config), now)}, true
 	})
 }
 
@@ -126,10 +112,10 @@ func (b *Backend) quarantineVM(ctx context.Context, id, reason string) {
 	ctx, cancel := detachedWrite(ctx)
 	defer cancel()
 	now := timeNow()
-	if err := b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
+	if err := b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		markTransition(r, types.VMStateError, types.TransitionError, now)
 		r.Quarantine = reason
-		return nil
+		return nil, true
 	}); err != nil {
 		log.WithFunc(b.Typ+".quarantineVM").Errorf(ctx, err, "quarantine VM %s", id)
 	}
@@ -140,7 +126,7 @@ func (b *Backend) markStarted(ctx context.Context, id string) error {
 	ctx, cancel := detachedWrite(ctx)
 	defer cancel()
 	now := timeNow()
-	return b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
+	return b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		shape := shapeFromConfig(r.Config)
 		emitReason, transition := bootReasons(r.FirstBooted)
 		var staged []metering.Entry
@@ -153,7 +139,7 @@ func (b *Backend) markStarted(ctx context.Context, id string) error {
 		r.StoppedAt = nil
 		r.FirstBooted = true
 		r.QuiescePending = false
-		return staged
+		return staged, true
 	})
 }
 
@@ -190,7 +176,7 @@ func (b *Backend) scanFor(scan *utils.ProcScan, sockPath string) ([]int, error) 
 }
 
 // Metering entries stage inside the closure and publish only after commit, so a retried closure cannot double-emit.
-func (b *Backend) updateVM(ctx context.Context, id string, mutate func(r *VMRecord) []metering.Entry) error {
+func (b *Backend) updateVM(ctx context.Context, id string, mutate func(r *VMRecord) (emits []metering.Entry, write bool)) error {
 	var emits []metering.Entry
 	if err := b.update(ctx, func(t *vmTx) error {
 		emits = nil
@@ -198,12 +184,17 @@ func (b *Backend) updateVM(ctx context.Context, id string, mutate func(r *VMReco
 		if err != nil || r == nil {
 			return err
 		}
-		emits = mutate(r)
+		var write bool
+		if emits, write = mutate(r); !write {
+			return nil
+		}
 		return t.Put(id, r)
 	}); err != nil {
 		return err
 	}
-	b.emitAll(ctx, emits)
+	for _, e := range emits {
+		b.Metering.Emit(ctx, e)
+	}
 	return nil
 }
 
@@ -212,13 +203,13 @@ func (b *Backend) markFailedOperation(ctx context.Context, id string, markError 
 	ctx, cancel := detachedWrite(ctx)
 	defer cancel()
 	now := timeNow()
-	if err := b.updateVM(ctx, id, func(r *VMRecord) []metering.Entry {
+	if err := b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {
 		if markError && r.State != types.VMStateError {
 			markTransition(r, types.VMStateError, types.TransitionError, now)
 		}
 		r.CPUSet, r.QueueCPUs = "", ""
 		r.QuiescePending = needsQuiesce(r)
-		return nil
+		return nil, true
 	}); err != nil {
 		log.WithFunc(b.Typ+".markFailedOperation").Errorf(ctx, err, "persist failed operation for VM %s", id)
 	}

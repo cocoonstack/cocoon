@@ -115,29 +115,8 @@ func (d *Daemon) convergeDead(ctx context.Context, b Supervisor, key watchKey, r
 	if !hypervisor.NeedsDeadConvergence(rec) && !rec.QuiescePending {
 		return nil
 	}
-	unlock, ok, err := d.tryLock(ctx, b, key.vmID)
-	if !ok {
-		return err
-	}
-	defer unlock()
-	fresh, err := b.PeekRecord(ctx, key.vmID)
-	if err != nil || fresh == nil {
-		return err
-	}
-	dead, err := d.confirmDead(ctx, b, fresh)
-	if !dead {
-		return err
-	}
-	logger := log.WithFunc("daemon.convergeDead")
-	exited := hypervisor.NeedsDeadConvergence(fresh)
-	if err := b.ConvergeDead(ctx, key.vmID, fresh.TransitionGeneration, time.Now()); err != nil {
-		logger.Errorf(ctx, err, "converge %s", key.vmID)
-		return err
-	}
-	if exited {
-		logger.Warnf(ctx, "VM %s exited outside a cocoon stop", key.vmID)
-	}
-	return nil
+	_, err := d.convergeLocked(ctx, b, key.vmID, nil)
+	return err
 }
 
 // collectOwnerless routes a creating placeholder to the backend's shared stale-create reclaim; busy and raced outcomes are healthy skips.
@@ -192,30 +171,38 @@ func (d *Daemon) handleExit(ctx context.Context, ev exitEvent) (ran, stuck bool)
 
 // convergeExit runs the locked half of handleExit; the pass that follows must not be inside the lock it takes.
 func (d *Daemon) convergeExit(ctx context.Context, ev exitEvent) bool {
-	b := d.backends[ev.key.backend]
-	unlock, ok, _ := d.tryLock(ctx, b, ev.key.vmID)
+	converged, _ := d.convergeLocked(ctx, d.backends[ev.key.backend], ev.key.vmID, &ev)
+	return converged
+}
+
+func (d *Daemon) convergeLocked(ctx context.Context, b Supervisor, vmID string, ev *exitEvent) (bool, error) {
+	unlock, ok, err := d.tryLock(ctx, b, vmID)
 	if !ok {
-		return false
+		return false, err
 	}
 	defer unlock()
-	rec, err := b.PeekRecord(ctx, ev.key.vmID)
-	if err != nil || rec == nil {
-		return false
-	}
+	rec, err := b.PeekRecord(ctx, vmID)
 	// A newer transition owns the record; this event may not date or label it.
-	if rec.TransitionGeneration != ev.gen {
-		return false
+	if err != nil || rec == nil || (ev != nil && rec.TransitionGeneration != ev.gen) {
+		return false, err
 	}
-	if dead, _ := d.confirmDead(ctx, b, rec); !dead {
-		return false
+	if dead, err := d.confirmDead(ctx, b, rec); !dead {
+		return false, err
 	}
-	logger := log.WithFunc("daemon.convergeExit")
-	if err := b.ConvergeDead(ctx, ev.key.vmID, ev.gen, ev.at); err != nil {
-		logger.Errorf(ctx, err, "converge %s", ev.key.vmID)
-		return false
+	logger := log.WithFunc("daemon.convergeLocked")
+	exited := ev != nil || hypervisor.NeedsDeadConvergence(rec)
+	at := time.Now()
+	if ev != nil {
+		at = ev.at
 	}
-	logger.Warnf(ctx, "VM %s exited outside a cocoon stop", ev.key.vmID)
-	return true
+	if err := b.ConvergeDead(ctx, vmID, rec.TransitionGeneration, at); err != nil {
+		logger.Errorf(ctx, err, "converge %s", vmID)
+		return false, err
+	}
+	if exited {
+		logger.Warnf(ctx, "VM %s exited outside a cocoon stop", vmID)
+	}
+	return true, nil
 }
 
 // confirmDead re-observes under the ops lock; live and inconclusive both defer the work, but only inconclusive is a failure worth counting.

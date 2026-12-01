@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -121,8 +120,8 @@ func TestDownloadBlobEmitsFinalProgressEvent(t *testing.T) {
 	server := httptest.NewServer(rangeHandler(data, nil))
 	defer server.Close()
 
-	var lastEvent cloudimgProgress.Event
-	tracker := progress.NewTracker(func(e cloudimgProgress.Event) { lastEvent = e })
+	var lastEvent progress.Event
+	tracker := progress.Tracker(func(e progress.Event) { lastEvent = e })
 
 	dst := createTempFile(t)
 	if _, err := DownloadBlob(t.Context(), http.DefaultClient, server.URL, dst, 4, tracker); err != nil {

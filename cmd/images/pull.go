@@ -9,14 +9,13 @@ import (
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	"github.com/cocoonstack/cocoon/images/cloudimg"
-	"github.com/cocoonstack/cocoon/images/oci"
+	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
-	cloudimgProgress "github.com/cocoonstack/cocoon/progress/cloudimg"
 )
 
 func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
+	logger := log.WithFunc("cmd.images.pull")
 	ociStore, cloudimgStore, err := cmdcore.InitImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return err
@@ -25,35 +24,26 @@ func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	force := cliutil.FlagBool(cmd, "force")
 
 	for _, image := range args {
-		var pullErr error
+		var store imagebackend.Images
+		var tracker progress.Tracker
 		if cliutil.IsURL(image) {
-			pullErr = h.pullCloudimg(ctx, cloudimgStore, image, force)
+			store, tracker = cloudimgStore, cloudimgPullTracker(ctx, logger, image)
 		} else {
-			pullErr = h.pullOCI(ctx, ociStore, image)
+			store, tracker = ociStore, ociTracker(ctx, logger, image, func(total int) string {
+				return fmt.Sprintf("pulling OCI image %s (%d layers)", image, total)
+			})
 		}
-		if pullErr != nil {
-			return pullErr
+		if err := store.Pull(ctx, image, force, tracker); err != nil {
+			return fmt.Errorf("pull %s: %w", image, err)
 		}
 	}
 	return nil
 }
 
-func (h Handler) pullOCI(ctx context.Context, store *oci.OCI, image string) error {
-	logger := log.WithFunc("cmd.images.pull")
-	tracker := ociTracker(ctx, logger, image, func(total int) string {
-		return fmt.Sprintf("pulling OCI image %s (%d layers)", image, total)
-	})
-	if err := store.Pull(ctx, image, false, tracker); err != nil {
-		return fmt.Errorf("pull %s: %w", image, err)
-	}
-	return nil
-}
-
-func (h Handler) pullCloudimg(ctx context.Context, store *cloudimg.CloudImg, url string, force bool) error {
-	logger := log.WithFunc("cmd.images.pull")
-	tracker := progress.NewTracker(func(e cloudimgProgress.Event) {
+func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string) progress.Tracker {
+	return func(e progress.Event) {
 		switch e.Phase {
-		case cloudimgProgress.PhaseDownload:
+		case progress.PhaseDownload:
 			switch {
 			case e.BytesDone == 0 && e.BytesTotal > 0:
 				logger.Infof(ctx, "downloading cloud image %s (%s)", url, cliutil.FormatSize(e.BytesTotal))
@@ -65,17 +55,13 @@ func (h Handler) pullCloudimg(ctx context.Context, store *cloudimg.CloudImg, url
 			default:
 				fmt.Printf("\r  %s downloaded", cliutil.FormatSize(e.BytesDone))
 			}
-		case cloudimgProgress.PhaseConvert:
+		case progress.PhaseConvert:
 			fmt.Println()
 			logger.Info(ctx, "converting to qcow2...")
-		case cloudimgProgress.PhaseCommit:
+		case progress.PhaseCommit:
 			logger.Info(ctx, "committing...")
-		case cloudimgProgress.PhaseDone:
+		case progress.PhaseDone:
 			logger.Infof(ctx, "done: %s", url)
 		}
-	})
-	if err := store.Pull(ctx, url, force, tracker); err != nil {
-		return fmt.Errorf("pull %s: %w", url, err)
 	}
-	return nil
 }
