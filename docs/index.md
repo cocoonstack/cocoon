@@ -30,7 +30,7 @@ cocoon CLI ──► images: OCI (EROFS layers, direct boot) | cloudimg (qcow2, 
 - [Runtime device attach](devices.md) — vhost-user-fs shares, VFIO PCI
   passthrough, external disk hot-attach
 - [Windows guests](windows.md) — the `--windows` path and the patched
-  CH/firmware forks it needs
+  CH fork it needs
 - [Firecracker backend](firecracker.md) — what `--fc` trades for ~125ms
   boots and <5 MiB overhead
 - [Garbage collection](gc.md) — cross-module GC and snapshot LRU eviction

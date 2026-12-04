@@ -56,7 +56,9 @@ Race window: `cocoon vm run X && cocoon vm exec X -- cmd` may fail with `read CO
 
 ## Cloud image UEFI boot compatibility
 
-On x86_64, cocoon uses [rust-hypervisor-firmware](https://github.com/cloud-hypervisor/rust-hypervisor-firmware) (`CLOUDHV.fd`) for cloud image UEFI boot. This firmware implements a minimal EFI specification and does **not** support the `InstallMultipleProtocolInterfaces()` call required by newer distributions. aarch64 hosts boot through EDK2 (the `CLOUDHV_EFI.fd` release asset, which `cocoon-check --upgrade` installs as `CLOUDHV.fd`), which is not affected.
+**Status: FIXED** on x86_64 by the switch to EDK2 firmware; `cocoon-check --upgrade` installs it and reports any other `CLOUDHV.fd` as FAIL.
+
+On x86_64, cocoon used [rust-hypervisor-firmware](https://github.com/cloud-hypervisor/rust-hypervisor-firmware) (`CLOUDHV.fd`) for cloud image UEFI boot. This firmware implements a minimal EFI specification and does **not** support the `InstallMultipleProtocolInterfaces()` call required by newer distributions. EDK2, which aarch64 hosts always used, is not affected. The cocoonstack Cloud Hypervisor `dev` build lets the guest assign PCI BAR addresses, and rust-hypervisor-firmware cannot boot any guest under it.
 
 **Affected images** (kernel panic on boot — GRUB loads kernel but not initrd):
 
@@ -135,21 +137,21 @@ iptables-save -t nat | grep -F 'name: \"cocoon\"'
 
 ## Windows VM does not respond to ACPI power-button
 
-**Status: FIXED** in our firmware fork.
+**Status: FIXED** by the EDK2 firmware.
 
 Cloud Hypervisor uses a GED (Generic Event Device, `ACPI0013`) to deliver power-button notifications on its hardware-reduced ACPI platform. While this mechanism works correctly for Linux guests, Windows guests did not respond to the `vm.power-button` API call — no power-button event appeared in the Windows event log (`Event ID 109`).
 
 **Root cause**: the EFI `ResetSystem` runtime service in [rust-hypervisor-firmware](https://github.com/cloud-hypervisor/rust-hypervisor-firmware) was a no-op. When Windows attempted a graceful shutdown via the UEFI reset path, nothing happened. Tracked in [cloud-hypervisor/rust-hypervisor-firmware#422](https://github.com/cloud-hypervisor/rust-hypervisor-firmware/issues/422) and [cloud-hypervisor/cloud-hypervisor#7929](https://github.com/cloud-hypervisor/cloud-hypervisor/issues/7929).
 
-**Fix**: our firmware fork ([cocoonstack/rust-hypervisor-firmware `dev` branch](https://github.com/cocoonstack/rust-hypervisor-firmware/tree/dev)) implements `ResetSystem` properly. Upstream merged the same fix in [cloud-hypervisor/rust-hypervisor-firmware#424](https://github.com/cloud-hypervisor/rust-hypervisor-firmware/pull/424) (replacing #423); no firmware release carries it yet, the latest being 0.5.0. With this fix, the ACPI power-button works for Windows guests, and `cocoon vm stop` completes in ~8-13 seconds on a fully booted VM.
+**Fix**: EDK2 implements `ResetSystem`, so the ACPI power-button works for Windows guests and `cocoon vm stop` completes in ~8-13 seconds on a fully booted VM. Upstream rust-hypervisor-firmware merged the same fix in [#424](https://github.com/cloud-hypervisor/rust-hypervisor-firmware/pull/424); no release carries it, the latest being 0.5.0.
 
 **Timing caveat**: the Windows ACPI shutdown handler needs ~60 seconds from cold boot to fully initialize (SAC appears at ~30s, handler ready ~30s later). Stopping a Windows VM before the handler is ready triggers the 30s `stop_timeout_seconds` fallback and escalates to force-kill. Clone-restored VMs inherit the ready ACPI state and shut down in ~8-13s immediately.
 
 **Background servicing**: after about 15 minutes of uptime, Windows runs maintenance such as `StartComponentCleanup`, and shutdown waits for `TrustedInstaller` to stop. In testing a cold-booted VM took 20s and a clone 73s to power off, with the power-button event logged at once, so `vm stop` can reach the 30s `stop_timeout_seconds` and force-kill. Raise `stop_timeout_seconds` for a Windows VM that must stop cleanly.
 
-**Previous consequence** (no longer applies with our firmware fork): `cocoon vm stop` always timed out on Windows VMs (default 30s), then fell back to `vm.shutdown` → SIGTERM → SIGKILL.
+**Previous consequence** (rust-hypervisor-firmware 0.5.0): `cocoon vm stop` always timed out on Windows VMs (default 30s), then fell back to `vm.shutdown` → SIGTERM → SIGKILL.
 
-**Previous workaround** (no longer needed with our firmware fork): shut down Windows guests via SSH or WinRM before stopping:
+**Previous workaround** (rust-hypervisor-firmware 0.5.0): shut down Windows guests via SSH or WinRM before stopping:
 
 ```bash
 ssh cocoon@<vm-ip> "shutdown /s /t 0"
@@ -158,7 +160,7 @@ cocoon vm stop <vm>
 
 Or use `cocoon vm stop --force` to skip the ACPI timeout and immediately kill the process.
 
-The Windows image's `autounattend.xml` includes defensive power-button configuration (`PBUTTONACTION=3`) and shutdown optimization (`WaitToKillServiceTimeout=5000`, `shutdownwithoutlogon=1`) which remain useful for environments not using our firmware fork.
+The Windows image's `autounattend.xml` includes defensive power-button configuration (`PBUTTONACTION=3`) and shutdown optimization (`WaitToKillServiceTimeout=5000`, `shutdownwithoutlogon=1`) which remain useful with any firmware.
 
 ## Windows VM balloon disabled
 

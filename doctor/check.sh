@@ -16,27 +16,29 @@ COCOON_CNI_CONF_DIR="${COCOON_CNI_CONF_DIR:-/etc/cni/net.d}"
 COCOON_CNI_BIN_DIR="${COCOON_CNI_BIN_DIR:-/opt/cni/bin}"
 COCOON_META_BACKEND="${COCOON_META_BACKEND:-}"
 
-# Dependency versions. cloud-hypervisor, Firecracker and the x86_64 firmware come from the
-# cocoonstack fork release tags (rolling dev builds verified against their SHA256SUMS);
-# the aarch64 firmware and the CNI plugins come from upstream releases.
-# The edk2 release publishes no SHA256SUMS, so EDK2_SHA256 pins the aarch64 firmware digest.
+ARCH=$(uname -m)
+case "$ARCH" in
+    x86_64)  GO_ARCH="amd64"; EDK2_ASSET="CLOUDHV.fd"
+             EDK2_DEFAULT_REF="ch-1e1b96f126"
+             EDK2_DEFAULT_SHA256="9fb511fc0dd423d90a79615a90a8ace9b9e078b4a115ea2c459e0ac2f4e60218" ;;
+    aarch64) GO_ARCH="arm64"; EDK2_ASSET="CLOUDHV_EFI.fd"
+             EDK2_DEFAULT_REF="ch-97eeb7b09"
+             EDK2_DEFAULT_SHA256="13cf4eddc44f3fac4e223b54bcf958de99539297fee8b61cca2605ab5b5009fb" ;;
+    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+esac
+
+# Dependency versions. cloud-hypervisor and Firecracker come from the cocoonstack fork
+# release tags (rolling dev builds verified against their SHA256SUMS); the firmware and
+# the CNI plugins come from upstream releases.
+# The edk2 release publishes no SHA256SUMS, so EDK2_SHA256 pins the firmware digest.
 CH_REF="${CH_REF:-dev}"
 CH_MIN_MAJOR=54
 FC_REF="${FC_REF:-dev}"
-FW_REF="${FW_REF:-dev}"
-EDK2_REF="${EDK2_REF:-ch-97eeb7b09}"
-EDK2_SHA256="${EDK2_SHA256:-13cf4eddc44f3fac4e223b54bcf958de99539297fee8b61cca2605ab5b5009fb}"
+EDK2_REF="${EDK2_REF:-$EDK2_DEFAULT_REF}"
+EDK2_SHA256="${EDK2_SHA256:-$EDK2_DEFAULT_SHA256}"
 CNI_VERSION="${CNI_VERSION:-v1.9.1}"
 CH_RELEASE_BASE="https://github.com/cocoonstack/cloud-hypervisor/releases/download/${CH_REF}"
 FC_RELEASE_BASE="https://github.com/cocoonstack/firecracker/releases/download/${FC_REF}"
-FW_RELEASE_BASE="https://github.com/cocoonstack/rust-hypervisor-firmware/releases/download/${FW_REF}"
-
-ARCH=$(uname -m)
-case "$ARCH" in
-    x86_64)  GO_ARCH="amd64" ;;
-    aarch64) GO_ARCH="arm64" ;;
-    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
-esac
 
 FIRMWARE_DIR="${COCOON_ROOT_DIR}/firmware"
 FIRMWARE_PATH="${FIRMWARE_DIR}/CLOUDHV.fd"
@@ -58,16 +60,15 @@ Options:
   --upgrade        Fix issues and install/upgrade dependencies:
                      cloud-hypervisor cocoonstack fork release ${CH_REF}
                      firecracker      cocoonstack fork release ${FC_REF}
-                     firmware         hypervisor-fw cocoonstack fork release ${FW_REF} (x86_64), EDK2 ${EDK2_REF} (aarch64)
+                     firmware         EDK2 ${EDK2_REF} ${EDK2_ASSET}
                      CNI plugins      ${CNI_VERSION}
   --subnet=CIDR    Subnet for generated CNI bridge config (default: 10.88.0.0/16)
 
 Environment variables:
   CH_REF            cocoonstack/cloud-hypervisor release tag   (default: ${CH_REF})
   FC_REF            cocoonstack/firecracker release tag        (default: ${FC_REF})
-  FW_REF            cocoonstack/rust-hypervisor-firmware tag   (default: ${FW_REF})
-  EDK2_REF          cloud-hypervisor/edk2 tag, aarch64 only    (default: ${EDK2_REF})
-  EDK2_SHA256       CLOUDHV_EFI.fd digest for EDK2_REF         (default: pinned for the default EDK2_REF)
+  EDK2_REF          cloud-hypervisor/edk2 tag                  (default: ${EDK2_REF})
+  EDK2_SHA256       firmware digest for EDK2_REF               (default: pinned for the default EDK2_REF)
   CNI_VERSION       CNI plugins version                        (default: ${CNI_VERSION})
   COCOON_ROOT_DIR / COCOON_RUN_DIR / COCOON_LOG_DIR
   COCOON_BIN        cocoon binary used for store inspection (default: cocoon)
@@ -237,8 +238,8 @@ header "Firmware"
 
 if [ -f "$FIRMWARE_PATH" ]; then
     local_size=$(stat -c%s "$FIRMWARE_PATH" 2>/dev/null || echo 0)
-    if [ "$ARCH" = "aarch64" ] && ! edk2_ok "$FIRMWARE_PATH"; then
-        fail "CLOUDHV.fd (${local_size} bytes) at $FIRMWARE_PATH is not EDK2 ${EDK2_REF} — arm64 OCI boot needs its fw_cfg kernel loading; run --upgrade"
+    if ! edk2_ok "$FIRMWARE_PATH"; then
+        fail "CLOUDHV.fd (${local_size} bytes) at $FIRMWARE_PATH is not EDK2 ${EDK2_REF} — run --upgrade"
     else
         pass "CLOUDHV.fd (${local_size} bytes) at $FIRMWARE_PATH"
     fi
@@ -489,31 +490,16 @@ if $UPGRADE; then
     fi
 
     mkdir -p "$FIRMWARE_DIR"
-    if [ "$ARCH" = "x86_64" ]; then
-        header "Install hypervisor-fw (cocoonstack fork ${FW_REF})"
+    header "Install EDK2 firmware ${EDK2_REF}"
 
-        fw_url="${FW_RELEASE_BASE}/hypervisor-fw"
-        info "downloading ${fw_url}"
-        if curl -fsSL -o "${tmpdir}/hypervisor-fw" "$fw_url" \
-            && curl -fsSL -o "${tmpdir}/fw.sums" "${fw_url}.sha256" \
-            && verify_sha256 "${tmpdir}/hypervisor-fw" "${tmpdir}/fw.sums" "hypervisor-fw"; then
-            install -m 0644 "${tmpdir}/hypervisor-fw" "${FIRMWARE_PATH}"
-            fixed "hypervisor-fw ${FW_REF} (commit $(release_commit "$FW_RELEASE_BASE")) -> ${FIRMWARE_PATH}"
-        else
-            fail "failed to download or verify firmware from ${fw_url}"
-        fi
+    fw_url="https://github.com/cloud-hypervisor/edk2/releases/download/${EDK2_REF}/${EDK2_ASSET}"
+    info "downloading ${fw_url}"
+    if curl -fsSL -o "${tmpdir}/${EDK2_ASSET}" "$fw_url" \
+        && edk2_ok "${tmpdir}/${EDK2_ASSET}"; then
+        install -m 0644 "${tmpdir}/${EDK2_ASSET}" "${FIRMWARE_PATH}"
+        fixed "EDK2 ${EDK2_REF} ${EDK2_ASSET} -> ${FIRMWARE_PATH}"
     else
-        header "Install EDK2 firmware ${EDK2_REF}"
-
-        fw_url="https://github.com/cloud-hypervisor/edk2/releases/download/${EDK2_REF}/CLOUDHV_EFI.fd"
-        info "downloading ${fw_url}"
-        if curl -fsSL -o "${tmpdir}/CLOUDHV_EFI.fd" "$fw_url" \
-            && edk2_ok "${tmpdir}/CLOUDHV_EFI.fd"; then
-            install -m 0644 "${tmpdir}/CLOUDHV_EFI.fd" "${FIRMWARE_PATH}"
-            fixed "EDK2 ${EDK2_REF} CLOUDHV_EFI.fd -> ${FIRMWARE_PATH}"
-        else
-            fail "failed to download or verify firmware from ${fw_url}"
-        fi
+        fail "failed to download or verify firmware from ${fw_url}"
     fi
 
     header "Install CNI plugins ${CNI_VERSION}"
