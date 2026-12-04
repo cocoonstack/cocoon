@@ -12,7 +12,7 @@ Requirements, install paths, the doctor script, and a first VM.
 - `qemu-img` (from qemu-utils, for cloud images)
 - `mkfs.erofs` from erofs-utils **>= 1.8** (for OCI images; 1.7.x tar mode
   silently corrupts layers — cocoon refuses to convert with older versions)
-- UEFI firmware (`CLOUDHV.fd`, for cloud images and, on aarch64, OCI images; not needed with `--fc`); on x86_64 `cocoon-check --upgrade` installs the [firmware fork](https://github.com/cocoonstack/rust-hypervisor-firmware/tree/dev) `dev` build (EFI ResetSystem for ACPI power-button shutdown and the IA32_FEATURE_CONTROL/VMXON lock, both needed by Windows guests — see [known issues](known-issues.md)); on aarch64 it installs the [EDK2](https://github.com/cloud-hypervisor/edk2/releases) `CLOUDHV_EFI.fd` build `ch-97eeb7b09`, which loads the OCI kernel over fw_cfg (see [Images](images.md#arm64-boot))
+- UEFI firmware (`CLOUDHV.fd`, for cloud images and, on aarch64, OCI images; not needed with `--fc`); `cocoon-check --upgrade` installs the [EDK2](https://github.com/cloud-hypervisor/edk2/releases) build: `CLOUDHV.fd` `ch-1e1b96f126` on x86_64, `CLOUDHV_EFI.fd` `ch-97eeb7b09` on aarch64, where it also loads the OCI kernel over fw_cfg (see [Images](images.md#arm64-boot))
 - CNI plugins (`bridge`, `host-local`, `loopback`)
 - `mkfs.ext4`, `e2fsck` and `resize2fs` (from e2fsprogs, for the per-VM COW disk)
 - `root_dir` on a local filesystem: the default sqlite metadata engine refuses NFS, CIFS/SMB and FUSE, and `cocoon-check` reports them as FAIL
@@ -77,10 +77,10 @@ cocoon-check --upgrade
 The `--upgrade` flag downloads and installs:
 - Cloud Hypervisor from the cocoonstack fork `dev` release (checksum-verified)
 - Firecracker from the cocoonstack fork `dev` release (checksum-verified)
-- CLOUDHV.fd firmware: the cocoonstack firmware fork `dev` build on x86_64 (checksum-verified), EDK2 `CLOUDHV_EFI.fd` from cloud-hypervisor/edk2 on aarch64 (verified against the digest pinned in the script)
+- CLOUDHV.fd firmware: EDK2 from cloud-hypervisor/edk2 (`CLOUDHV.fd` on x86_64, `CLOUDHV_EFI.fd` on aarch64), verified against the digest pinned in the script
 - CNI plugins (bridge, host-local, loopback, etc.)
 
-Release tags and versions are overridable through `CH_REF`, `FC_REF`, `FW_REF`, `EDK2_REF` (with its `EDK2_SHA256`) and `CNI_VERSION` (see `cocoon-check --help`).
+Release tags and versions are overridable through `CH_REF`, `FC_REF`, `EDK2_REF` (with its `EDK2_SHA256`) and `CNI_VERSION` (see `cocoon-check --help`).
 
 ## Quick Start
 
