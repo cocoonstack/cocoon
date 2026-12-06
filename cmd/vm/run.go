@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -421,7 +423,31 @@ func resolveCreateImage(ctx context.Context, cmd *cobra.Command, conf *config.Co
 	if err = cmdcore.EnsureFirmwarePath(conf, bootCfg); err != nil {
 		return nil, nil, nil, nil, err
 	}
+	if err = applyFirmwareOverride(bootCfg, cliutil.FlagStr(cmd, "firmware")); err != nil {
+		return nil, nil, nil, nil, err
+	}
 	return owner, vmCfg, storageConfigs, bootCfg, nil
+}
+
+func applyFirmwareOverride(bootCfg *types.BootConfig, firmwarePath string) error {
+	if firmwarePath == "" {
+		return nil
+	}
+	if bootCfg == nil || hypervisor.IsDirectBoot(bootCfg) {
+		return fmt.Errorf("--firmware requires a UEFI cloud image")
+	}
+	if !filepath.IsAbs(firmwarePath) {
+		return fmt.Errorf("--firmware requires an absolute path")
+	}
+	info, err := os.Stat(firmwarePath)
+	if err != nil {
+		return fmt.Errorf("inspect firmware: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("--firmware must name a regular file")
+	}
+	bootCfg.FirmwarePath = firmwarePath
+	return nil
 }
 
 func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, override bool, target int) (restoreNICs, holdNICs int, err error) {

@@ -3,6 +3,7 @@ package vm
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,6 +54,37 @@ func TestValidateBootCompatRequiresDirectBootOnFirecracker(t *testing.T) {
 	}
 	if err := validateBootCompat(conf, &types.VMConfig{}, &types.BootConfig{KernelPath: "/k"}); err != nil {
 		t.Fatalf("direct boot rejected: %v", err)
+	}
+}
+
+func TestApplyFirmwareOverride(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "firmware.fd")
+	if err := os.WriteFile(path, []byte("firmware"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	boot := &types.BootConfig{FirmwarePath: "/default.fd"}
+	if err := applyFirmwareOverride(boot, path); err != nil {
+		t.Fatalf("override rejected: %v", err)
+	}
+	if boot.FirmwarePath != path {
+		t.Fatalf("firmware = %q, want %q", boot.FirmwarePath, path)
+	}
+	for _, tt := range []struct {
+		name string
+		boot *types.BootConfig
+		path string
+		want string
+	}{
+		{"direct boot", &types.BootConfig{KernelPath: "/kernel"}, path, "UEFI cloud image"},
+		{"relative path", &types.BootConfig{}, "firmware.fd", "absolute path"},
+		{"missing file", &types.BootConfig{}, filepath.Join(t.TempDir(), "missing.fd"), "inspect firmware"},
+		{"directory", &types.BootConfig{}, t.TempDir(), "regular file"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := applyFirmwareOverride(tt.boot, tt.path); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }
 
