@@ -63,6 +63,8 @@ On x86_64, cocoon uses [rust-hypervisor-firmware](https://github.com/cloud-hyper
 - Ubuntu 24.04 (Noble) and later
 - Debian 13 (Trixie) and later
 
+Debian 12 (Bookworm) does not boot either: with `debian-12-genericcloud-amd64-20261130-2678`, the serial console stops after the shim message `import_mok_state() failed: Unsupported`, and nothing follows within 300 s (3 of 3 boots). Ubuntu 22.04 prints the same shim message and boots. With EDK2, the same image boots.
+
 **Working images**:
 
 - Ubuntu 22.04 (Jammy)
