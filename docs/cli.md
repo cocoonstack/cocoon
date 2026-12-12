@@ -111,7 +111,7 @@ spellings — `level`, `filename`, `usejson`, `maxsize`, `maxage`, `maxbackups`
 (not `use_json` / `max_age` / `max_backups`). A dotted key maps to its env
 variable by replacing `.` with `_`, hence `COCOON_LOG_MAXSIZE` for `log.maxsize`.
 
-Mutating `vm` verbs (`create`, `run`, `clone`, `start`, `stop`, `rm`, `restore`, `reconcile-stale-create`, `net`, `balloon`, `fs`/`device`/`disk` `attach`/`detach`, `migrate capture`/`receive`) take `-o, --output json` for machine-readable output; `list` and `status` use `-o, --format`; `snapshot export -o` is the output file path.
+Mutating `vm` verbs (`create`, `run`, `clone`, `start`, `stop`, `rm`, `resize`, `restore`, `hibernate`, `reconcile-stale-create`, `net`, `balloon`, `fs`/`device`/`disk` `attach`/`detach`, `migrate capture`/`receive`), `snapshot save` and `image pull` take `-o, --output json` for machine-readable output; `list` and `status` use `-o, --format`; `snapshot export -o` is the output file path.
 
 ## VM Flags
 
@@ -206,6 +206,8 @@ Applies to `cocoon snapshot save` and `cocoon vm hibernate`:
 | `--name`        |         | Snapshot name        |
 | `--description` |         | Snapshot description |
 
+With `--output json`, both print the new snapshot as `snapshot inspect` does.
+
 ### Export Flags
 
 Applies to `cocoon snapshot export`:
@@ -293,6 +295,8 @@ Applies to `cocoon vm resize`; at least one flag is required, and an omitted one
 | `--cpu` | keep | Boot vCPUs |
 | `--memory` | keep | Memory size |
 | `--storage` | keep | COW disk size; it only grows |
+
+With `--output json` it prints the resized VM; when a cloud image's disk grew, `hints` holds the guest command that extends the usual first partition (for Windows, see [Growing the Disk](windows.md#growing-the-disk)).
 
 ### Status Flags
 
