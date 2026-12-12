@@ -14,6 +14,14 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
+// StopSpec is the per-call input to Stop.
+type StopSpec struct {
+	// Force terminates the VMM without asking the guest to shut down: FC guests without i8042 never answer CtrlAltDel.
+	Force bool
+	// Timeout is the guest-shutdown grace window; zero or less uses the configured stop timeout.
+	Timeout time.Duration
+}
+
 func (b *Backend) GracefulStop(force bool, timeout time.Duration, press PressHook, terminate TerminateHook) ProcessHook {
 	return func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		if force {
@@ -77,19 +85,23 @@ func (b *Backend) DeleteAll(ctx context.Context, refs []string, force bool, stop
 	})
 }
 
-func (b *Backend) Stop(ctx context.Context, refs []string) ([]string, error) {
-	return b.StopAll(ctx, refs, b.stopHook())
+func (b *Backend) Stop(ctx context.Context, refs []string, spec StopSpec) ([]string, error) {
+	return b.StopAll(ctx, refs, b.stopHook(spec))
 }
 
-// Delete requires force=true for running VMs and blocks while a live clone holds a shared lease on the VM.
+// Delete requires force=true for running VMs, terminates them without a guest shutdown, and blocks while a live clone holds a shared lease on the VM.
 func (b *Backend) Delete(ctx context.Context, refs []string, force bool) ([]string, error) {
 	return b.DeleteAll(ctx, refs, force, func(ctx context.Context, id string) error {
-		return b.StopOneLocked(ctx, id, b.stopHook())
+		return b.StopOneLocked(ctx, id, b.stopHook(StopSpec{Force: true}))
 	})
 }
 
-func (b *Backend) stopHook() ProcessHook {
-	return b.GracefulStop(b.Conf.ForceStop(), b.Conf.StopTimeout(), b.Press, b.Terminate)
+func (b *Backend) stopHook(spec StopSpec) ProcessHook {
+	timeout := b.Conf.StopTimeout()
+	if spec.Timeout > 0 {
+		timeout = spec.Timeout
+	}
+	return b.GracefulStop(spec.Force, timeout, b.Press, b.Terminate)
 }
 
 // stopOneSequence stops id under its ops lock; a VMM that is down with its record or plumbing unsettled fails the stop, and a rerun settles it.

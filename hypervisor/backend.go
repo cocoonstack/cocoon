@@ -62,7 +62,6 @@ type BackendConfig interface {
 	CgroupParentDir() string
 	CgroupCPUFence() string
 	StopTimeout() time.Duration
-	ForceStop() bool
 }
 
 // LaunchSpec is the per-call input to Backend.LaunchVMProcess; PID-file and socket paths derive from Rec.RunDir.
