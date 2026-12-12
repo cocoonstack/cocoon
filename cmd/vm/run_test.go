@@ -16,10 +16,10 @@ import (
 
 func TestValidateBackendFlagsRejectsPCIOnCloudHypervisor(t *testing.T) {
 	vmCfg := &types.VMConfig{PCI: true}
-	if err := validateBackendFlags(&config.Config{}, vmCfg); err == nil || !strings.Contains(err.Error(), "--pci") {
+	if err := validateBackendFlags(config.HypervisorCloudHypervisor, vmCfg); err == nil || !strings.Contains(err.Error(), "--pci") {
 		t.Fatalf("err = %v, want a --pci rejection", err)
 	}
-	if err := validateBackendFlags(&config.Config{UseFirecracker: true}, vmCfg); err != nil {
+	if err := validateBackendFlags(config.HypervisorFirecracker, vmCfg); err != nil {
 		t.Fatalf("Firecracker rejects --pci: %v", err)
 	}
 }
@@ -38,7 +38,7 @@ func TestValidateBackendFlagsRejectsFirecrackerIncompatibleConfig(t *testing.T) 
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateBackendFlags(&config.Config{UseFirecracker: true}, &types.VMConfig{Config: tt.cfg})
+			err := validateBackendFlags(config.HypervisorFirecracker, &types.VMConfig{Config: tt.cfg})
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want a %q rejection", err, tt.want)
 			}
@@ -47,12 +47,52 @@ func TestValidateBackendFlagsRejectsFirecrackerIncompatibleConfig(t *testing.T) 
 }
 
 func TestValidateBootCompatRequiresDirectBootOnFirecracker(t *testing.T) {
-	conf := &config.Config{UseFirecracker: true}
-	if err := validateBootCompat(conf, &types.VMConfig{}, &types.BootConfig{}); err == nil || !strings.Contains(err.Error(), "--fc") {
+	if err := validateBootCompat(config.HypervisorFirecracker, &types.VMConfig{}, &types.BootConfig{}); err == nil || !strings.Contains(err.Error(), "--fc") {
 		t.Fatalf("err = %v, want an --fc rejection", err)
 	}
-	if err := validateBootCompat(conf, &types.VMConfig{}, &types.BootConfig{KernelPath: "/k"}); err != nil {
+	if err := validateBootCompat(config.HypervisorFirecracker, &types.VMConfig{}, &types.BootConfig{KernelPath: "/k"}); err != nil {
 		t.Fatalf("direct boot rejected: %v", err)
+	}
+}
+
+func TestHypervisorFromFlagsFollowsTheFlagThenTheConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		conf config.Config
+		args []string
+		want config.HypervisorType
+	}{
+		{name: "default", want: config.HypervisorCloudHypervisor},
+		{name: "--fc", args: []string{"--fc"}, want: config.HypervisorFirecracker},
+		{name: "use_firecracker in the config", conf: config.Config{UseFirecracker: true}, want: config.HypervisorFirecracker},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := tt.conf
+			if got := hypervisorFromFlags(vmSubcommand(t, Handler{}, "create", tt.args...), &conf); got != tt.want {
+				t.Errorf("hypervisorFromFlags = %s, want %s", got, tt.want)
+			}
+			if conf.UseFirecracker != tt.conf.UseFirecracker {
+				t.Errorf("hypervisorFromFlags changed use_firecracker to %v", conf.UseFirecracker)
+			}
+		})
+	}
+}
+
+func TestSnapshotBackendFollowsTheRecordedType(t *testing.T) {
+	conf := &config.Config{UseFirecracker: true}
+	tests := []struct {
+		recorded string
+		want     config.HypervisorType
+	}{
+		{"", config.HypervisorFirecracker},
+		{string(config.HypervisorCloudHypervisor), config.HypervisorCloudHypervisor},
+		{string(config.HypervisorFirecracker), config.HypervisorFirecracker},
+	}
+	for _, tt := range tests {
+		if got := snapshotBackend(conf, tt.recorded); got != tt.want {
+			t.Errorf("snapshotBackend(%q) = %s, want %s", tt.recorded, got, tt.want)
+		}
 	}
 }
 
@@ -116,7 +156,7 @@ func TestPrepareCloneRejectsFlagsBeforeReserving(t *testing.T) {
 			hyper := &reserveSpyHypervisor{}
 			clone := vmSubcommand(t, Handler{}, "clone", tt.args...)
 
-			_, err := Handler{}.prepareClone(t.Context(), clone, &config.Config{UseFirecracker: true}, hyper, mmio)
+			_, err := Handler{}.prepareClone(t.Context(), clone, &config.Config{}, hyper, mmio)
 
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want a %q rejection", err, tt.want)
@@ -132,6 +172,8 @@ type reserveSpyHypervisor struct {
 	hypervisor.Hypervisor
 	locked bool
 }
+
+func (h *reserveSpyHypervisor) Type() string { return string(config.HypervisorFirecracker) }
 
 func (h *reserveSpyHypervisor) LockVMOps(context.Context, string) (func(), error) {
 	h.locked = true

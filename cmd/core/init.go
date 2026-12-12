@@ -71,10 +71,10 @@ func InitImageBackendsForPull(ctx context.Context, conf *config.Config) (*oci.OC
 	return ociStore, cloudimgStore, nil
 }
 
-func InitHypervisor(ctx context.Context, conf *config.Config) (hypervisor.Hypervisor, error) {
-	i := slices.IndexFunc(hypervisorFactories, func(f hypervisorFactory) bool { return f.typ == conf.Hypervisor() })
+func InitHypervisor(ctx context.Context, conf *config.Config, typ config.HypervisorType) (hypervisor.Hypervisor, error) {
+	i := slices.IndexFunc(hypervisorFactories, func(f hypervisorFactory) bool { return f.typ == typ })
 	if i < 0 {
-		return nil, fmt.Errorf("unknown hypervisor type: %s", conf.Hypervisor())
+		return nil, fmt.Errorf("unknown hypervisor type: %s", typ)
 	}
 	h, err := hypervisorFactories[i].ctor(ctx, conf)
 	if err != nil {

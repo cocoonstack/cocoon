@@ -172,13 +172,17 @@ func TestEnsureFirmwarePath(t *testing.T) {
 			kernelViaFirmware = tt.arm64
 			t.Cleanup(func() { kernelViaFirmware = orig })
 
-			conf := &config.Config{RootDir: t.TempDir(), UseFirecracker: tt.firecracker}
+			conf := &config.Config{RootDir: t.TempDir()}
+			typ := config.HypervisorCloudHypervisor
+			if tt.firecracker {
+				typ = config.HypervisorFirecracker
+			}
 			firmwarePath := images.FirmwarePath(conf.RootDir)
 			if tt.haveFirmware {
 				writeFile(t, firmwarePath, "fw")
 			}
 			boot := tt.boot
-			err := EnsureFirmwarePath(conf, &boot)
+			err := EnsureFirmwarePath(conf, &boot, typ)
 			if tt.wantErr {
 				if err == nil || !strings.Contains(err.Error(), firmwarePath) {
 					t.Fatalf("err = %v, want one naming %s", err, firmwarePath)
