@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/hypervisor/cloudhypervisor"
 	"github.com/cocoonstack/cocoon/hypervisor/firecracker"
@@ -19,7 +20,8 @@ import (
 func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	_, vmCfg, storageConfigs, boot, err := resolveCreateImage(ctx, cmd, conf, args[0])
+	typ := hypervisorFromFlags(cmd, conf)
+	_, vmCfg, storageConfigs, boot, err := resolveCreateImage(ctx, cmd, conf, typ, args[0])
 	if err != nil {
 		return err
 	}
@@ -31,7 +33,7 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Fprintln(os.Stderr, "note: the printed command omits the agent vsock, cocoon's max-vcpu and console wiring, and any cidata disk; vm exec and cloud-init do not reach a VM launched from it")
 
-	if conf.UseFirecracker {
+	if typ == config.HypervisorFirecracker {
 		if set := changedFlags(cmd, "max-cpu", "balloon", "cow", "ch"); len(set) > 0 {
 			fmt.Fprintf(os.Stderr, "warning: %s ignored with --fc (Cloud Hypervisor debug flags)\n", strings.Join(set, "/"))
 		}

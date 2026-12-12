@@ -99,7 +99,7 @@ func (h Handler) Clone(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("inspect snapshot %s: %w", snapRef, err)
 	}
-	hyper, err := snapshotHypervisor(ctx, conf, snapInfo.Hypervisor)
+	hyper, err := cmdcore.InitHypervisor(ctx, conf, snapshotBackend(conf, snapInfo.Hypervisor))
 	if err != nil {
 		return err
 	}
@@ -269,11 +269,12 @@ func (h Handler) prepareClone(ctx context.Context, cmd *cobra.Command, conf *con
 		return cloneSetup{}, err
 	}
 	flagNICs := cliutil.FlagInt(cmd, "nics")
-	nics, resizeTo, err := cloneNICPlan(conf.UseFirecracker, cfg, cmd.Flags().Changed("nics"), flagNICs)
+	useFC := isFirecracker(hyper.Type())
+	nics, resizeTo, err := cloneNICPlan(useFC, cfg, cmd.Flags().Changed("nics"), flagNICs)
 	if err != nil {
 		return cloneSetup{}, err
 	}
-	if len(vmCfg.DataDisks) > 0 && conf.UseFirecracker && !cfg.PCI {
+	if len(vmCfg.DataDisks) > 0 && useFC && !cfg.PCI {
 		return cloneSetup{}, fmt.Errorf("--data-disk on clone needs a --pci snapshot on Firecracker (MMIO cannot hot-plug): %w", disk.ErrUnsupportedBackend)
 	}
 	// Envelope pins share create's digest-lock window, which image GC's VM-then-snapshot recheck needs even for a record-backed clone.
@@ -301,7 +302,7 @@ func (h Handler) prepareClone(ctx context.Context, cmd *cobra.Command, conf *con
 	}
 
 	bridgeDev := cliutil.FlagStr(cmd, "bridge")
-	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, nics, vmCfg, bridgeDev)
+	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, nics, vmCfg, bridgeDev, useFC)
 	if err != nil {
 		return fail(err)
 	}
@@ -357,11 +358,12 @@ func (h Handler) createVM(cmd *cobra.Command, image string) (context.Context, *t
 	}
 	ctx, conf := h.Init(cmd)
 
-	owner, vmCfg, storageConfigs, bootCfg, err := resolveCreateImage(ctx, cmd, conf, image)
+	typ := hypervisorFromFlags(cmd, conf)
+	owner, vmCfg, storageConfigs, bootCfg, err := resolveCreateImage(ctx, cmd, conf, typ, image)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	hyper, err := cmdcore.InitHypervisor(ctx, conf)
+	hyper, err := cmdcore.InitHypervisor(ctx, conf, typ)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -381,7 +383,7 @@ func (h Handler) createVM(cmd *cobra.Command, image string) (context.Context, *t
 	defer unlock()
 
 	bridgeDev := cliutil.FlagStr(cmd, "bridge")
-	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, nics, vmCfg, bridgeDev)
+	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, nics, vmCfg, bridgeDev, typ == config.HypervisorFirecracker)
 	if err != nil {
 		rollbackReserve()
 		return nil, nil, nil, err
@@ -396,15 +398,19 @@ func (h Handler) createVM(cmd *cobra.Command, image string) (context.Context, *t
 	return ctx, info, hyper, nil
 }
 
-func resolveCreateImage(ctx context.Context, cmd *cobra.Command, conf *config.Config, image string) (imagebackend.Images, *types.VMConfig, []*types.StorageConfig, *types.BootConfig, error) {
+func hypervisorFromFlags(cmd *cobra.Command, conf *config.Config) config.HypervisorType {
 	if cliutil.FlagBool(cmd, "fc") {
-		conf.UseFirecracker = true
+		return config.HypervisorFirecracker
 	}
+	return conf.Hypervisor()
+}
+
+func resolveCreateImage(ctx context.Context, cmd *cobra.Command, conf *config.Config, typ config.HypervisorType, image string) (imagebackend.Images, *types.VMConfig, []*types.StorageConfig, *types.BootConfig, error) {
 	vmCfg, err := cmdcore.VMConfigFromFlags(cmd, image)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	if err = validateBackendFlags(conf, vmCfg); err != nil {
+	if err = validateBackendFlags(typ, vmCfg); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	backends, err := cmdcore.InitImageBackends(ctx, conf)
@@ -415,10 +421,10 @@ func resolveCreateImage(ctx context.Context, cmd *cobra.Command, conf *config.Co
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	if err = validateBootCompat(conf, vmCfg, bootCfg); err != nil {
+	if err = validateBootCompat(typ, vmCfg, bootCfg); err != nil {
 		return nil, nil, nil, nil, err
 	}
-	if err = cmdcore.EnsureFirmwarePath(conf, bootCfg); err != nil {
+	if err = cmdcore.EnsureFirmwarePath(conf, bootCfg, typ); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	return owner, vmCfg, storageConfigs, bootCfg, nil
@@ -440,8 +446,8 @@ func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, override bool, target in
 	return cfg.NICs, target, nil
 }
 
-func validateBackendFlags(conf *config.Config, vmCfg *types.VMConfig) error {
-	if !conf.UseFirecracker {
+func validateBackendFlags(typ config.HypervisorType, vmCfg *types.VMConfig) error {
+	if typ != config.HypervisorFirecracker {
 		if vmCfg.PCI {
 			return fmt.Errorf("--pci is Firecracker only: Cloud Hypervisor always uses virtio-pci")
 		}
@@ -462,12 +468,12 @@ func validateBackendFlags(conf *config.Config, vmCfg *types.VMConfig) error {
 	return nil
 }
 
-func validateBootCompat(conf *config.Config, vmCfg *types.VMConfig, bootCfg *types.BootConfig) error {
+func validateBootCompat(typ config.HypervisorType, vmCfg *types.VMConfig, bootCfg *types.BootConfig) error {
 	directBoot := hypervisor.IsDirectBoot(bootCfg)
 	if vmCfg.Windows && directBoot {
 		return fmt.Errorf("--windows requires cloudimg (UEFI boot), got OCI direct boot image")
 	}
-	if conf.UseFirecracker && !directBoot {
+	if typ == config.HypervisorFirecracker && !directBoot {
 		return fmt.Errorf("--fc requires OCI images (direct kernel boot): Firecracker does not support UEFI/cloudimg boot")
 	}
 	return nil
@@ -504,15 +510,20 @@ func openSnapshotDir(ctx context.Context, conf *config.Config, dir string) (type
 	if err != nil {
 		return types.SnapshotConfig{}, nil, err
 	}
-	hyper, err := snapshotHypervisor(ctx, conf, cfg.Hypervisor)
+	hyper, err := cmdcore.InitHypervisor(ctx, conf, snapshotBackend(conf, cfg.Hypervisor))
 	return cfg, hyper, err
 }
 
-func snapshotHypervisor(ctx context.Context, conf *config.Config, typ string) (hypervisor.Hypervisor, error) {
-	if typ != "" {
-		conf.UseFirecracker = isFirecracker(typ)
+// snapshotBackend is the backend that took a snapshot; a snapshot without a recorded type uses the default backend.
+func snapshotBackend(conf *config.Config, typ string) config.HypervisorType {
+	switch {
+	case typ == "":
+		return conf.Hypervisor()
+	case isFirecracker(typ):
+		return config.HypervisorFirecracker
+	default:
+		return config.HypervisorCloudHypervisor
 	}
-	return cmdcore.InitHypervisor(ctx, conf)
 }
 
 func readVerifiedEnvelope(dir string) (types.SnapshotConfig, error) {
@@ -530,7 +541,7 @@ func tapQueues(cpu int, useFC bool) int {
 	return network.NetNumQueues(cpu)
 }
 
-func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int, vmCfg *types.VMConfig, bridgeDev string) (network.Network, types.NetSetup, error) {
+func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int, vmCfg *types.VMConfig, bridgeDev string, useFC bool) (network.Network, types.NetSetup, error) {
 	var netProvider network.Network
 	var err error
 	if bridgeDev != "" {
@@ -557,7 +568,7 @@ func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int
 	}
 	specs := network.AddRange(0, nics)
 	for i := range specs {
-		specs[i].Queues = tapQueues(vmCfg.CPU, conf.UseFirecracker)
+		specs[i].Queues = tapQueues(vmCfg.CPU, useFC)
 	}
 	configs, err := netProvider.Add(ctx, vmID, vmCfg, specs...)
 	if err != nil {

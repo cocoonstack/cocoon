@@ -128,7 +128,7 @@ func RestoreVMConfigFromFlags(cmd *cobra.Command, vm *types.VM, snapCfg types.Sn
 	return result, nil
 }
 
-func EnsureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig) error {
+func EnsureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig, typ config.HypervisorType) error {
 	if bootCfg == nil || bootCfg.FirmwarePath != "" {
 		return nil
 	}
@@ -136,7 +136,7 @@ func EnsureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig) error {
 	switch {
 	case bootCfg.KernelPath == "":
 		bootCfg.FirmwarePath = firmwarePath
-	case kernelViaFirmware && !conf.UseFirecracker:
+	case kernelViaFirmware && typ != config.HypervisorFirecracker:
 		if !utils.ValidFile(firmwarePath) {
 			return fmt.Errorf("firmware not found: %s", firmwarePath)
 		}
