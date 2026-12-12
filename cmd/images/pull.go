@@ -1,6 +1,7 @@
 package images
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -11,6 +12,7 @@ import (
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
+	"github.com/cocoonstack/cocoon/types"
 )
 
 func (h Handler) Pull(cmd *cobra.Command, args []string) error {
@@ -22,25 +24,48 @@ func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	}
 
 	force := cliutil.FlagBool(cmd, "force")
+	wantJSON := cliutil.WantJSON(cmd)
 
+	pulled := make([]*types.Image, 0, len(args))
+	fail := func(err error) error {
+		if wantJSON {
+			return cmp.Or(cliutil.OutputJSON(pulled), err)
+		}
+		return err
+	}
 	for _, image := range args {
 		var store imagebackend.Images
 		var tracker progress.Tracker
 		if cliutil.IsURL(image) {
-			store, tracker = cloudimgStore, cloudimgPullTracker(ctx, logger, image)
+			// The byte progress bar goes to stdout, so JSON output leaves it out.
+			store, tracker = cloudimgStore, cloudimgPullTracker(ctx, logger, image, !wantJSON)
 		} else {
 			store, tracker = ociStore, ociTracker(ctx, logger, image, func(total int) string {
 				return fmt.Sprintf("pulling OCI image %s (%d layers)", image, total)
 			})
 		}
 		if err := store.Pull(ctx, image, force, tracker); err != nil {
-			return fmt.Errorf("pull %s: %w", image, err)
+			return fail(fmt.Errorf("pull %s: %w", image, err))
 		}
+		if !wantJSON {
+			continue
+		}
+		img, inspectErr := store.Inspect(ctx, image)
+		if inspectErr != nil {
+			return fail(fmt.Errorf("inspect pulled image %s: %w", image, inspectErr))
+		}
+		if img == nil {
+			return fail(fmt.Errorf("pulled image %s is not in the %s store", image, store.Type()))
+		}
+		pulled = append(pulled, img)
 	}
-	return nil
+	if !wantJSON {
+		return nil
+	}
+	return cliutil.OutputJSON(pulled)
 }
 
-func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string) progress.Tracker {
+func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string, showProgress bool) progress.Tracker {
 	return func(e progress.Event) {
 		switch e.Phase {
 		case progress.PhaseDownload:
@@ -49,6 +74,7 @@ func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string) pr
 				logger.Infof(ctx, "downloading cloud image %s (%s)", url, cliutil.FormatSize(e.BytesTotal))
 			case e.BytesDone == 0:
 				logger.Infof(ctx, "downloading cloud image %s", url)
+			case !showProgress:
 			case e.BytesTotal > 0:
 				pct := float64(e.BytesDone) / float64(e.BytesTotal) * 100
 				fmt.Printf("\r  %s / %s (%.1f%%)", cliutil.FormatSize(e.BytesDone), cliutil.FormatSize(e.BytesTotal), pct)
@@ -56,7 +82,9 @@ func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string) pr
 				fmt.Printf("\r  %s downloaded", cliutil.FormatSize(e.BytesDone))
 			}
 		case progress.PhaseConvert:
-			fmt.Println()
+			if showProgress {
+				fmt.Println()
+			}
 			logger.Info(ctx, "converting to qcow2...")
 		case progress.PhaseCommit:
 			logger.Info(ctx, "committing...")

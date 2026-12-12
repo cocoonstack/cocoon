@@ -1,12 +1,15 @@
 package vm
 
 import (
+	"encoding/json/v2"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon/hypervisor"
+	"github.com/cocoonstack/cocoon/types"
 )
 
 func TestResizeSpecFromFlags(t *testing.T) {
@@ -43,6 +46,43 @@ func TestResizeSpecFromFlags(t *testing.T) {
 			}
 			if err != nil || got != tt.want {
 				t.Errorf("spec = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResizeResultKeepsVMFieldsAndHints(t *testing.T) {
+	out, err := json.Marshal(resizeResult{VM: &types.VM{ID: "vm1"}, Hints: []string{cloudimgGrowHint}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["id"] != "vm1" || got["hints"] == nil {
+		t.Fatalf("resize JSON = %s, want the VM fields at top level plus hints", out)
+	}
+}
+
+func TestResizeHints(t *testing.T) {
+	vm := func(storage int64, imageType string, windows bool) *types.VM {
+		return &types.VM{Config: types.VMConfig{Config: types.Config{Storage: storage, ImageType: imageType, Windows: windows}}}
+	}
+	tests := []struct {
+		name          string
+		before, after *types.VM
+		want          []string
+	}{
+		{"cloud image disk grown", vm(10, types.ImageTypeCloudImg, false), vm(20, types.ImageTypeCloudImg, false), []string{cloudimgGrowHint}},
+		{"windows disk grown", vm(10, types.ImageTypeCloudImg, true), vm(20, types.ImageTypeCloudImg, true), nil},
+		{"oci disk grown", vm(10, types.ImageTypeOCI, false), vm(20, types.ImageTypeOCI, false), nil},
+		{"cloud image disk kept", vm(10, types.ImageTypeCloudImg, false), vm(10, types.ImageTypeCloudImg, false), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resizeHints(tt.before, tt.after); !slices.Equal(got, tt.want) {
+				t.Errorf("resizeHints = %q, want %q", got, tt.want)
 			}
 		})
 	}
