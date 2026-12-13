@@ -113,6 +113,7 @@ func Command(h Handler) *cobra.Command {
 	resizeCmd.Flags().String("memory", "", "memory size (default: keep)")
 	resizeCmd.Flags().String("storage", "", "COW disk size; it only grows (default: keep)")
 	resizeCmd.MarkFlagsOneRequired("cpu", "memory", "storage")
+	cliutil.AddOutputFlag(resizeCmd)
 
 	logsCmd := &cobra.Command{
 		Use:   "logs [flags] VM",
@@ -164,6 +165,7 @@ func Command(h Handler) *cobra.Command {
 		RunE:  h.Hibernate,
 	}
 	cliutil.AddSnapshotNameFlags(hibernateCmd)
+	cliutil.AddOutputFlag(hibernateCmd)
 
 	debugCmd := &cobra.Command{
 		Use:   "debug [flags] IMAGE",

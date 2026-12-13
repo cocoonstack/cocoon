@@ -49,6 +49,9 @@ func (h Handler) Save(cmd *cobra.Command, args []string) error {
 	}); err != nil {
 		return err
 	}
+	if cliutil.WantJSON(cmd) {
+		return cmdcore.OutputSavedSnapshot(ctx, snapBackend, snapID)
+	}
 	logger.Infof(ctx, "snapshot saved: %s", snapID)
 	return nil
 }

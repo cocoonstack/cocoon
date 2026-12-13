@@ -30,7 +30,7 @@ type cloneFn func(vmID string, vmCfg *types.VMConfig, netSetup types.NetSetup) (
 
 type restoreFn func() (*types.VM, error)
 
-type cloneResult struct {
+type vmWithHints struct {
 	*types.VM
 	Hints []string `json:"hints,omitempty"`
 }
@@ -250,7 +250,7 @@ func (h Handler) runClone(ctx context.Context, cmd *cobra.Command, conf *config.
 	vm, hints, finishErr := h.finishClone(ctx, hyper, vm, cs)
 
 	if cliutil.WantJSON(cmd) {
-		return cmp.Or(cliutil.OutputJSON(cloneResult{VM: vm, Hints: hints}), finishErr)
+		return cmp.Or(cliutil.OutputJSON(vmWithHints{VM: vm, Hints: hints}), finishErr)
 	}
 	logger.Infof(ctx, "VM cloned: %s (name: %s)", vm.ID, vm.Config.Name)
 	printGuestHints(hints)

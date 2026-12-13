@@ -8,11 +8,16 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/projecteru2/core/log"
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -42,6 +47,29 @@ func TestListPrintsAnEmptyJSONArrayForAnEmptyStore(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("List --format %s printed %q, want %q", tt.format, got, tt.want)
 		}
+	}
+}
+
+func TestCloudimgPullTrackerDrawsTheBarOnlyWhenAsked(t *testing.T) {
+	events := []progress.Event{
+		{Phase: progress.PhaseDownload, BytesTotal: 100},
+		{Phase: progress.PhaseDownload, BytesDone: 50, BytesTotal: 100},
+		{Phase: progress.PhaseDownload, BytesDone: 70},
+		{Phase: progress.PhaseConvert},
+		{Phase: progress.PhaseDone},
+	}
+	for _, showProgress := range []bool{true, false} {
+		t.Run(strconv.FormatBool(showProgress), func(t *testing.T) {
+			got := clitest.CaptureStdout(t, func() {
+				tracker := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", showProgress)
+				for _, e := range events {
+					tracker(e)
+				}
+			})
+			if showProgress != strings.Contains(got, "\r") || (!showProgress && got != "") {
+				t.Errorf("stdout = %q, want the bar only with showProgress", got)
+			}
+		})
 	}
 }
 

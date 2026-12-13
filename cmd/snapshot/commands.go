@@ -17,6 +17,7 @@ func Command(h Handler) *cobra.Command {
 		RunE:  h.Save,
 	}
 	cliutil.AddSnapshotNameFlags(saveCmd)
+	cliutil.AddOutputFlag(saveCmd)
 
 	listCmd := &cobra.Command{
 		Use:     "list",

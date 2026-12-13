@@ -7,8 +7,8 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 )
 
-func TestCloneResultKeepsVMFieldsAndHints(t *testing.T) {
-	out, err := json.Marshal(cloneResult{VM: &types.VM{ID: "vm1"}, Hints: []string{"echo 1 > /sys/bus/pci/rescan"}})
+func TestVMWithHintsKeepsVMFieldsAndHints(t *testing.T) {
+	out, err := json.Marshal(vmWithHints{VM: &types.VM{ID: "vm1"}, Hints: []string{"echo 1 > /sys/bus/pci/rescan"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,6 +17,6 @@ func TestCloneResultKeepsVMFieldsAndHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got["id"] != "vm1" || got["hints"] == nil {
-		t.Fatalf("clone JSON = %s, want the VM fields at top level plus hints", out)
+		t.Fatalf("JSON = %s, want the VM fields at top level plus hints", out)
 	}
 }

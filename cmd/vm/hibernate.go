@@ -7,6 +7,7 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -38,6 +39,9 @@ func (h Handler) Hibernate(cmd *cobra.Command, args []string) error {
 		return pErr
 	}); err != nil {
 		return err
+	}
+	if cliutil.WantJSON(cmd) {
+		return cmdcore.OutputSavedSnapshot(ctx, snapBackend, snapID)
 	}
 	logger.Infof(ctx, "VM hibernated; snapshot %s (resume: cocoon vm restore %s %s)", snapID, vmRef, cmp.Or(name, snapID))
 	return nil

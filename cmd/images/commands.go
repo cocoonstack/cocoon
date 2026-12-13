@@ -41,6 +41,7 @@ Multiple FILE arguments are treated as split qcow2 parts or multiple tar layers;
 		RunE:  h.Pull,
 	}
 	pullCmd.Flags().Bool("force", false, "re-download a cloud-image URL whose content was replaced upstream (OCI tags are re-resolved on every pull)")
+	cliutil.AddOutputFlag(pullCmd)
 
 	imageCmd.AddCommand(
 		pullCmd,

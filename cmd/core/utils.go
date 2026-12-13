@@ -209,6 +209,14 @@ func PersistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg 
 	return snapID, nil
 }
 
+func OutputSavedSnapshot(ctx context.Context, snapBackend snapshot.Snapshot, snapID string) error {
+	snap, err := snapBackend.Inspect(context.WithoutCancel(ctx), snapID)
+	if err != nil {
+		return fmt.Errorf("inspect saved snapshot %s: %w", snapID, err)
+	}
+	return cliutil.OutputJSON(snap)
+}
+
 type typed interface{ Type() string }
 
 func resolveOwner[T typed](backends []T, ref string, found func(T) (bool, error), notFound, ambiguous error) (T, error) {
