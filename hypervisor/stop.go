@@ -89,7 +89,7 @@ func (b *Backend) Stop(ctx context.Context, refs []string, spec StopSpec) ([]str
 	return b.StopAll(ctx, refs, b.stopHook(spec))
 }
 
-// Delete requires force=true for running VMs, terminates them without a guest shutdown, and blocks while a live clone holds a shared lease on the VM.
+// Delete requires force=true for running VMs and blocks while a live clone holds a shared lease on the VM.
 func (b *Backend) Delete(ctx context.Context, refs []string, force bool) ([]string, error) {
 	return b.DeleteAll(ctx, refs, force, func(ctx context.Context, id string) error {
 		return b.StopOneLocked(ctx, id, b.stopHook(StopSpec{Force: true}))

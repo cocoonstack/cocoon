@@ -379,7 +379,6 @@ func TestStopAppliesTheCallSpec(t *testing.T) {
 			pressed := false
 			b.Press = func(context.Context, *http.Client) error { pressed = true; return nil }
 			b.Terminate = terminateFakeVMM
-			// The deadline is far shorter than an hour-long window, so a stop that waits that window fails here.
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 
@@ -411,6 +410,13 @@ func TestDeleteForceNeverAsksTheGuest(t *testing.T) {
 	}
 }
 
+type stopWindowConfig struct {
+	BackendConfig
+	window time.Duration
+}
+
+func (c stopWindowConfig) StopTimeout() time.Duration { return c.window }
+
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "cocoon-test-")
@@ -432,10 +438,3 @@ func stopLockedWith(b *Backend, shutdown ProcessHook) VMOp {
 func terminateFakeVMM(ctx context.Context, sockPath string, pid int) error {
 	return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
 }
-
-type stopWindowConfig struct {
-	BackendConfig
-	window time.Duration
-}
-
-func (c stopWindowConfig) StopTimeout() time.Duration { return c.window }
