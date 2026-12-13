@@ -117,18 +117,32 @@ func TestDownloadBlobRejectsOverCapSize(t *testing.T) {
 
 func TestDownloadBlobEmitsFinalProgressEvent(t *testing.T) {
 	data := testPayload(64 * 1024)
-	server := httptest.NewServer(rangeHandler(data, nil))
-	defer server.Close()
-
-	var lastEvent progress.Event
-	tracker := progress.Tracker(func(e progress.Event) { lastEvent = e })
-
-	dst := createTempFile(t)
-	if _, err := DownloadBlob(t.Context(), http.DefaultClient, server.URL, dst, 4, tracker); err != nil {
-		t.Fatalf("DownloadBlob(): %v", err)
+	tests := []struct {
+		name    string
+		handler http.Handler
+	}{
+		{"ranges", rangeHandler(data, nil)},
+		{"one stream", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			_, _ = w.Write(data)
+		})},
 	}
-	if lastEvent.BytesDone != int64(len(data)) || lastEvent.BytesTotal != int64(len(data)) {
-		t.Errorf("final event = %+v, want BytesDone=BytesTotal=%d", lastEvent, len(data))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(tt.handler)
+			defer server.Close()
+
+			var lastEvent progress.Event
+			tracker := progress.Tracker(func(e progress.Event) { lastEvent = e })
+
+			dst := createTempFile(t)
+			if _, err := DownloadBlob(t.Context(), http.DefaultClient, server.URL, dst, 4, tracker); err != nil {
+				t.Fatalf("DownloadBlob(): %v", err)
+			}
+			if lastEvent.BytesDone != int64(len(data)) || lastEvent.BytesTotal != int64(len(data)) {
+				t.Errorf("final event = %+v, want BytesDone=BytesTotal=%d", lastEvent, len(data))
+			}
+		})
 	}
 }
 

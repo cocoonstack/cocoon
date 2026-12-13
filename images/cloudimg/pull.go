@@ -195,6 +195,7 @@ func streamBody(resp *http.Response, dst *os.File, tracker progress.Tracker) (st
 	if written > maxDownloadBytes {
 		return "", fmt.Errorf("download %s: exceeded max size (%d bytes)", url, maxDownloadBytes)
 	}
+	tracker.OnEvent(progress.Event{Phase: progress.PhaseDownload, BytesTotal: resp.ContentLength, BytesDone: written})
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
