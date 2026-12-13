@@ -18,7 +18,7 @@ func TestResolveRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
 	dir := t.TempDir()
 	conf := &config.Config{RootDir: dir, RunDir: filepath.Join(dir, "run"), LogDir: filepath.Join(dir, "log")}
 	t.Cleanup(func() { cmdcore.CloseMetaStore(ctx) })
-	hyper, err := cmdcore.InitHypervisor(ctx, conf)
+	hyper, err := cmdcore.InitHypervisor(ctx, conf, config.HypervisorCloudHypervisor)
 	if err != nil {
 		t.Fatalf("init hypervisor: %v", err)
 	}

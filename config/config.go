@@ -36,7 +36,7 @@ const (
 // validScope pins net_scope at two chars: equal-length tags are never proper prefixes of each other, so scoped families stay disjoint by construction.
 var validScope = regexp.MustCompile(`^[A-Za-z0-9]{2}$`)
 
-// HypervisorType identifies the selected hypervisor backend.
+// HypervisorType identifies a hypervisor backend.
 type HypervisorType string
 
 // Config holds global Cocoon configuration.
@@ -51,7 +51,7 @@ type Config struct {
 	CHBinary string `json:"ch_binary" mapstructure:"ch_binary"`
 	// FCBinary: path or name of the firecracker executable. Default: "firecracker".
 	FCBinary string `json:"fc_binary" mapstructure:"fc_binary"`
-	// UseFirecracker selects the Firecracker backend (--fc flag). Default: false (Cloud Hypervisor).
+	// UseFirecracker makes Firecracker the default backend; --fc selects it for one command. Default: false (Cloud Hypervisor).
 	UseFirecracker bool `json:"use_firecracker,omitzero" mapstructure:"use_firecracker"`
 	// StopTimeoutSeconds: guest ACPI grace before SIGTERM/SIGKILL escalation. Default: 30.
 	StopTimeoutSeconds int `json:"stop_timeout_seconds" mapstructure:"stop_timeout_seconds"`
@@ -82,7 +82,7 @@ type Config struct {
 	Metering MeteringConfig `json:"metering,omitzero" mapstructure:"metering"`
 }
 
-// Hypervisor returns the selected hypervisor backend type.
+// Hypervisor returns the default backend type.
 func (c *Config) Hypervisor() HypervisorType {
 	if c.UseFirecracker {
 		return HypervisorFirecracker
