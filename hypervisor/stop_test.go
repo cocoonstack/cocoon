@@ -370,6 +370,7 @@ func TestStopAppliesTheCallSpec(t *testing.T) {
 	}{
 		{name: "force terminates without asking the guest", spec: StopSpec{Force: true}, window: time.Hour},
 		{name: "a zero timeout waits the configured window", spec: StopSpec{}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
+		{name: "a negative timeout waits the configured window", spec: StopSpec{Timeout: -time.Second}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
 		{name: "a timeout replaces the configured window", spec: StopSpec{Timeout: 50 * time.Millisecond}, window: time.Hour, wantPressed: true},
 	}
 	for _, tt := range tests {
