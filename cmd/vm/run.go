@@ -514,16 +514,8 @@ func openSnapshotDir(ctx context.Context, conf *config.Config, dir string) (type
 	return cfg, hyper, err
 }
 
-// snapshotBackend is the backend that took a snapshot; a snapshot without a recorded type uses the default backend.
-func snapshotBackend(conf *config.Config, typ string) config.HypervisorType {
-	switch {
-	case typ == "":
-		return conf.Hypervisor()
-	case isFirecracker(typ):
-		return config.HypervisorFirecracker
-	default:
-		return config.HypervisorCloudHypervisor
-	}
+func snapshotBackend(conf *config.Config, recorded string) config.HypervisorType {
+	return cmp.Or(config.HypervisorType(recorded), conf.Hypervisor())
 }
 
 func readVerifiedEnvelope(dir string) (types.SnapshotConfig, error) {

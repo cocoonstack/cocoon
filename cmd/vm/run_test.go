@@ -80,18 +80,20 @@ func TestHypervisorFromFlagsFollowsTheFlagThenTheConfig(t *testing.T) {
 }
 
 func TestSnapshotBackendFollowsTheRecordedType(t *testing.T) {
-	conf := &config.Config{UseFirecracker: true}
 	tests := []struct {
-		recorded string
-		want     config.HypervisorType
+		useFirecracker bool
+		recorded       string
+		want           config.HypervisorType
 	}{
-		{"", config.HypervisorFirecracker},
-		{string(config.HypervisorCloudHypervisor), config.HypervisorCloudHypervisor},
-		{string(config.HypervisorFirecracker), config.HypervisorFirecracker},
+		{false, "", config.HypervisorCloudHypervisor},
+		{true, "", config.HypervisorFirecracker},
+		{false, string(config.HypervisorFirecracker), config.HypervisorFirecracker},
+		{true, string(config.HypervisorCloudHypervisor), config.HypervisorCloudHypervisor},
 	}
 	for _, tt := range tests {
+		conf := &config.Config{UseFirecracker: tt.useFirecracker}
 		if got := snapshotBackend(conf, tt.recorded); got != tt.want {
-			t.Errorf("snapshotBackend(%q) = %s, want %s", tt.recorded, got, tt.want)
+			t.Errorf("snapshotBackend(use_firecracker=%v, %q) = %s, want %s", tt.useFirecracker, tt.recorded, got, tt.want)
 		}
 	}
 }
