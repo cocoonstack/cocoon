@@ -52,13 +52,10 @@ func (c *BaseConfig) EnsureDirs() error {
 	return utils.EnsureDirs(c.dbDir(), c.RunDir(), c.LogDir())
 }
 
-// StopTimeout returns the guest-shutdown grace window; pair with ForceStop, which owns the negative sentinel.
+// StopTimeout returns the configured guest-shutdown grace window.
 func (c *BaseConfig) StopTimeout() time.Duration {
 	return time.Duration(c.StopTimeoutSeconds) * time.Second
 }
-
-// ForceStop reports whether --force set the negative StopTimeoutSeconds sentinel (skip graceful shutdown).
-func (c *BaseConfig) ForceStop() bool { return c.StopTimeoutSeconds < 0 }
 
 func (c *BaseConfig) SocketWaitTimeout() time.Duration {
 	return time.Duration(utils.OrDefault(c.SocketWaitTimeoutSeconds, defaultSocketWaitSeconds)) * time.Second

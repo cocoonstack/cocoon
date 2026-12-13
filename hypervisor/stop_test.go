@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -359,6 +360,64 @@ func TestDeleteForceEmitsOneComputeStop(t *testing.T) {
 	}
 }
 
+func TestStopAppliesTheCallSpec(t *testing.T) {
+	tests := []struct {
+		name        string
+		spec        StopSpec
+		window      time.Duration
+		wantPressed bool
+		minWait     time.Duration
+	}{
+		{name: "force terminates without asking the guest", spec: StopSpec{Force: true}, window: time.Hour},
+		{name: "a zero timeout waits the configured window", spec: StopSpec{}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
+		{name: "a negative timeout waits the configured window", spec: StopSpec{Timeout: -time.Second}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
+		{name: "a timeout replaces the configured window", spec: StopSpec{Timeout: 50 * time.Millisecond}, window: time.Hour, wantPressed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, id := newHibernateTestVM(t)
+			b.Conf = stopWindowConfig{BackendConfig: b.Conf, window: tt.window}
+			pressed := false
+			b.Press = func(context.Context, *http.Client) error { pressed = true; return nil }
+			b.Terminate = terminateFakeVMM
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+
+			start := time.Now()
+			if _, err := b.Stop(ctx, []string{id}, tt.spec); err != nil {
+				t.Fatalf("Stop: %v", err)
+			}
+			if pressed != tt.wantPressed {
+				t.Errorf("pressed = %v, want %v", pressed, tt.wantPressed)
+			}
+			if elapsed := time.Since(start); elapsed < tt.minWait {
+				t.Errorf("Stop took %s, want at least %s", elapsed, tt.minWait)
+			}
+		})
+	}
+}
+
+func TestDeleteForceNeverAsksTheGuest(t *testing.T) {
+	b, id := newHibernateTestVM(t)
+	b.Press = func(context.Context, *http.Client) error {
+		t.Error("Delete --force pressed the power button")
+		return nil
+	}
+	b.Terminate = terminateFakeVMM
+	b.RuntimeFiles = []string{APISocketName}
+
+	if _, err := b.Delete(t.Context(), []string{id}, true); err != nil {
+		t.Fatalf("Delete --force: %v", err)
+	}
+}
+
+type stopWindowConfig struct {
+	BackendConfig
+	window time.Duration
+}
+
+func (c stopWindowConfig) StopTimeout() time.Duration { return c.window }
+
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "cocoon-test-")
@@ -375,4 +434,8 @@ func terminateVMM(ctx context.Context, _ *VMRecord, sockPath string, pid int) er
 
 func stopLockedWith(b *Backend, shutdown ProcessHook) VMOp {
 	return func(ctx context.Context, id string) error { return b.StopOneLocked(ctx, id, shutdown) }
+}
+
+func terminateFakeVMM(ctx context.Context, sockPath string, pid int) error {
+	return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
 }

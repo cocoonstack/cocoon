@@ -2,37 +2,32 @@ package vm
 
 import (
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
-func TestApplyStopFlags(t *testing.T) {
+func TestStopSpecFromFlags(t *testing.T) {
 	tests := []struct {
 		name    string
 		force   bool
 		timeout int
-		hasFlag bool
-		want    int
+		want    hypervisor.StopSpec
 	}{
-		{"force wins", true, 0, true, -1},
-		{"force beats timeout", true, 10, true, -1},
-		{"timeout applies", false, 10, true, 10},
-		{"defaults untouched", false, 0, true, 30},
-		{"rm has no timeout flag", true, 0, false, -1},
+		{"force", true, 0, hypervisor.StopSpec{Force: true}},
+		{"force keeps the timeout it was given", true, 10, hypervisor.StopSpec{Force: true, Timeout: 10 * time.Second}},
+		{"timeout applies", false, 10, hypervisor.StopSpec{Timeout: 10 * time.Second}},
+		{"defaults leave both unset", false, 0, hypervisor.StopSpec{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cmd := &cobra.Command{}
 			cmd.Flags().Bool("force", tt.force, "")
-			if tt.hasFlag {
-				cmd.Flags().Int("timeout", tt.timeout, "")
-			}
-			conf := &config.Config{StopTimeoutSeconds: 30}
-			applyStopFlags(conf, cmd)
-			if conf.StopTimeoutSeconds != tt.want {
-				t.Errorf("StopTimeoutSeconds = %d, want %d", conf.StopTimeoutSeconds, tt.want)
+			cmd.Flags().Int("timeout", tt.timeout, "")
+			if got := stopSpecFromFlags(cmd); got != tt.want {
+				t.Errorf("stopSpecFromFlags = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

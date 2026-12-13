@@ -46,7 +46,7 @@ type Hypervisor interface {
 
 	Create(ctx context.Context, vmID string, vmCfg *types.VMConfig, storage []*types.StorageConfig, net types.NetSetup, boot *types.BootConfig) (*types.VM, error)
 	Start(ctx context.Context, refs []string) ([]string, error)
-	Stop(ctx context.Context, refs []string) ([]string, error)
+	Stop(ctx context.Context, refs []string, spec StopSpec) ([]string, error)
 	Inspect(ctx context.Context, ref string) (*types.VM, error)
 	List(context.Context) ([]*types.VM, error)
 	Delete(ctx context.Context, refs []string, force bool) ([]string, error)

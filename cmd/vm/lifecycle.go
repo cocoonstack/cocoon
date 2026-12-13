@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/moby/term"
 	"github.com/projecteru2/core/log"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/console"
 	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
@@ -46,10 +46,9 @@ func (h Handler) Start(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) Stop(cmd *cobra.Command, args []string) error {
-	_, conf := h.Init(cmd)
-	applyStopFlags(conf, cmd)
+	spec := stopSpecFromFlags(cmd)
 	return h.runRouted(cmd, args, "stop", "stopped", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
-		return hyper.Stop(ctx, refs)
+		return hyper.Stop(ctx, refs, spec)
 	})
 }
 
@@ -145,9 +144,7 @@ func (h Handler) Logs(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
-	_, conf := h.Init(cmd)
 	force := cliutil.FlagBool(cmd, "force")
-	applyStopFlags(conf, cmd)
 	return h.runRouted(cmd, args, "rm", "deleted", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
 		return hyper.Delete(ctx, refs, force)
 	})
@@ -166,15 +163,10 @@ func (h Handler) runRouted(cmd *cobra.Command, args []string, name, pastTense st
 	return batchRoutedCmd(ctx, cmd, name, pastTense, routed, fn)
 }
 
-// applyStopFlags maps --force to an immediate kill: #82 FC guests without i8042 never answer CtrlAltDel.
-func applyStopFlags(conf *config.Config, cmd *cobra.Command) {
-	force := cliutil.FlagBool(cmd, "force")
-	timeout := cliutil.FlagInt(cmd, "timeout")
-	switch {
-	case force:
-		conf.StopTimeoutSeconds = -1
-	case timeout > 0:
-		conf.StopTimeoutSeconds = timeout
+func stopSpecFromFlags(cmd *cobra.Command) hypervisor.StopSpec {
+	return hypervisor.StopSpec{
+		Force:   cliutil.FlagBool(cmd, "force"),
+		Timeout: time.Duration(cliutil.FlagInt(cmd, "timeout")) * time.Second,
 	}
 }
 
