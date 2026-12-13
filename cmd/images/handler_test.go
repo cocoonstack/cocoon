@@ -78,12 +78,15 @@ func TestCloudimgPullTrackerEndsAnOpenBarOnce(t *testing.T) {
 	tests := []struct {
 		name   string
 		events []progress.Event
+		failed bool
 		want   string
 	}{
-		{"converted", []progress.Event{bar, {Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, "\r  50B / 100B (50.0%)\n"},
-		{"already qcow2", []progress.Event{bar, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, "\r  50B / 100B (50.0%)\n"},
-		{"no bar drawn", []progress.Event{{Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, ""},
-		{"failed download", []progress.Event{bar}, "\r  50B / 100B (50.0%)\n"},
+		{"converted", []progress.Event{bar, {Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, false, "\r  50B / 100B (50.0%)\n"},
+		{"already qcow2", []progress.Event{bar, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, false, "\r  50B / 100B (50.0%)\n"},
+		{"size not known", []progress.Event{{Phase: progress.PhaseDownload, BytesDone: 70}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, false, "\r  70B downloaded\n"},
+		{"no bar drawn", []progress.Event{{Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, false, ""},
+		{"failed download", []progress.Event{bar}, true, "\r  50B / 100B (50.0%)\n"},
+		{"failed after the bar ended", []progress.Event{bar, {Phase: progress.PhaseCommit}}, true, "\r  50B / 100B (50.0%)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -92,7 +95,9 @@ func TestCloudimgPullTrackerEndsAnOpenBarOnce(t *testing.T) {
 				for _, e := range tt.events {
 					tracker(e)
 				}
-				endBar()
+				if tt.failed {
+					endBar()
+				}
 			})
 			if got != tt.want {
 				t.Errorf("stdout = %q, want %q", got, tt.want)
