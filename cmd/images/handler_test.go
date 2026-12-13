@@ -61,13 +61,41 @@ func TestCloudimgPullTrackerDrawsTheBarOnlyWhenAsked(t *testing.T) {
 	for _, showProgress := range []bool{true, false} {
 		t.Run(strconv.FormatBool(showProgress), func(t *testing.T) {
 			got := clitest.CaptureStdout(t, func() {
-				tracker := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", showProgress)
+				tracker, _ := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", showProgress)
 				for _, e := range events {
 					tracker(e)
 				}
 			})
 			if showProgress != strings.Contains(got, "\r") || (!showProgress && got != "") {
 				t.Errorf("stdout = %q, want the bar only with showProgress", got)
+			}
+		})
+	}
+}
+
+func TestCloudimgPullTrackerEndsAnOpenBarOnce(t *testing.T) {
+	bar := progress.Event{Phase: progress.PhaseDownload, BytesDone: 50, BytesTotal: 100}
+	tests := []struct {
+		name   string
+		events []progress.Event
+		want   string
+	}{
+		{"converted", []progress.Event{bar, {Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, "\r  50B / 100B (50.0%)\n"},
+		{"already qcow2", []progress.Event{bar, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, "\r  50B / 100B (50.0%)\n"},
+		{"no bar drawn", []progress.Event{{Phase: progress.PhaseConvert}, {Phase: progress.PhaseCommit}, {Phase: progress.PhaseDone}}, ""},
+		{"failed download", []progress.Event{bar}, "\r  50B / 100B (50.0%)\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := clitest.CaptureStdout(t, func() {
+				tracker, endBar := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", true)
+				for _, e := range tt.events {
+					tracker(e)
+				}
+				endBar()
+			})
+			if got != tt.want {
+				t.Errorf("stdout = %q, want %q", got, tt.want)
 			}
 		})
 	}
