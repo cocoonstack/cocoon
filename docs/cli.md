@@ -296,7 +296,7 @@ Applies to `cocoon vm resize`; at least one flag is required, and an omitted one
 | `--memory` | keep | Memory size |
 | `--storage` | keep | COW disk size; it only grows |
 
-With `--output json` it prints the resized VM; when a cloud image's disk grew, `hints` holds the guest command that extends the usual first partition (for Windows, see [Growing the Disk](windows.md#growing-the-disk)).
+With `--output json` it prints the resized VM; when a Linux cloud image's disk grew, `hints` holds the guest command that extends the usual first partition. A grown Windows disk has no hint; its steps are in [Growing the Disk](windows.md#growing-the-disk).
 
 ### Status Flags
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -58,15 +59,17 @@ func TestCloudimgPullTrackerDrawsTheBarOnlyWhenAsked(t *testing.T) {
 		{Phase: progress.PhaseDone},
 	}
 	for _, showProgress := range []bool{true, false} {
-		got := clitest.CaptureStdout(t, func() {
-			tracker := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", showProgress)
-			for _, e := range events {
-				tracker(e)
+		t.Run(strconv.FormatBool(showProgress), func(t *testing.T) {
+			got := clitest.CaptureStdout(t, func() {
+				tracker := cloudimgPullTracker(t.Context(), log.WithFunc("test"), "https://example.com/x.img", showProgress)
+				for _, e := range events {
+					tracker(e)
+				}
+			})
+			if showProgress != strings.Contains(got, "\r") || (!showProgress && got != "") {
+				t.Errorf("stdout = %q, want the bar only with showProgress", got)
 			}
 		})
-		if showProgress != strings.Contains(got, "\r") || (!showProgress && got != "") {
-			t.Errorf("showProgress=%v printed %q", showProgress, got)
-		}
 	}
 }
 

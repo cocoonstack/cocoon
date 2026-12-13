@@ -27,7 +27,7 @@ func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	wantJSON := cliutil.WantJSON(cmd)
 
 	pulled := make([]*types.Image, 0, len(args))
-	fail := func(err error) error {
+	finish := func(err error) error {
 		if wantJSON {
 			return cmp.Or(cliutil.OutputJSON(pulled), err)
 		}
@@ -45,24 +45,21 @@ func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 			})
 		}
 		if err := store.Pull(ctx, image, force, tracker); err != nil {
-			return fail(fmt.Errorf("pull %s: %w", image, err))
+			return finish(fmt.Errorf("pull %s: %w", image, err))
 		}
 		if !wantJSON {
 			continue
 		}
 		img, inspectErr := store.Inspect(ctx, image)
 		if inspectErr != nil {
-			return fail(fmt.Errorf("inspect pulled image %s: %w", image, inspectErr))
+			return finish(fmt.Errorf("inspect pulled image %s: %w", image, inspectErr))
 		}
 		if img == nil {
-			return fail(fmt.Errorf("pulled image %s is not in the %s store", image, store.Type()))
+			return finish(fmt.Errorf("pulled image %s is not in the %s store", image, store.Type()))
 		}
 		pulled = append(pulled, img)
 	}
-	if !wantJSON {
-		return nil
-	}
-	return cliutil.OutputJSON(pulled)
+	return finish(nil)
 }
 
 func cloudimgPullTracker(ctx context.Context, logger *log.Fields, url string, showProgress bool) progress.Tracker {

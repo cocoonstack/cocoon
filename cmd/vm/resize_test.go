@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"encoding/json/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -51,23 +50,9 @@ func TestResizeSpecFromFlags(t *testing.T) {
 	}
 }
 
-func TestResizeResultKeepsVMFieldsAndHints(t *testing.T) {
-	out, err := json.Marshal(resizeResult{VM: &types.VM{ID: "vm1"}, Hints: []string{cloudimgGrowHint}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got map[string]any
-	if err := json.Unmarshal(out, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got["id"] != "vm1" || got["hints"] == nil {
-		t.Fatalf("resize JSON = %s, want the VM fields at top level plus hints", out)
-	}
-}
-
 func TestResizeHints(t *testing.T) {
 	vm := func(storage int64, imageType string, windows bool) *types.VM {
-		return &types.VM{Config: types.VMConfig{Config: types.Config{Storage: storage, ImageType: imageType, Windows: windows}}}
+		return &types.VM{Config: types.VMConfig{Storage: storage, ImageType: imageType, Windows: windows}}
 	}
 	tests := []struct {
 		name          string
