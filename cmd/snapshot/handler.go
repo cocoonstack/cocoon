@@ -50,11 +50,7 @@ func (h Handler) Save(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		snap, inspectErr := snapBackend.Inspect(ctx, snapID)
-		if inspectErr != nil {
-			return fmt.Errorf("inspect saved snapshot %s: %w", snapID, inspectErr)
-		}
-		return cliutil.OutputJSON(snap)
+		return cmdcore.OutputSavedSnapshot(ctx, snapBackend, snapID)
 	}
 	logger.Infof(ctx, "snapshot saved: %s", snapID)
 	return nil
