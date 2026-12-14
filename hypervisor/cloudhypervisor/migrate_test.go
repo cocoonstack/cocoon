@@ -2,6 +2,7 @@ package cloudhypervisor
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -115,11 +116,11 @@ func TestAFinalRoundSourceStaysPaused(t *testing.T) {
 	})
 	hc := &http.Client{Transport: handlerTransport{mux}}
 
-	if _, err := convergeOrphanedPause(t.Context(), hc, "vm1", runDir); err == nil || !strings.Contains(err.Error(), "took its final round") {
+	if _, err := convergeOrphanedPause(t.Context(), hc, "vm1", runDir); !errors.Is(err, hypervisor.ErrStateConflict) || !strings.Contains(err.Error(), "took its final round") {
 		t.Errorf("convergeOrphanedPause = %v, want the final-round refusal", err)
 	}
 	pause := (&CloudHypervisor{}).snapshotSpec(t.Context()).Pause
-	if err := pause(&hypervisor.VMRecord{RunDir: runDir}, hc); err == nil || !strings.Contains(err.Error(), "took its final round") {
+	if err := pause(&hypervisor.VMRecord{RunDir: runDir}, hc); !errors.Is(err, hypervisor.ErrStateConflict) || !strings.Contains(err.Error(), "took its final round") {
 		t.Errorf("snapshot Pause = %v, want the final-round refusal", err)
 	}
 	if len(calls) != 0 {

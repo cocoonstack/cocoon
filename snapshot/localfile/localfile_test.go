@@ -341,7 +341,7 @@ func TestCreate_DuplicateName(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for duplicate name")
 	}
-	if !strings.Contains(err.Error(), "already in use") {
+	if !errors.Is(err, snapshot.ErrExists) || !strings.Contains(err.Error(), "already in use") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -611,6 +611,26 @@ func TestDelete_RecreateName(t *testing.T) {
 	}
 	if s.ID != id2 {
 		t.Errorf("expected new ID %q, got %q", id2, s.ID)
+	}
+}
+
+func TestDeleteRefusesASnapshotUnderARead(t *testing.T) {
+	lf := newTestLF(t)
+	ctx := t.Context()
+	id, err := lf.Create(ctx, &types.SnapshotConfig{ID: utils.GenerateID(), Name: "held"},
+		makeTar(t, map[string][]byte{"cow.raw": []byte("disk")}))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, _, release, err := lf.DataDir(ctx, id)
+	if err != nil {
+		t.Fatalf("DataDir: %v", err)
+	}
+	defer release()
+
+	_, err = lf.Delete(ctx, []string{id})
+	if want := "snapshot " + id + " is in use by an active clone/restore/export"; !errors.Is(err, snapshot.ErrInUse) || err.Error() != want {
+		t.Fatalf("Delete under a read lease = %v, want ErrInUse with %q", err, want)
 	}
 }
 
@@ -1115,7 +1135,7 @@ func TestCreateSameIDRetryKeepsExistingSnapshot(t *testing.T) {
 	}
 
 	if _, err := lf.Create(ctx, &types.SnapshotConfig{ID: id, Name: "retry"},
-		makeTar(t, map[string][]byte{"x": []byte("2")})); err == nil || !strings.Contains(err.Error(), "already exists") {
+		makeTar(t, map[string][]byte{"x": []byte("2")})); !errors.Is(err, snapshot.ErrExists) || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("same-ID retry must be rejected, got: %v", err)
 	}
 

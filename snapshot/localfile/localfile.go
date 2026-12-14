@@ -255,7 +255,7 @@ func (lf *LocalFile) acquireBuildLease(ctx context.Context, id string) (func(), 
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("snapshot %s is in use", id)
+		return nil, utils.WithKind(snapshot.ErrInUse, fmt.Errorf("snapshot %s is in use", id))
 	}
 	return release, nil
 }
@@ -276,7 +276,7 @@ func (lf *LocalFile) deleteOne(ctx context.Context, id string) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("snapshot %s is in use by an active clone/restore/export", id)
+		return utils.WithKind(snapshot.ErrInUse, fmt.Errorf("snapshot %s is in use by an active clone/restore/export", id))
 	}
 	defer release()
 	// A recordless leftover dir converges without a tombstone — nothing points at it.
@@ -361,13 +361,13 @@ func (lf *LocalFile) insertRecord(ctx context.Context, id, name string, rec *sna
 		if existing, err := t.Get(id); err != nil {
 			return err
 		} else if existing != nil {
-			return fmt.Errorf("snapshot id %q already exists", id)
+			return utils.WithKind(snapshot.ErrExists, fmt.Errorf("snapshot id %q already exists", id))
 		}
 		if name != "" {
 			if existingID, ok, err := t.NameGet(name); err != nil {
 				return err
 			} else if ok {
-				return fmt.Errorf("snapshot name %q already in use by %s", name, existingID)
+				return utils.WithKind(snapshot.ErrExists, fmt.Errorf("snapshot name %q already in use by %s", name, existingID))
 			}
 		}
 		if err := t.Put(id, rec); err != nil {

@@ -90,7 +90,7 @@ func TestMigrateCaptureRefusesARoundAfterTheFinal(t *testing.T) {
 	for _, req := range []MigrateRequest{{}, {Series: "s1"}, {Series: "s1", Final: true}} {
 		calls := &migrateCalls{}
 		_, err := b.MigrateCaptureSequence(t.Context(), id, req, migrateStubSpec(calls))
-		if err == nil || !strings.Contains(err.Error(), "took its final round") {
+		if !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "took its final round") {
 			t.Fatalf("capture %+v: %v, want the final-round refusal", req, err)
 		}
 		if calls.paused != 0 || calls.resumed != 0 || calls.ended != 0 {
@@ -114,7 +114,7 @@ func TestAFinalSeriesFencesAColdStartAndARestore(t *testing.T) {
 			return 4242, nil
 		},
 	})
-	if err == nil || !strings.Contains(err.Error(), "took its final round") || launched {
+	if !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "took its final round") || launched {
 		t.Errorf("StartSequence = %v, launched = %t; want the handed-off guest left stopped", err, launched)
 	}
 
@@ -127,7 +127,7 @@ func TestAFinalSeriesFencesAColdStartAndARestore(t *testing.T) {
 			return nil
 		},
 	}, t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "took its final round") || killed {
+	if !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "took its final round") || killed {
 		t.Errorf("DirectRestoreSequence = %v, killed = %t; want the handed-off guest left alone", err, killed)
 	}
 }

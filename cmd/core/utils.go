@@ -143,7 +143,7 @@ func ResolveImageOwner(ctx context.Context, backends []imagebackend.Images, ref 
 			}
 			return img != nil, err
 		},
-		fmt.Errorf("image %q: not found in any backend", ref),
+		utils.WithKind(imagebackend.ErrNotFound, fmt.Errorf("image %q: not found in any backend", ref)),
 		fmt.Errorf("image %s: %w", ref, imagebackend.ErrAmbiguous),
 	)
 	return owner, resolved, err
@@ -175,7 +175,7 @@ func SnapshotNameFlags(ctx context.Context, cmd *cobra.Command, snapBackend snap
 		return "", "", fmt.Errorf("check snapshot name: %w", err)
 	}
 	if held {
-		return "", "", fmt.Errorf("snapshot name %q already exists (held by %s)", snapName, id)
+		return "", "", utils.WithKind(snapshot.ErrExists, fmt.Errorf("snapshot name %q already exists (held by %s)", snapName, id))
 	}
 	return snapName, description, nil
 }

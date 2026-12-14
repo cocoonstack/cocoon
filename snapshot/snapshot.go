@@ -10,8 +10,12 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 )
 
-// ErrNotFound is returned when a snapshot ref matches no record.
-var ErrNotFound = errors.New("snapshot not found")
+var (
+	// ErrNotFound is returned when a snapshot ref matches no record.
+	ErrNotFound = errors.New("snapshot not found")
+	ErrExists   = errors.New("snapshot already exists")
+	ErrInUse    = errors.New("snapshot in use")
+)
 
 // Direct exposes the local data directory; the returned release ends the read lease that keeps delete/GC from reaping it and must be called exactly once.
 type Direct interface {

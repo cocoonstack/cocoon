@@ -243,7 +243,7 @@ func RefuseFinalSeries(runDir string) error {
 			continue
 		}
 		series := strings.TrimPrefix(e.Name(), seriesDirPrefix)
-		return fmt.Errorf("series %s took its final round and handed this guest to the target: vm migrate abort --series %s keeps it here, vm rm --force removes it once the target runs", series, series)
+		return utils.WithKind(ErrStateConflict, fmt.Errorf("series %s took its final round and handed this guest to the target: vm migrate abort --series %s keeps it here, vm rm --force removes it once the target runs", series, series))
 	}
 	return nil
 }

@@ -1,14 +1,27 @@
 package cloudhypervisor
 
 import (
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/disk"
+	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/hypervisor"
+	metasqlite "github.com/cocoonstack/cocoon/meta/sqlite"
+	"github.com/cocoonstack/cocoon/meta/tombstone"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestDiskAttached(t *testing.T) {
@@ -39,8 +52,33 @@ func TestDiskAttached(t *testing.T) {
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
-				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			if tt.wantErr != "" && (!errors.Is(err, hypervisor.ErrAttachConflict) || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want ErrAttachConflict containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
+	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]}}`)
+	ctx := t.Context()
+	tests := []struct {
+		name   string
+		call   func() error
+		wantIs error
+		want   string
+	}{
+		{"an fs tag attached twice", func() error {
+			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "data", Socket: "/run/other.sock"})
+			return err
+		}, hypervisor.ErrAttachConflict, `fs tag "data" already attached`},
+		{"an fs tag never attached", func() error { return ch.FsDetach(ctx, id, "cache") }, hypervisor.ErrNotAttached, `fs tag "cache" not attached`},
+		{"a device never attached", func() error { return ch.DeviceDetach(ctx, id, "gpu0") }, hypervisor.ErrNotAttached, `device id "gpu0" not attached`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); !errors.Is(err, tt.wantIs) || err.Error() != tt.want {
+				t.Fatalf("err = %v, want errors.Is %v with %q", err, tt.wantIs, tt.want)
 			}
 		})
 	}
@@ -140,6 +178,72 @@ func TestRuntimeFilesSweepSnapshotDisks(t *testing.T) {
 	if got := runFiles(t, runDir); !slices.Equal(got, []string{"cow.raw", "overlay.qcow2"}) {
 		t.Errorf("left in run dir = %v, want [cow.raw overlay.qcow2]", got)
 	}
+}
+
+func newRunningCHVM(t *testing.T, vmInfo string) (*CloudHypervisor, string) {
+	t.Helper()
+	const id = "vm1"
+	ctx := t.Context()
+	root, err := os.MkdirTemp("/tmp", "cocoon-test-")
+	if err != nil {
+		t.Fatalf("temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+
+	dbPath := filepath.Join(root, metasqlite.DBFileName)
+	ns := metasqlite.Namespace{Name: hypervisor.VMNamespaceName(typ), Tables: []string{hypervisor.TableRecords, hypervisor.TableNames, hypervisor.TablePlacements, tombstone.TableName}}
+	if err = metasqlite.Init(ctx, dbPath, ns); err != nil {
+		t.Fatalf("init store: %v", err)
+	}
+	store, err := metasqlite.Open(dbPath, ns)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	ch, err := New(&config.Config{RootDir: root, RunDir: filepath.Join(root, "run"), LogDir: filepath.Join(root, "log"), CHBinary: "cloud-hypervisor"}, nil, store)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	runDir := ch.conf.VMRunDir(id)
+	if err = os.MkdirAll(runDir, 0o700); err != nil {
+		t.Fatalf("run dir: %v", err)
+	}
+	if err = ch.ReserveVM(ctx, id, &types.VMConfig{Name: "n1"}, nil, runDir, ch.conf.VMLogDir(id)); err != nil {
+		t.Fatalf("ReserveVM: %v", err)
+	}
+	if err = ch.UpdateRecord(ctx, id, func(r *hypervisor.VMRecord) error { r.State = types.VMStateRunning; return nil }); err != nil {
+		t.Fatalf("set running: %v", err)
+	}
+
+	sock := hypervisor.SocketPath(runDir)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/vm.info", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(vmInfo)) })
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	vmm := exec.Command("bash", "-c", fmt.Sprintf("exec -a %s tail -f /dev/null %q", ch.conf.BinaryName(), sock))
+	if err = vmm.Start(); err != nil {
+		t.Fatalf("start fake VMM: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = vmm.Process.Kill()
+		_ = vmm.Wait()
+	})
+	if err = utils.WaitFor(ctx, 5*time.Second, time.Millisecond, func() (bool, error) {
+		return utils.VerifyProcessCmdline(vmm.Process.Pid, sock), nil
+	}); err != nil {
+		t.Fatalf("fake VMM never execed: %v", err)
+	}
+	if err = os.WriteFile(ch.PIDFilePath(runDir), []byte(strconv.Itoa(vmm.Process.Pid)), 0o600); err != nil {
+		t.Fatalf("write pidfile: %v", err)
+	}
+	return ch, id
 }
 
 func writeRunFiles(t *testing.T, dir string, names ...string) {

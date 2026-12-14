@@ -142,7 +142,7 @@ func (ch *CloudHypervisor) FsAttach(ctx context.Context, vmRef string, spec fs.S
 			return "", fmt.Errorf("fs attach requires the VM to be created with --shared-memory (current memory shared=off; cannot be flipped on a running VM)")
 		}
 		if slices.ContainsFunc(info.Config.Fs, func(f chFs) bool { return f.Tag == spec.Tag }) {
-			return "", fmt.Errorf("fs tag %q already attached", spec.Tag)
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("fs tag %q already attached", spec.Tag))
 		}
 		return "", nil
 	})
@@ -155,7 +155,7 @@ func (ch *CloudHypervisor) FsDetach(ctx context.Context, vmRef, tag string) erro
 		if present || slices.ContainsFunc(info.Config.Fs, func(f chFs) bool { return f.ID == id }) {
 			return id, nil
 		}
-		return "", fmt.Errorf("fs tag %q not attached", tag)
+		return "", utils.WithKind(hypervisor.ErrNotAttached, fmt.Errorf("fs tag %q not attached", tag))
 	}, nil)
 }
 
@@ -178,10 +178,10 @@ func (ch *CloudHypervisor) DeviceAttach(ctx context.Context, vmRef string, spec 
 		}
 		for _, ex := range info.Config.Devices {
 			if ex.Path == path {
-				return "", fmt.Errorf("device %s already attached (id=%s)", path, ex.ID)
+				return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("device %s already attached (id=%s)", path, ex.ID))
 			}
 			if spec.ID != "" && ex.ID == spec.ID {
-				return "", fmt.Errorf("device id %q already in use", spec.ID)
+				return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("device id %q already in use", spec.ID))
 			}
 		}
 		return "", nil
@@ -194,7 +194,7 @@ func (ch *CloudHypervisor) DeviceDetach(ctx context.Context, vmRef, id string) e
 		if present || slices.ContainsFunc(info.Config.Devices, func(d chDevice) bool { return d.ID == id }) {
 			return id, nil
 		}
-		return "", fmt.Errorf("device id %q not attached", id)
+		return "", utils.WithKind(hypervisor.ErrNotAttached, fmt.Errorf("device id %q not attached", id))
 	}, nil)
 }
 
@@ -314,14 +314,14 @@ func findAttachedDisk(info *chVMInfoResponse, id, name, path string, readOnly bo
 			if ex.Path == path && ex.ReadOnly == readOnly {
 				return id, nil
 			}
-			return "", fmt.Errorf("disk name %q already attached with a different path or mode", name)
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk name %q already attached with a different path or mode", name))
 		}
 		// Record data disks carry CH auto ids — match serials too, else two devices race for one /dev/disk/by-id/virtio-<name>.
 		if ex.Serial == name {
-			return "", fmt.Errorf("disk serial %q already used by disk %q", name, ex.ID)
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk serial %q already used by disk %q", name, ex.ID))
 		}
 		if ex.Path == path {
-			return "", fmt.Errorf("disk path %q already attached as %q", path, ex.ID)
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk path %q already attached as %q", path, ex.ID))
 		}
 	}
 	return "", nil

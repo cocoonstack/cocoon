@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/snapshot"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -76,7 +77,7 @@ func refuseUnrecordedDevices(ctx context.Context, hc *http.Client, rec *hypervis
 		return fmt.Errorf("hot-attached disk %q: %w", hot[0].Name, hypervisor.ErrHotAttached)
 	}
 	if len(cfg.NetworkInterfaces) != len(rec.NetworkConfigs) {
-		return fmt.Errorf("vm %s has %d NICs but its record has %d; rerun vm net first", rec.ID, len(cfg.NetworkInterfaces), len(rec.NetworkConfigs))
+		return utils.WithKind(hypervisor.ErrStateConflict, fmt.Errorf("vm %s has %d NICs but its record has %d; rerun vm net first", rec.ID, len(cfg.NetworkInterfaces), len(rec.NetworkConfigs)))
 	}
 	return nil
 }

@@ -95,7 +95,7 @@ func TestStopRefusesACreatingPlaceholder(t *testing.T) {
 	setVMState(t, b, id, types.VMStateCreating)
 
 	err := b.StopOneLocked(ctx, id, nil)
-	if err == nil || !strings.Contains(err.Error(), "still being created") {
+	if !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "still being created") {
 		t.Fatalf("StopOneLocked: %v, want a still-being-created refusal", err)
 	}
 	if rec := recordOf(t, b, id); rec.State != types.VMStateCreating {
@@ -295,7 +295,7 @@ func TestDeleteAllForceStopsUnderLock(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	ctx := t.Context()
 
-	if _, err := b.DeleteAll(ctx, []string{id}, false, func(context.Context, string) error { return nil }); err == nil ||
+	if _, err := b.DeleteAll(ctx, []string{id}, false, func(context.Context, string) error { return nil }); !errors.Is(err, ErrStateConflict) ||
 		!strings.Contains(err.Error(), "running (force required)") {
 		t.Fatalf("DeleteAll without force: %v, want running-requires-force error", err)
 	}

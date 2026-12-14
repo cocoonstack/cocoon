@@ -145,10 +145,10 @@ func (b *Backend) prepareStart(ctx context.Context, id string, scan *utils.ProcS
 		return nil, err
 	}
 	if rec.Quarantine != "" {
-		return nil, fmt.Errorf("vm %s is quarantined (%s); recover with vm restore or delete with vm rm", id, rec.Quarantine)
+		return nil, utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is quarantined (%s); recover with vm restore or delete with vm rm", id, rec.Quarantine))
 	}
 	if rec.State == types.VMStateCreating {
-		return nil, fmt.Errorf("vm %s is still being created", id)
+		return nil, utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is still being created", id))
 	}
 	// Tombstone survives lost quarantine writes and process death mid-restore; the mixed run dir must not boot.
 	markerPath := filepath.Join(rec.RunDir, restoreDirtyName)
@@ -158,7 +158,7 @@ func (b *Backend) prepareStart(ctx context.Context, id string, scan *utils.ProcS
 			return nil, fmt.Errorf("clear stale restore tombstone for %s: %w", id, err)
 		}
 	case statErr == nil:
-		return nil, fmt.Errorf("vm %s has an interrupted restore; recover with vm restore or delete with vm rm", id)
+		return nil, utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s has an interrupted restore; recover with vm restore or delete with vm rm", id))
 	case !errors.Is(statErr, fs.ErrNotExist):
 		return nil, fmt.Errorf("check restore tombstone for %s: %w", id, statErr)
 	}

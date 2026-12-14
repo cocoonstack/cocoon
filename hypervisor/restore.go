@@ -231,7 +231,7 @@ func prepareStagingDir(runDir string, snapshot io.Reader) (stagingDir string, cl
 // Error is restorable: restore is the recovery path out of a crashed restore.
 func restorableState(vmID string, rec *VMRecord) error {
 	if rec.State != types.VMStateRunning && rec.State != types.VMStateStopped && rec.State != types.VMStateError {
-		return fmt.Errorf("vm %s is %s and cannot be restored", vmID, rec.State)
+		return utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is %s and cannot be restored", vmID, rec.State))
 	}
 	return nil
 }

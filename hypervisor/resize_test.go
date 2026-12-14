@@ -2,6 +2,7 @@ package hypervisor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,14 +24,15 @@ func TestResize(t *testing.T) {
 		spec    ResizeSpec
 		want    metering.Shape
 		wantErr string
+		wantIs  error
 	}{
 		{name: "cpu and memory", spec: ResizeSpec{CPU: 4, Memory: 8 * gib}, want: metering.Shape{CPU: 4, MemBytes: 8 * gib, StorageBytes: 20 * gib}},
 		{name: "one field keeps the others", spec: ResizeSpec{Memory: 8 * gib}, want: metering.Shape{CPU: 2, MemBytes: 8 * gib, StorageBytes: 20 * gib}},
 		{name: "the same size changes nothing", spec: ResizeSpec{CPU: 2, Memory: 4 * gib, Storage: 20 * gib}},
 		{name: "an error record without a run still open", prepare: func(r *VMRecord) { r.State = types.VMStateError }, spec: ResizeSpec{CPU: 4}, want: metering.Shape{CPU: 4, MemBytes: 4 * gib, StorageBytes: 20 * gib}},
-		{name: "running", prepare: func(r *VMRecord) { r.State, r.StartedAt = types.VMStateRunning, new(timeNow()) }, spec: ResizeSpec{CPU: 4}, wantErr: "not stopped"},
-		{name: "error with its compute interval open", prepare: func(r *VMRecord) { r.State, r.StartedAt = types.VMStateError, new(timeNow()) }, spec: ResizeSpec{CPU: 4}, wantErr: "not stopped"},
-		{name: "creating", prepare: func(r *VMRecord) { r.State = types.VMStateCreating }, spec: ResizeSpec{CPU: 4}, wantErr: "still being created"},
+		{name: "running", prepare: func(r *VMRecord) { r.State, r.StartedAt = types.VMStateRunning, new(timeNow()) }, spec: ResizeSpec{CPU: 4}, wantErr: "not stopped", wantIs: ErrStateConflict},
+		{name: "error with its compute interval open", prepare: func(r *VMRecord) { r.State, r.StartedAt = types.VMStateError, new(timeNow()) }, spec: ResizeSpec{CPU: 4}, wantErr: "not stopped", wantIs: ErrStateConflict},
+		{name: "creating", prepare: func(r *VMRecord) { r.State = types.VMStateCreating }, spec: ResizeSpec{CPU: 4}, wantErr: "still being created", wantIs: ErrStateConflict},
 		{name: "a smaller disk", spec: ResizeSpec{Storage: 10 * gib}, wantErr: "only grows"},
 		{name: "memory under the floor", spec: ResizeSpec{Memory: 256 << 20}, wantErr: "--memory must be at least 512M"},
 		{name: "more vCPUs than the host", spec: ResizeSpec{CPU: HostCPUCount() + 1}, wantErr: "exceeds host cores"},
@@ -56,6 +58,9 @@ func TestResize(t *testing.T) {
 			if tt.wantErr != "" || tt.want == (metering.Shape{}) {
 				if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
 					t.Fatalf("Resize error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
+					t.Fatalf("Resize error = %v, want errors.Is %v", err, tt.wantIs)
 				}
 				if tt.wantErr == "" && err != nil {
 					t.Fatalf("Resize: %v", err)

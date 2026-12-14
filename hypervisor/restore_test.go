@@ -258,7 +258,7 @@ func TestRestorableStates(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			if !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("got %v, want %q", err, tt.wantErr)
 			}
 		})
