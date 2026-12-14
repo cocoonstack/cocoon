@@ -74,12 +74,7 @@ func LookupRefs[E Entry](images map[string]*E, id string) []string {
 // refsShareDigest reports whether every ref names the same digest (tag aliases of one image).
 func refsShareDigest[E Entry](images map[string]*E, refs []string) bool {
 	first := (*images[refs[0]]).EntryID()
-	for _, ref := range refs[1:] {
-		if (*images[ref]).EntryID() != first {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(refs[1:], func(ref string) bool { return (*images[ref]).EntryID() != first })
 }
 
 // deleteByID removes every ref matching an id; a prefix spanning distinct digests is rejected.

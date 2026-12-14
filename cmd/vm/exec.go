@@ -31,8 +31,7 @@ func (h Handler) Exec(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("exec: %w (recreate the VM to enable agent exec)", api.ErrVsockNotConfigured)
 	}
 
-	envPairs := cliutil.FlagStrings(cmd, "env")
-	env, err := parseExecEnv(envPairs)
+	env, err := parseExecEnv(cliutil.FlagStrings(cmd, "env"))
 	if err != nil {
 		return err
 	}

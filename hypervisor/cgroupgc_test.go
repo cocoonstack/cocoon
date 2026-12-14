@@ -2,6 +2,7 @@ package hypervisor
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"slices"
@@ -41,7 +42,7 @@ func TestCgroupGCModuleSweepsUnownedScopes(t *testing.T) {
 	if err := m.Collect(t.Context(), ids, nil); err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
-	if _, err := os.Stat(cgroup.ScopeDir(parent, "ORPHAN")); !os.IsNotExist(err) {
+	if _, err := os.Stat(cgroup.ScopeDir(parent, "ORPHAN")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("orphan scope not removed")
 	}
 	for _, id := range []string{"OWNED-CH", "OWNED-FC"} {

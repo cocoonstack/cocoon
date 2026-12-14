@@ -9,10 +9,8 @@ import (
 
 func (h Handler) Reseed(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	ref := args[0]
 	regenMachineID := cliutil.FlagBool(cmd, "machine-id")
-
-	vm, err := api.RunningVM(ctx, conf, "reseed", ref)
+	vm, err := api.RunningVM(ctx, conf, "reseed", args[0])
 	if err != nil {
 		return err
 	}

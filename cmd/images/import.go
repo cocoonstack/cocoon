@@ -23,8 +23,7 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.images.import")
 
-	name := args[0]
-	files := args[1:]
+	name, files := args[0], args[1:]
 
 	if len(files) > 0 {
 		return h.importLocalFiles(ctx, conf, name, files...)
@@ -71,8 +70,7 @@ func (h Handler) importLocalStream(ctx context.Context, conf *config.Config, nam
 	}
 	defer f.Close() //nolint:errcheck
 
-	logger := log.WithFunc("cmd.images.import")
-	logger.Infof(ctx, "importing from %s ...", filePath)
+	log.WithFunc("cmd.images.import").Infof(ctx, "importing from %s ...", filePath)
 	return h.importFromReader(ctx, conf, name, f)
 }
 
