@@ -12,9 +12,7 @@ import (
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
 
-	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
-	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -78,14 +76,6 @@ func OutputJSON(v any) error {
 	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  ")), v, json.Deterministic(true))
 }
 
-func OutputSavedSnapshot(ctx context.Context, snapBackend snapshot.Snapshot, snapID string) error {
-	snap, err := snapBackend.Inspect(context.WithoutCancel(ctx), snapID)
-	if err != nil {
-		return fmt.Errorf("inspect saved snapshot %s: %w", snapID, err)
-	}
-	return OutputJSON(snap)
-}
-
 func OutputFormatted(cmd *cobra.Command, data any, tableFn TableFunc) error {
 	return OutputFormattedStr(FlagStr(cmd, "format"), data, tableFn)
 }
@@ -131,10 +121,6 @@ func FlagSize(cmd *cobra.Command, name string) (int64, error) {
 func FlagStrings(cmd *cobra.Command, name string) []string {
 	v, _ := cmd.Flags().GetStringArray(name)
 	return v
-}
-
-func IsURL(ref string) bool {
-	return utils.IsURL(ref)
 }
 
 func validateFormat(format string) error {

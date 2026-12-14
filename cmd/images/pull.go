@@ -11,19 +11,14 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.images.pull")
-	ociStore, cloudimgStore, err := api.InitImageBackendsForPull(ctx, conf)
-	if err != nil {
-		return err
-	}
-
 	force := cliutil.FlagBool(cmd, "force")
 	wantJSON := cliutil.WantJSON(cmd)
 
@@ -35,31 +30,20 @@ func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	for _, image := range args {
-		var store imagebackend.Images
 		var tracker progress.Tracker
 		endBar := func() {}
-		if cliutil.IsURL(image) {
-			store = cloudimgStore
+		if utils.IsURL(image) {
 			// The byte progress bar goes to stdout, so JSON output leaves it out.
 			tracker, endBar = cloudimgPullTracker(ctx, logger, image, !wantJSON)
 		} else {
-			store, tracker = ociStore, ociTracker(ctx, logger, image, func(total int) string {
+			tracker = ociTracker(ctx, logger, image, func(total int) string {
 				return fmt.Sprintf("pulling OCI image %s (%d layers)", image, total)
 			})
 		}
-		if err := store.Pull(ctx, image, force, tracker); err != nil {
+		img, err := api.PullImage(ctx, conf, image, force, tracker)
+		if err != nil {
 			endBar()
-			return finish(fmt.Errorf("pull %s: %w", image, err))
-		}
-		if !wantJSON {
-			continue
-		}
-		img, inspectErr := store.Inspect(ctx, image)
-		if inspectErr != nil {
-			return finish(fmt.Errorf("inspect pulled image %s: %w", image, inspectErr))
-		}
-		if img == nil {
-			return finish(fmt.Errorf("pulled image %s is not in the %s store", image, store.Type()))
+			return finish(err)
 		}
 		pulled = append(pulled, img)
 	}

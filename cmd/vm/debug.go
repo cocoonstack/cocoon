@@ -26,7 +26,7 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
+	storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return err
 	}

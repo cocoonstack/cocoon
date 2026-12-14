@@ -4,6 +4,7 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/extend/balloon"
 )
 
@@ -17,11 +18,8 @@ func (h Handler) Balloon(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, _, r, err := h.resolveAttacher[balloon.Resizer](cmd, args, "vm balloon", balloon.ErrUnsupported)
-	if err != nil {
-		return err
-	}
-	st, err := r.BalloonResize(ctx, args[0], spec)
+	ctx, conf := h.Init(cmd)
+	st, err := api.BalloonVM(ctx, conf, args[0], spec)
 	if err != nil {
 		return err
 	}

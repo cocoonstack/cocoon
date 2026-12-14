@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"strings"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const hybridVsockReplyMax = 256
@@ -21,7 +23,7 @@ func DialHybridVsock(ctx context.Context, socketPath string, port uint32) (io.Re
 	if err != nil {
 		return nil, err
 	}
-	defer CloseOnCancel(ctx, conn)()
+	defer utils.CloseOnCancel(ctx, conn)()
 	if _, werr := fmt.Fprintf(conn, "CONNECT %d\n", port); werr != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("write CONNECT: %w", werr)

@@ -12,7 +12,7 @@ import (
 
 // NetResizeVM sets a VM's NIC count and returns the change and the guest steps it needs.
 func NetResizeVM(ctx context.Context, conf *config.Config, ref string, target int) (netresize.Result, []string, error) {
-	hyper, vm, err := FindVM(ctx, conf, ref)
+	hyper, vm, err := findVM(ctx, conf, ref)
 	if err != nil {
 		return netresize.Result{}, nil, fmt.Errorf("vm net: %w", err)
 	}

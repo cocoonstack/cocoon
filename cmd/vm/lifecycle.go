@@ -3,7 +3,6 @@ package vm
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -16,21 +15,20 @@ import (
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/console"
 	"github.com/cocoonstack/cocoon/hypervisor"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
-type batchOp func(context.Context, hypervisor.Hypervisor, []string) ([]string, error)
-
 func (h Handler) Start(cmd *cobra.Command, args []string) error {
-	return h.runRouted(cmd, args, "start", "started", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
-		return hyper.Start(ctx, refs)
-	})
+	ctx, conf := h.Init(cmd)
+	ids, err := api.StartVMs(ctx, conf, args)
+	return outputBatch(ctx, cmd, "start", "started", ids, err)
 }
 
 func (h Handler) Stop(cmd *cobra.Command, args []string) error {
 	spec := stopSpecFromFlags(cmd)
-	return h.runRouted(cmd, args, "stop", "stopped", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
-		return hyper.Stop(ctx, refs, spec)
-	})
+	ctx, conf := h.Init(cmd)
+	ids, err := api.StopVMs(ctx, conf, args, spec)
+	return outputBatch(ctx, cmd, "stop", "stopped", ids, err)
 }
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
@@ -46,18 +44,13 @@ func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 func (h Handler) Console(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	hyper, _, err := api.FindVM(ctx, conf, args[0])
+	conn, err := api.OpenConsole(ctx, conf, args[0])
 	if err != nil {
-		return fmt.Errorf("console: %w", err)
+		return err
 	}
 	ref := args[0]
-
-	conn, err := hyper.Console(ctx, ref)
-	if err != nil {
-		return fmt.Errorf("console: %w", err)
-	}
 	defer conn.Close() //nolint:errcheck
-	defer api.CloseOnCancel(ctx, conn)()
+	defer utils.CloseOnCancel(ctx, conn)()
 
 	escapeStr := cliutil.FlagStr(cmd, "escape-char")
 	escapeChar, err := console.ParseEscapeChar(escapeStr)
@@ -99,13 +92,9 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Logs(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	hyper, _, err := api.FindVM(ctx, conf, args[0])
+	path, err := api.VMLogPath(ctx, conf, args[0])
 	if err != nil {
-		return fmt.Errorf("logs: %w", err)
-	}
-	path, err := hyper.LogPath(ctx, args[0])
-	if err != nil {
-		return fmt.Errorf("logs: %w", err)
+		return err
 	}
 	follow := cliutil.FlagBool(cmd, "follow")
 	tail := cliutil.FlagInt(cmd, "tail")
@@ -114,22 +103,9 @@ func (h Handler) Logs(cmd *cobra.Command, args []string) error {
 
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	force := cliutil.FlagBool(cmd, "force")
-	return h.runRouted(cmd, args, "rm", "deleted", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
-		return hyper.Delete(ctx, refs, force)
-	})
-}
-
-func (h Handler) runRouted(cmd *cobra.Command, args []string, name, pastTense string, fn batchOp) error {
 	ctx, conf := h.Init(cmd)
-	hypers, err := api.InitAllHypervisors(ctx, conf)
-	if err != nil {
-		return err
-	}
-	routed, err := api.RouteRefs(ctx, hypers, args)
-	if err != nil {
-		return err
-	}
-	return batchRoutedCmd(ctx, cmd, name, pastTense, routed, fn)
+	ids, err := api.DeleteVMs(ctx, conf, args, force)
+	return outputBatch(ctx, cmd, "rm", "deleted", ids, err)
 }
 
 func stopSpecFromFlags(cmd *cobra.Command) hypervisor.StopSpec {
@@ -139,29 +115,22 @@ func stopSpecFromFlags(cmd *cobra.Command) hypervisor.StopSpec {
 	}
 }
 
-func batchRoutedCmd(ctx context.Context, cmd *cobra.Command, name, pastTense string, routed map[hypervisor.Hypervisor][]string, fn batchOp) error {
-	logger := log.WithFunc("cmd.vm." + name)
-	var allDone []string
-	var errs []error
-	for hyper, refs := range routed {
-		done, err := fn(ctx, hyper, refs)
-		for _, id := range done {
-			logger.Infof(ctx, "%s: %s", pastTense, id)
-		}
-		allDone = append(allDone, done...)
-		errs = append(errs, err)
+// outputBatch prints nothing for nil ids: the refs did not reach a backend.
+func outputBatch(ctx context.Context, cmd *cobra.Command, name, pastTense string, ids []string, err error) error {
+	if ids == nil {
+		return err
 	}
-	err := errors.Join(errs...)
-	if err != nil {
-		err = fmt.Errorf("%s: %w", name, err)
+	logger := log.WithFunc("cmd.vm." + name)
+	for _, id := range ids {
+		logger.Infof(ctx, "%s: %s", pastTense, id)
 	}
 	if cliutil.WantJSON(cmd) {
-		return cmp.Or(cliutil.OutputJSON(map[string][]string{"succeeded": allDone}), err)
+		return cmp.Or(cliutil.OutputJSON(map[string][]string{"succeeded": ids}), err)
 	}
 	if err != nil {
 		return err
 	}
-	if len(allDone) == 0 {
+	if len(ids) == 0 {
 		logger.Infof(ctx, "no VMs %s", pastTense)
 	}
 	return nil

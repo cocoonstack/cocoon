@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/config"
 )
 
@@ -48,7 +49,10 @@ func TestCreateVMRejectsFlagsBeforeResolvingTheImage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, _, err := h.createVM(vmSubcommand(t, h, "create", tt.args...), "no-such-image")
+			req, err := createRequestFromFlags(vmSubcommand(t, h, "create", tt.args...), conf, "no-such-image")
+			if err == nil {
+				_, err = api.CreateVM(t.Context(), conf, req)
+			}
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}

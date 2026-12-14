@@ -15,9 +15,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/images/cloudimg"
-	"github.com/cocoonstack/cocoon/images/oci"
-	"github.com/cocoonstack/cocoon/progress"
+	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
@@ -53,9 +51,7 @@ func (h Handler) importLocalFiles(ctx context.Context, conf *config.Config, name
 			logger.Infof(ctx, "importing split qcow2 parts (%d files) ...", len(files))
 			msg = fmt.Sprintf("hashing split qcow2 parts (%d files)", len(files))
 		}
-		return importCloudimg(ctx, conf, name, msg, func(store *cloudimg.CloudImg, tracker progress.Tracker) error {
-			return store.Import(ctx, name, tracker, files...)
-		})
+		return api.ImportImageFiles(ctx, conf, name, types.ImageTypeCloudImg, cloudimgImportTracker(ctx, logger, name, msg), files...)
 	case importSourceTar:
 		if len(files) == 1 {
 			logger.Infof(ctx, "importing tar file %s ...", files[0])
@@ -63,9 +59,7 @@ func (h Handler) importLocalFiles(ctx context.Context, conf *config.Config, name
 			logger.Infof(ctx, "importing tar layers (%d files) ...", len(files))
 		}
 		pullMsg := func(total int) string { return fmt.Sprintf("importing %s (%d layer(s))", name, total) }
-		return importOCI(ctx, conf, name, pullMsg, func(store *oci.OCI, tracker progress.Tracker) error {
-			return store.Import(ctx, name, tracker, files...)
-		})
+		return api.ImportImageFiles(ctx, conf, name, types.ImageTypeOCI, ociTracker(ctx, logger, name, pullMsg), files...)
 	}
 	return h.importLocalStream(ctx, conf, name, files[0])
 }
@@ -89,37 +83,12 @@ func (h Handler) importFromReader(ctx context.Context, conf *config.Config, name
 	}
 	defer cleanup()
 
+	logger := log.WithFunc("cmd.images.import")
 	if typ == importSourceQcow2 {
-		return importCloudimg(ctx, conf, name, "reading stream for "+name, func(store *cloudimg.CloudImg, tracker progress.Tracker) error {
-			return store.ImportFromReader(ctx, name, tracker, reader)
-		})
+		return api.ImportImageStream(ctx, conf, name, types.ImageTypeCloudImg, cloudimgImportTracker(ctx, logger, name, "reading stream for "+name), reader)
 	}
 	pullMsg := func(int) string { return fmt.Sprintf("importing %s (1 layer from stream)", name) }
-	return importOCI(ctx, conf, name, pullMsg, func(store *oci.OCI, tracker progress.Tracker) error {
-		return store.ImportFromReader(ctx, name, tracker, reader)
-	})
-}
-
-func importCloudimg(ctx context.Context, conf *config.Config, name, downloadMsg string, do func(*cloudimg.CloudImg, progress.Tracker) error) error {
-	_, store, err := api.InitImageBackendsForPull(ctx, conf)
-	if err != nil {
-		return err
-	}
-	if err := do(store, cloudimgImportTracker(ctx, log.WithFunc("cmd.images.import"), name, downloadMsg)); err != nil {
-		return fmt.Errorf("import %s: %w", name, err)
-	}
-	return nil
-}
-
-func importOCI(ctx context.Context, conf *config.Config, name string, pullMsg pullMsgFunc, do func(*oci.OCI, progress.Tracker) error) error {
-	store, _, err := api.InitImageBackendsForPull(ctx, conf)
-	if err != nil {
-		return err
-	}
-	if err := do(store, ociTracker(ctx, log.WithFunc("cmd.images.import"), name, pullMsg)); err != nil {
-		return fmt.Errorf("import %s: %w", name, err)
-	}
-	return nil
+	return api.ImportImageStream(ctx, conf, name, types.ImageTypeOCI, ociTracker(ctx, logger, name, pullMsg), reader)
 }
 
 func planLocalImport(files []string) (importSourceKind, error) {

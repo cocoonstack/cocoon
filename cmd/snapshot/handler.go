@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -15,8 +14,8 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 type Handler struct {
@@ -25,12 +24,16 @@ type Handler struct {
 
 func (h Handler) Save(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	snapID, snapBackend, err := api.SaveSnapshot(ctx, conf, args[0], cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description"))
+	snapID, err := api.SaveSnapshot(ctx, conf, args[0], cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description"))
 	if err != nil {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		return cliutil.OutputSavedSnapshot(ctx, snapBackend, snapID)
+		snap, err := api.SavedSnapshot(ctx, conf, snapID)
+		if err != nil {
+			return err
+		}
+		return cliutil.OutputJSON(snap)
 	}
 	log.WithFunc("cmd.snapshot.save").Infof(ctx, "snapshot saved: %s", snapID)
 	return nil
@@ -42,41 +45,17 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	ctx, conf := h.Init(cmd)
-	snapBackend, err := api.InitSnapshot(ctx, conf)
+	vmRef := cliutil.FlagStr(cmd, "vm")
+	snapshots, err := api.ListSnapshots(ctx, conf, vmRef)
 	if err != nil {
 		return err
 	}
-
-	vmRef := cliutil.FlagStr(cmd, "vm")
-	var filterIDs map[string]struct{}
-	if vmRef != "" {
-		_, vm, findErr := api.FindVM(ctx, conf, vmRef)
-		if findErr != nil {
-			return findErr
-		}
-		filterIDs = vm.SnapshotIDs
-		if len(filterIDs) == 0 {
+	if len(snapshots) == 0 {
+		if vmRef != "" {
 			return printNoSnapshots(format, "No snapshots found for VM.")
 		}
-	}
-
-	snapshots, err := snapBackend.List(ctx)
-	if err != nil {
-		return fmt.Errorf("list: %w", err)
-	}
-
-	if filterIDs != nil {
-		snapshots = slices.DeleteFunc(snapshots, func(s *types.Snapshot) bool {
-			_, ok := filterIDs[s.ID]
-			return !ok
-		})
-	}
-
-	if len(snapshots) == 0 {
 		return printNoSnapshots(format, "No snapshots found.")
 	}
-
-	slices.SortFunc(snapshots, func(a, b *types.Snapshot) int { return a.CreatedAt.Compare(b.CreatedAt) })
 
 	return cliutil.OutputFormatted(cmd, snapshots, func(w *tabwriter.Writer) {
 		fmt.Fprintln(w, "ID\tNAME\tCPU\tMEMORY\tDESCRIPTION\tCREATED") //nolint:errcheck
@@ -91,14 +70,9 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	snapBackend, err := api.InitSnapshot(ctx, conf)
+	s, err := api.InspectSnapshot(ctx, conf, args[0])
 	if err != nil {
 		return err
-	}
-
-	s, err := snapBackend.Inspect(ctx, args[0])
-	if err != nil {
-		return fmt.Errorf("inspect: %w", err)
 	}
 	return cliutil.OutputJSON(s)
 }
@@ -106,44 +80,26 @@ func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.export")
-	snapBackend, err := api.InitSnapshot(ctx, conf)
-	if err != nil {
-		return err
-	}
-
 	ref := args[0]
 	output := cliutil.FlagStr(cmd, "output")
 	useGzip := cliutil.FlagBool(cmd, "gzip")
 	toDir := cliutil.FlagStr(cmd, "to-dir")
 
 	if toDir != "" {
-		exporter, ok := snapBackend.(snapshot.DirectoryExporter)
-		if !ok {
-			return fmt.Errorf("backend does not support directory export")
-		}
 		logger.Infof(ctx, "exporting to dir %s ...", toDir)
-		if err = exporter.ExportToDir(ctx, ref, toDir); err != nil {
-			return fmt.Errorf("export-to-dir: %w", err)
+		if err = api.ExportSnapshotToDir(ctx, conf, ref, toDir); err != nil {
+			return err
 		}
 		logger.Infof(ctx, "exported: %s", toDir)
 		return nil
 	}
 
-	var stream io.ReadCloser
-	if useGzip {
-		compressor, ok := snapBackend.(snapshot.CompressedExporter)
-		if !ok {
-			return fmt.Errorf("backend does not support compressed export")
-		}
-		stream, err = compressor.ExportCompressed(ctx, ref)
-	} else {
-		stream, err = snapBackend.Export(ctx, ref)
-	}
+	stream, err := api.ExportSnapshot(ctx, conf, ref, useGzip)
 	if err != nil {
-		return fmt.Errorf("export: %w", err)
+		return err
 	}
 	defer stream.Close() //nolint:errcheck
-	defer api.CloseOnCancel(ctx, stream)()
+	defer utils.CloseOnCancel(ctx, stream)()
 
 	if output == "-" {
 		if _, err = io.Copy(os.Stdout, stream); err != nil {
@@ -153,9 +109,9 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 	}
 
 	if output == "" {
-		snap, inspectErr := snapBackend.Inspect(ctx, ref)
+		snap, inspectErr := api.InspectSnapshot(ctx, conf, ref)
 		if inspectErr != nil {
-			return fmt.Errorf("inspect: %w", inspectErr)
+			return inspectErr
 		}
 		base := cmp.Or(snap.Name, snap.ID)
 		ext := ".tar"
@@ -188,13 +144,8 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 func (h Handler) Import(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.import")
-	snapBackend, err := api.InitSnapshot(ctx, conf)
-	if err != nil {
-		return err
-	}
-
 	name, description := cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description")
-	if err = api.CheckSnapshotName(ctx, snapBackend, name); err != nil {
+	if err := api.CheckSnapshotName(ctx, conf, name); err != nil {
 		return err
 	}
 
@@ -211,11 +162,11 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 		r = os.Stdin
 		logger.Info(ctx, "importing from stdin ...")
 	}
-	defer api.CloseOnCancel(ctx, r)()
+	defer utils.CloseOnCancel(ctx, r)()
 
-	snapID, err := snapBackend.Import(ctx, r, name, description)
+	snapID, err := api.ImportSnapshot(ctx, conf, r, name, description)
 	if err != nil {
-		return fmt.Errorf("import: %w", err)
+		return err
 	}
 
 	logger.Infof(ctx, "snapshot imported: %s", snapID)
@@ -225,17 +176,12 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.rm")
-	snapBackend, err := api.InitSnapshot(ctx, conf)
-	if err != nil {
-		return err
-	}
-
-	deleted, err := snapBackend.Delete(ctx, args)
+	deleted, err := api.DeleteSnapshots(ctx, conf, args)
 	for _, id := range deleted {
 		logger.Infof(ctx, "deleted: %s", id)
 	}
 	if err != nil {
-		return fmt.Errorf("rm: %w", err)
+		return err
 	}
 	if len(deleted) == 0 {
 		logger.Info(ctx, "no snapshots deleted")

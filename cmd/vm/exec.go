@@ -23,7 +23,7 @@ func (h Handler) Exec(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	ref, argv := args[0], args[1:]
 
-	info, err := h.resolveRunningVM(ctx, conf, "exec", ref)
+	info, err := api.RunningVM(ctx, conf, "exec", ref)
 	if err != nil {
 		return err
 	}

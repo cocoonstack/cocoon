@@ -26,8 +26,8 @@ var (
 	meteringRec  metering.Recorder
 )
 
-// MeteringRecorder returns the process-wide recorder for conf.Metering.Backend.
-func MeteringRecorder(ctx context.Context, conf *config.Config) metering.Recorder {
+// meteringRecorder returns the process-wide recorder for conf.Metering.Backend.
+func meteringRecorder(ctx context.Context, conf *config.Config) metering.Recorder {
 	meteringOnce.Do(func() {
 		meteringRec = buildRecorder(ctx, conf)
 	})

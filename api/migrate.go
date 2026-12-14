@@ -52,3 +52,19 @@ func ReceiveVM(ctx context.Context, conf *config.Config, req CloneRequest) (*typ
 	}
 	return vm, nil
 }
+
+func MigrateCapture(ctx context.Context, conf *config.Config, ref string, req hypervisor.MigrateRequest) (*hypervisor.MigrateRound, error) {
+	_, m, err := resolveAttacher[hypervisor.Migrator](ctx, conf, ref, "migrate capture", hypervisor.ErrMigrateUnsupported)
+	if err != nil {
+		return nil, err
+	}
+	return m.MigrateCapture(ctx, ref, req)
+}
+
+func MigrateAbort(ctx context.Context, conf *config.Config, ref, series string) error {
+	_, m, err := resolveAttacher[hypervisor.Migrator](ctx, conf, ref, "migrate abort", hypervisor.ErrMigrateUnsupported)
+	if err != nil {
+		return err
+	}
+	return m.MigrateAbort(ctx, ref, series)
+}

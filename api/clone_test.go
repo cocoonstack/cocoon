@@ -88,13 +88,6 @@ func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 	}
 }
 
-func TestReceiveVMRejectsABadIDBeforeReadingTheSeries(t *testing.T) {
-	_, err := ReceiveVM(t.Context(), &config.Config{}, CloneRequest{FromDir: "/no/such/series", ID: "nope"})
-	if err == nil || !strings.Contains(err.Error(), `--id must have the shape of a generated VM ID, got "nope"`) {
-		t.Fatalf("err = %v, want the --id rejection", err)
-	}
-}
-
 func TestFinishCloneReturnsTheVMWhenTheNICResizeFails(t *testing.T) {
 	vm := &types.VM{ID: "vm1", NetworkConfigs: []*types.NetworkConfig{{}}}
 

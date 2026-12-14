@@ -49,7 +49,6 @@ func vmConfigFromFlags(cmd *cobra.Command, image string) (*types.VMConfig, error
 	}, nil
 }
 
-// cloneRequestFromFlags leaves FromDir, Snapshot and ID to the caller: only vm clone takes a SNAPSHOT, only vm migrate receive an ID.
 func cloneRequestFromFlags(cmd *cobra.Command) (api.CloneRequest, error) {
 	dataDisks, err := parseDataDiskFlags(cliutil.FlagStrings(cmd, "data-disk"))
 	if err != nil {

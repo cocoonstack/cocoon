@@ -16,7 +16,6 @@ import (
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
 	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -196,7 +195,7 @@ func TestStatusWatchRefreshesThrottlingWithoutVMChanges(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var writeErr error
-	h := &statusWatchHypervisor{
+	lister := &statusWatchLister{
 		vm: &types.VM{ID: "vm-1", State: types.VMStateRunning, PID: os.Getpid()},
 		onList: func(n int) {
 			if n == 2 {
@@ -208,7 +207,7 @@ func TestStatusWatchRefreshesThrottlingWithoutVMChanges(t *testing.T) {
 	tick := make(chan time.Time, 1)
 	tick <- time.Now()
 	out := clitest.CaptureStdout(t, func() {
-		statusRefreshLoop(ctx, []hypervisor.Hypervisor{h}, nil, nil, tick, true, scopeDir)
+		statusRefreshLoop(ctx, lister.list, nil, nil, tick, true, scopeDir)
 	})
 	if writeErr != nil {
 		t.Fatalf("update cpu.stat: %v", writeErr)
@@ -226,13 +225,13 @@ func TestStatusWatchRefreshesThrottlingWithoutVMChanges(t *testing.T) {
 func TestStatusEventSkipsATickWhoseListFailed(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	h := failingListHypervisor(cancel)
+	lister := failingLister(cancel)
 	var events []string
-	statusEventDiffLoop(ctx, []hypervisor.Hypervisor{h}, nil, nil, twoTicks(), eventEmitter{
+	statusEventDiffLoop(ctx, lister.list, nil, nil, twoTicks(), eventEmitter{
 		emit: func(event string, snap vmSnapshot, _ api.VMView) { events = append(events, event+" "+snap.id) },
 	})
-	if h.calls != 3 {
-		t.Fatalf("list calls = %d, want 3", h.calls)
+	if lister.calls != 3 {
+		t.Fatalf("list calls = %d, want 3", lister.calls)
 	}
 	if want := []string{"ADDED vm-1"}; !slices.Equal(events, want) {
 		t.Errorf("events = %v, want %v", events, want)
@@ -242,12 +241,12 @@ func TestStatusEventSkipsATickWhoseListFailed(t *testing.T) {
 func TestStatusWatchSkipsATickWhoseListFailed(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	h := failingListHypervisor(cancel)
+	lister := failingLister(cancel)
 	out := clitest.CaptureStdout(t, func() {
-		statusRefreshLoop(ctx, []hypervisor.Hypervisor{h}, nil, nil, twoTicks(), true, t.TempDir())
+		statusRefreshLoop(ctx, lister.list, nil, nil, twoTicks(), true, t.TempDir())
 	})
-	if h.calls != 3 {
-		t.Fatalf("list calls = %d, want 3", h.calls)
+	if lister.calls != 3 {
+		t.Fatalf("list calls = %d, want 3", lister.calls)
 	}
 	if strings.Contains(out, "No VMs found.") {
 		t.Errorf("a failed list rendered as an empty one: %q", out)
@@ -275,27 +274,24 @@ func TestStatusRejectsWatchWithJSON(t *testing.T) {
 	}
 }
 
-type statusWatchHypervisor struct {
-	hypervisor.Hypervisor
+type statusWatchLister struct {
 	vm     *types.VM
 	onList func(int)
 	failOn int
 	calls  int
 }
 
-func (h *statusWatchHypervisor) Type() string { return "fake" }
-
-func (h *statusWatchHypervisor) List(context.Context) ([]*types.VM, error) {
-	h.calls++
-	h.onList(h.calls)
-	if h.calls == h.failOn {
+func (l *statusWatchLister) list(context.Context) ([]*types.VM, error) {
+	l.calls++
+	l.onList(l.calls)
+	if l.calls == l.failOn {
 		return nil, errors.New("database is locked")
 	}
-	return []*types.VM{h.vm}, nil
+	return []*types.VM{l.vm}, nil
 }
 
-func failingListHypervisor(cancel context.CancelFunc) *statusWatchHypervisor {
-	return &statusWatchHypervisor{
+func failingLister(cancel context.CancelFunc) *statusWatchLister {
+	return &statusWatchLister{
 		vm:     &types.VM{ID: "vm-1", State: types.VMStateRunning, PID: os.Getpid()},
 		failOn: 2,
 		onList: func(n int) {

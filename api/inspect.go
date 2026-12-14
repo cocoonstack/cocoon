@@ -30,7 +30,7 @@ type VMView struct {
 
 // InspectVM adds the hot-attached devices and the balloon of a running VM to its record.
 func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, error) {
-	hyper, info, err := FindVM(ctx, conf, ref)
+	hyper, info, err := findVM(ctx, conf, ref)
 	if err != nil {
 		return nil, err
 	}

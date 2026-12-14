@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -9,6 +10,27 @@ import (
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
 )
+
+func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
+	backends := []imagebackend.Images{&fakeImageBackend{typ: "oci"}, &fakeImageBackend{typ: "cloudimg"}}
+	_, _, err := resolveImageOwner(t.Context(), backends, "ghost")
+	if want := `image "ghost": not found in any backend`; !errors.Is(err, imagebackend.ErrNotFound) || err.Error() != want {
+		t.Fatalf("resolveImageOwner = %v, want ErrNotFound with %q", err, want)
+	}
+}
+
+func TestDeleteImagesReturnsWhatItDeletedBeforeAnError(t *testing.T) {
+	byRef := func(ref string) map[string]*types.Image { return map[string]*types.Image{ref: {ID: ref}} }
+	oci := &fakeImageBackend{typ: "oci", inspectByRef: byRef("a")}
+	cloudimg := &fakeImageBackend{typ: "cloudimg", inspectByRef: byRef("b"), deleteErr: errors.New("disk full")}
+	deleted, err := deleteImages(t.Context(), []imagebackend.Images{oci, cloudimg}, []string{"b", "a"})
+	if err == nil || err.Error() != "delete cloudimg: disk full" {
+		t.Fatalf("err = %v, want the cloudimg failure", err)
+	}
+	if !slices.Equal(deleted, []string{"a"}) {
+		t.Errorf("deleted = %v, want a, which is gone", deleted)
+	}
+}
 
 func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
 	const (

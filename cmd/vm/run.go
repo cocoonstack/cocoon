@@ -2,7 +2,6 @@ package vm
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 
 	"github.com/projecteru2/core/log"
@@ -11,7 +10,6 @@ import (
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -21,7 +19,12 @@ type vmWithHints struct {
 }
 
 func (h Handler) Create(cmd *cobra.Command, args []string) error {
-	ctx, vm, _, err := h.createVM(cmd, args[0])
+	ctx, conf := h.Init(cmd)
+	req, err := createRequestFromFlags(cmd, conf, args[0])
+	if err != nil {
+		return err
+	}
+	vm, err := api.CreateVM(ctx, conf, req)
 	if err != nil {
 		return err
 	}
@@ -33,24 +36,18 @@ func (h Handler) Create(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) Run(cmd *cobra.Command, args []string) error {
-	ctx, vm, hyper, err := h.createVM(cmd, args[0])
+	ctx, conf := h.Init(cmd)
+	req, err := createRequestFromFlags(cmd, conf, args[0])
 	if err != nil {
 		return err
 	}
-	logger := log.WithFunc("cmd.vm.run")
-	logger.Infof(ctx, "VM created: %s (name: %s)", vm.ID, vm.Config.Name)
-
-	started, err := hyper.Start(ctx, []string{vm.ID})
+	vm, err := api.RunVM(ctx, conf, req)
 	if err != nil {
-		return fmt.Errorf("start VM %s: %w", vm.ID, err)
+		return err
 	}
-	if cliutil.WantJSON(cmd) {
-		return cliutil.OutputJSON(api.RefreshVM(ctx, hyper, vm))
-	}
-	for _, id := range started {
-		logger.Infof(ctx, "started: %s", id)
-	}
-	return nil
+	return outputOrLog(cmd, vm, func() {
+		log.WithFunc("cmd.vm.run").Infof(ctx, "started: %s", vm.ID)
+	})
 }
 
 func (h Handler) Clone(cmd *cobra.Command, args []string) error {
@@ -98,19 +95,17 @@ func (h Handler) Restore(cmd *cobra.Command, args []string) error {
 	})
 }
 
-func (h Handler) createVM(cmd *cobra.Command, image string) (context.Context, *types.VM, hypervisor.Hypervisor, error) {
-	ctx, conf := h.Init(cmd)
+func createRequestFromFlags(cmd *cobra.Command, conf *config.Config, image string) (api.CreateRequest, error) {
 	vmCfg, err := vmConfigFromFlags(cmd, image)
 	if err != nil {
-		return nil, nil, nil, err
+		return api.CreateRequest{}, err
 	}
-	vm, hyper, err := api.CreateVM(ctx, conf, api.CreateRequest{
+	return api.CreateRequest{
 		Config:     vmCfg,
 		Hypervisor: hypervisorFromFlags(cmd, conf),
 		NICs:       cliutil.FlagInt(cmd, "nics"),
 		Bridge:     cliutil.FlagStr(cmd, "bridge"),
-	})
-	return ctx, vm, hyper, err
+	}, nil
 }
 
 func hypervisorFromFlags(cmd *cobra.Command, conf *config.Config) config.HypervisorType {

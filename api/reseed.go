@@ -64,10 +64,10 @@ func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 	return fmt.Errorf("reseed: dial agent: %w", dialErr)
 }
 
-func RefreshVM(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM) *types.VM {
+func refreshVM(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM) *types.VM {
 	info, err := hyper.Inspect(ctx, vm.ID)
 	if err != nil {
-		log.WithFunc("api.RefreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
+		log.WithFunc("api.refreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
 		return vm
 	}
 	return info

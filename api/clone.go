@@ -21,7 +21,7 @@ import (
 
 // CloneRequest keeps the snapshot's QueueSize, DiskQueueSize, Network, NICs and NoDirectIO where those are zero or nil.
 type CloneRequest struct {
-	// FromDir is an exported snapshot directory, used instead of the local Snapshot when set; ReceiveVM reads a transferred series directory from it.
+	// FromDir is an exported snapshot directory, used instead of the local Snapshot when set.
 	FromDir  string
 	Snapshot string
 	// ID and Name are generated when empty.
@@ -61,7 +61,7 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 		return cloneFromDir(ctx, conf, req)
 	}
 
-	snapBackend, err := InitSnapshot(ctx, conf)
+	snapBackend, err := initSnapshot(ctx, conf)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -70,7 +70,7 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 	if err != nil {
 		return nil, nil, fmt.Errorf("inspect snapshot %s: %w", req.Snapshot, err)
 	}
-	hyper, err := InitHypervisor(ctx, conf, snapshotBackend(conf, snapInfo.Hypervisor))
+	hyper, err := initHypervisor(ctx, conf, snapshotBackend(conf, snapInfo.Hypervisor))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -86,7 +86,7 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 		return nil, nil, fmt.Errorf("open snapshot %s: %w", req.Snapshot, err)
 	}
 	defer stream.Close() //nolint:errcheck
-	defer CloseOnCancel(ctx, stream)()
+	defer utils.CloseOnCancel(ctx, stream)()
 
 	return runClone(ctx, conf, hyper, cfg, fmt.Sprintf("snapshot %s", snapID), req, func(vmID string, vmCfg *types.VMConfig, netSetup types.NetSetup) (*types.VM, error) {
 		return hyper.Clone(ctx, vmID, vmCfg, netSetup, &cfg, stream)
@@ -173,7 +173,7 @@ func prepareClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hyp
 	}
 
 	if req.Pull && vmCfg.Image != "" && vmCfg.ImageType != "" {
-		backends, initErr := InitImageBackends(ctx, conf)
+		backends, initErr := initImageBackends(ctx, conf)
 		if initErr != nil {
 			return fail(fmt.Errorf("init image backends: %w", initErr))
 		}
@@ -191,7 +191,7 @@ func prepareClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hyp
 func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM, cs cloneSetup) (*types.VM, []string, error) {
 	var hints []string
 	if vm.Config.PCI && len(vm.Config.DataDisks) > 0 {
-		hints = append(hints, PCIRescanHint)
+		hints = append(hints, pciRescanHint)
 	}
 	if cs.resizeTo == len(vm.NetworkConfigs) {
 		return vm, hints, nil
@@ -203,7 +203,7 @@ func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM,
 	if IsFirecracker(hyper.Type()) {
 		hints = slices.Compact(append(hints, fcNetHints(res)...))
 	}
-	return RefreshVM(ctx, hyper, vm), hints, nil
+	return refreshVM(ctx, hyper, vm), hints, nil
 }
 
 func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, target *int) (restoreNICs, holdNICs int, err error) {
@@ -227,7 +227,7 @@ func openSnapshotDir(ctx context.Context, conf *config.Config, dir string) (type
 	if err != nil {
 		return types.SnapshotConfig{}, nil, err
 	}
-	hyper, err := InitHypervisor(ctx, conf, snapshotBackend(conf, cfg.Hypervisor))
+	hyper, err := initHypervisor(ctx, conf, snapshotBackend(conf, cfg.Hypervisor))
 	return cfg, hyper, err
 }
 

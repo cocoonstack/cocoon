@@ -3,6 +3,7 @@ package utils
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"sync"
@@ -61,4 +62,11 @@ func PeekReader(r io.Reader, n int) ([]byte, io.Reader, error) {
 		return nil, nil, err
 	}
 	return head, io.MultiReader(bytes.NewReader(head), r), nil
+}
+
+// CloseOnCancel closes c when ctx is canceled; callers `defer CloseOnCancel(ctx, c)()` to stop the watcher on return.
+func CloseOnCancel(ctx context.Context, c io.Closer) func() bool {
+	return context.AfterFunc(ctx, func() {
+		c.Close() //nolint:errcheck,gosec
+	})
 }

@@ -72,10 +72,6 @@ func daemonConfig(cmd *cobra.Command, conf *config.Config) (cocoond.Config, erro
 // gcRunner builds the orchestrator per run so each sweep reads fresh state.
 func gcRunner(conf *config.Config) func(context.Context) error {
 	return func(ctx context.Context) error {
-		o, err := api.NewGCOrchestrator(ctx, conf)
-		if err != nil {
-			return err
-		}
-		return o.Run(ctx)
+		return api.RunGC(ctx, conf)
 	}
 }

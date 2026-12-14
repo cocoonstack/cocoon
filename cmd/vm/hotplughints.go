@@ -2,9 +2,6 @@ package vm
 
 import "fmt"
 
-// pciDiskRemoveHint: the block name is only known inside the guest, so the placeholder stays.
-const pciDiskRemoveHint = "echo 1 > /sys/block/<vdX>/device/../remove"
-
 func printGuestHints(hints []string) {
 	if len(hints) == 0 {
 		return

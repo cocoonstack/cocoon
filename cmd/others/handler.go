@@ -22,11 +22,7 @@ func (h Handler) GC(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	o, err := api.NewGCOrchestrator(ctx, conf, localfile.WithGCPolicy(policy))
-	if err != nil {
-		return err
-	}
-	return o.Run(ctx)
+	return api.RunGC(ctx, conf, localfile.WithGCPolicy(policy))
 }
 
 func (h Handler) Version(_ *cobra.Command, _ []string) error {

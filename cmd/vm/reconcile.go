@@ -1,10 +1,6 @@
 package vm
 
 import (
-	"context"
-	"errors"
-	"fmt"
-
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
@@ -19,22 +15,11 @@ type staleCreateResult struct {
 
 func (h Handler) ReconcileStaleCreate(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	hyper, vm, err := api.FindVM(ctx, conf, args[0])
-	if errors.Is(err, hypervisor.ErrNotFound) {
-		return outputStaleCreate(ctx, cmd, args[0], staleCreateResult{Outcome: hypervisor.StaleCreateNotFound})
-	}
+	id, outcome, err := api.ReconcileStaleCreate(ctx, conf, args[0])
 	if err != nil {
 		return err
 	}
-	outcome, err := hyper.ReconcileStaleCreate(ctx, vm.ID)
-	if err != nil {
-		return fmt.Errorf("reconcile stale create: %w", err)
-	}
-	return outputStaleCreate(ctx, cmd, args[0], staleCreateResult{ID: vm.ID, Outcome: outcome})
-}
-
-func outputStaleCreate(ctx context.Context, cmd *cobra.Command, ref string, res staleCreateResult) error {
-	return outputOrLog(cmd, res, func() {
-		log.WithFunc("cmd.vm.reconcileStaleCreate").Infof(ctx, "%s: %s", ref, res.Outcome)
+	return outputOrLog(cmd, staleCreateResult{ID: id, Outcome: outcome}, func() {
+		log.WithFunc("cmd.vm.reconcileStaleCreate").Infof(ctx, "%s: %s", args[0], outcome)
 	})
 }

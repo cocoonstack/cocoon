@@ -26,17 +26,40 @@ type CreateRequest struct {
 	Bridge string
 }
 
-// CreateVM creates a VM without starting it and returns the backend that owns it.
-func CreateVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, hypervisor.Hypervisor, error) {
+func CreateVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, error) {
+	vm, _, err := createVM(ctx, conf, req)
+	return vm, err
+}
+
+// RunVM creates a VM, starts it and returns its record as read after the start.
+func RunVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, error) {
+	vm, hyper, err := createVM(ctx, conf, req)
+	if err != nil {
+		return nil, err
+	}
+	log.WithFunc("api.RunVM").Infof(ctx, "VM created: %s (name: %s)", vm.ID, vm.Config.Name)
+	if _, err = hyper.Start(ctx, []string{vm.ID}); err != nil {
+		return nil, fmt.Errorf("start VM %s: %w", vm.ID, err)
+	}
+	return refreshVM(ctx, hyper, vm), nil
+}
+
+// ResolveCreateImage completes and validates vmCfg for the typ backend and resolves its image, without reserving anything.
+func ResolveCreateImage(ctx context.Context, conf *config.Config, typ config.HypervisorType, vmCfg *types.VMConfig) ([]*types.StorageConfig, *types.BootConfig, error) {
+	_, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, typ, vmCfg)
+	return storageConfigs, bootCfg, err
+}
+
+func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, hypervisor.Hypervisor, error) {
 	if req.NICs < 0 {
 		return nil, nil, fmt.Errorf("--nics must be non-negative, got %d", req.NICs)
 	}
 	vmCfg := req.Config
-	owner, storageConfigs, bootCfg, err := ResolveCreateImage(ctx, conf, req.Hypervisor, vmCfg)
+	owner, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, req.Hypervisor, vmCfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	hyper, err := InitHypervisor(ctx, conf, req.Hypervisor)
+	hyper, err := initHypervisor(ctx, conf, req.Hypervisor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -70,15 +93,14 @@ func CreateVM(ctx context.Context, conf *config.Config, req CreateRequest) (*typ
 	return info, hyper, nil
 }
 
-// ResolveCreateImage completes and validates vmCfg for the typ backend and resolves its image, without reserving anything.
-func ResolveCreateImage(ctx context.Context, conf *config.Config, typ config.HypervisorType, vmCfg *types.VMConfig) (imagebackend.Images, []*types.StorageConfig, *types.BootConfig, error) {
+func resolveCreateImage(ctx context.Context, conf *config.Config, typ config.HypervisorType, vmCfg *types.VMConfig) (imagebackend.Images, []*types.StorageConfig, *types.BootConfig, error) {
 	if err := completeCreateConfig(vmCfg); err != nil {
 		return nil, nil, nil, err
 	}
 	if err := validateBackendFlags(typ, vmCfg); err != nil {
 		return nil, nil, nil, err
 	}
-	backends, err := InitImageBackends(ctx, conf)
+	backends, err := initImageBackends(ctx, conf)
 	if err != nil {
 		return nil, nil, nil, err
 	}

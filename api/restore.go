@@ -10,6 +10,7 @@ import (
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 type RestoreRequest struct {
@@ -29,11 +30,11 @@ func RestoreVM(ctx context.Context, conf *config.Config, req RestoreRequest) (*t
 		return restoreFromDir(ctx, conf, req)
 	}
 
-	hyper, vm, err := FindVM(ctx, conf, req.VM)
+	hyper, vm, err := findVM(ctx, conf, req.VM)
 	if err != nil {
 		return nil, fmt.Errorf("find VM %s: %w", req.VM, err)
 	}
-	snapBackend, err := InitSnapshot(ctx, conf)
+	snapBackend, err := initSnapshot(ctx, conf)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +61,7 @@ func RestoreVM(ctx context.Context, conf *config.Config, req RestoreRequest) (*t
 		return nil, fmt.Errorf("open snapshot: %w", err)
 	}
 	defer stream.Close() //nolint:errcheck
-	defer CloseOnCancel(ctx, stream)()
+	defer utils.CloseOnCancel(ctx, stream)()
 
 	return runRestore(ctx, conf, hyper, req.VM, fmt.Sprintf("snapshot %s", req.Snapshot), func() (*types.VM, error) {
 		return hyper.Restore(ctx, vm.ID, vmCfg, stream, snapInfo.ID)
@@ -72,7 +73,7 @@ func restoreFromDir(ctx context.Context, conf *config.Config, req RestoreRequest
 	if err != nil {
 		return nil, err
 	}
-	hyper, vm, err := FindVM(ctx, conf, req.VM)
+	hyper, vm, err := findVM(ctx, conf, req.VM)
 	if err != nil {
 		return nil, fmt.Errorf("find VM %s: %w", req.VM, err)
 	}

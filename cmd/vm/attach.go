@@ -1,8 +1,6 @@
 package vm
 
 import (
-	"context"
-
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
@@ -10,19 +8,15 @@ import (
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/extend/vfio"
-	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
 func (h Handler) FsAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs attach", fs.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	socket := cliutil.FlagStr(cmd, "socket")
 	tag := cliutil.FlagStr(cmd, "tag")
 	numQ := cliutil.FlagInt(cmd, "num-queues")
 	qSize := cliutil.FlagInt(cmd, "queue-size")
-	id, err := a.FsAttach(ctx, args[0], fs.Spec{Socket: socket, Tag: tag, NumQueues: numQ, QueueSize: qSize})
+	id, err := api.AttachFS(ctx, conf, args[0], fs.Spec{Socket: socket, Tag: tag, NumQueues: numQ, QueueSize: qSize})
 	if err != nil {
 		return err
 	}
@@ -32,12 +26,9 @@ func (h Handler) FsAttach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) FsDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs detach", fs.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	tag := cliutil.FlagStr(cmd, "tag")
-	if err := a.FsDetach(ctx, args[0], tag); err != nil {
+	if err := api.DetachFS(ctx, conf, args[0], tag); err != nil {
 		return err
 	}
 	return outputOrLog(cmd, map[string]string{"vm": args[0], "tag": tag}, func() {
@@ -46,13 +37,10 @@ func (h Handler) FsDetach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) DeviceAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device attach", vfio.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	pci := cliutil.FlagStr(cmd, "pci")
 	id := cliutil.FlagStr(cmd, "id")
-	deviceID, err := a.DeviceAttach(ctx, args[0], vfio.Spec{PCI: pci, ID: id})
+	deviceID, err := api.AttachDevice(ctx, conf, args[0], vfio.Spec{PCI: pci, ID: id})
 	if err != nil {
 		return err
 	}
@@ -62,21 +50,12 @@ func (h Handler) DeviceAttach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) DeviceDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device detach", vfio.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	id := cliutil.FlagStr(cmd, "id")
-	if err := a.DeviceDetach(ctx, args[0], id); err != nil {
+	if err := api.DetachDevice(ctx, conf, args[0], id); err != nil {
 		return err
 	}
 	return outputOrLog(cmd, map[string]string{"vm": args[0], "id": id}, func() {
 		log.WithFunc("cmd.vm.device.detach").Infof(ctx, "detached device id=%s vm=%s", id, args[0])
 	})
-}
-
-func (h Handler) resolveAttacher[A any](cmd *cobra.Command, args []string, op string, errUnsupported error) (context.Context, hypervisor.Hypervisor, A, error) {
-	ctx, conf := h.Init(cmd)
-	hyper, a, err := api.ResolveAttacher[A](ctx, conf, args[0], op, errUnsupported)
-	return ctx, hyper, a, err
 }

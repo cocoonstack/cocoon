@@ -12,7 +12,7 @@ func (h Handler) Reseed(cmd *cobra.Command, args []string) error {
 	ref := args[0]
 	regenMachineID := cliutil.FlagBool(cmd, "machine-id")
 
-	vm, err := h.resolveRunningVM(ctx, conf, "reseed", ref)
+	vm, err := api.RunningVM(ctx, conf, "reseed", ref)
 	if err != nil {
 		return err
 	}

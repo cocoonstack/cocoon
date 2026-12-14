@@ -24,10 +24,7 @@ func (h Handler) DiskAttach(cmd *cobra.Command, args []string) error {
 	if fromSnapshot != "" || fromDir != "" {
 		return h.diskAttachSnapshot(cmd, args, fromSnapshot, fromDir)
 	}
-	ctx, hyper, a, err := h.resolveAttacher[disk.Attacher](cmd, args, "disk attach", disk.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	path := cliutil.FlagStr(cmd, "path")
 	name := cliutil.FlagStr(cmd, "name")
 	readonly := cliutil.FlagBool(cmd, "readonly")
@@ -36,14 +33,11 @@ func (h Handler) DiskAttach(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	id, err := a.DiskAttach(ctx, args[0], disk.Spec{Path: path, Name: name, ReadOnly: readonly, DirectIO: directIO})
+	id, hints, err := api.AttachDisk(ctx, conf, args[0], disk.Spec{Path: path, Name: name, ReadOnly: readonly, DirectIO: directIO})
 	if err != nil {
 		return err
 	}
-	out := diskResult{VM: args[0], Name: name, ID: id}
-	if api.IsFirecracker(hyper.Type()) {
-		out.Hints = []string{api.PCIRescanHint}
-	}
+	out := diskResult{VM: args[0], Name: name, ID: id, Hints: hints}
 	return outputOrLog(cmd, out, func() {
 		log.WithFunc("cmd.vm.disk.attach").Infof(ctx, "attached disk name=%s id=%s vm=%s", name, id, args[0])
 		printGuestHints(out.Hints)
@@ -51,18 +45,13 @@ func (h Handler) DiskAttach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) DiskDetach(cmd *cobra.Command, args []string) error {
-	ctx, hyper, a, err := h.resolveAttacher[disk.Attacher](cmd, args, "disk detach", disk.ErrUnsupportedBackend)
+	ctx, conf := h.Init(cmd)
+	name := cliutil.FlagStr(cmd, "name")
+	hints, err := api.DetachDisk(ctx, conf, args[0], name)
 	if err != nil {
 		return err
 	}
-	name := cliutil.FlagStr(cmd, "name")
-	if err := a.DiskDetach(ctx, args[0], name); err != nil {
-		return err
-	}
-	out := diskResult{VM: args[0], Name: name}
-	if api.IsFirecracker(hyper.Type()) {
-		out.Hints = []string{pciDiskRemoveHint}
-	}
+	out := diskResult{VM: args[0], Name: name, Hints: hints}
 	return outputOrLog(cmd, out, func() {
 		log.WithFunc("cmd.vm.disk.detach").Infof(ctx, "detached disk name=%s vm=%s", name, args[0])
 		printGuestHints(out.Hints)

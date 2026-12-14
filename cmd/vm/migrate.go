@@ -16,12 +16,9 @@ func (h Handler) MigrateCapture(cmd *cobra.Command, args []string) error {
 	if req.Final && req.Series == "" {
 		return fmt.Errorf("--final needs --series: the baseline is never the last round")
 	}
-	ctx, _, m, err := h.resolveAttacher[hypervisor.Migrator](cmd, args, "migrate capture", hypervisor.ErrMigrateUnsupported)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.vm.migrate.capture")
-	round, err := m.MigrateCapture(ctx, args[0], req)
+	round, err := api.MigrateCapture(ctx, conf, args[0], req)
 	if err != nil {
 		return err
 	}
@@ -47,9 +44,6 @@ func (h Handler) MigrateReceive(cmd *cobra.Command, _ []string) error {
 }
 
 func (h Handler) MigrateAbort(cmd *cobra.Command, args []string) error {
-	ctx, _, m, err := h.resolveAttacher[hypervisor.Migrator](cmd, args, "migrate abort", hypervisor.ErrMigrateUnsupported)
-	if err != nil {
-		return err
-	}
-	return m.MigrateAbort(ctx, args[0], cliutil.FlagStr(cmd, "series"))
+	ctx, conf := h.Init(cmd)
+	return api.MigrateAbort(ctx, conf, args[0], cliutil.FlagStr(cmd, "series"))
 }
