@@ -1,4 +1,5 @@
-package core
+// Package api holds the backend wiring and the verbs of cocoon; the CLI in cmd is one caller.
+package api
 
 import (
 	"context"
@@ -44,15 +45,27 @@ type networkedHypervisor interface {
 	SetNetwork(hypervisor.VMNetwork)
 }
 
-func InitImageBackends(ctx context.Context, conf *config.Config) ([]imagebackend.Images, error) {
-	ociStore, cloudimgStore, err := InitImageBackendsForPull(ctx, conf)
+func InitAllHypervisors(ctx context.Context, conf *config.Config) ([]hypervisor.Hypervisor, error) {
+	result := make([]hypervisor.Hypervisor, 0, len(hypervisorFactories))
+	for _, f := range hypervisorFactories {
+		h, err := f.ctor(ctx, conf)
+		if err != nil {
+			return nil, fmt.Errorf("init hypervisor %s: %w", f.typ, err)
+		}
+		result = append(result, h)
+	}
+	return result, nil
+}
+
+func initImageBackends(ctx context.Context, conf *config.Config) ([]imagebackend.Images, error) {
+	ociStore, cloudimgStore, err := initImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return nil, err
 	}
 	return []imagebackend.Images{ociStore, cloudimgStore}, nil
 }
 
-func InitImageBackendsForPull(ctx context.Context, conf *config.Config) (*oci.OCI, *cloudimg.CloudImg, error) {
+func initImageBackendsForPull(ctx context.Context, conf *config.Config) (*oci.OCI, *cloudimg.CloudImg, error) {
 	store, err := MetaStore(conf)
 	if err != nil {
 		return nil, nil, err
@@ -71,7 +84,7 @@ func InitImageBackendsForPull(ctx context.Context, conf *config.Config) (*oci.OC
 	return ociStore, cloudimgStore, nil
 }
 
-func InitHypervisor(ctx context.Context, conf *config.Config, typ config.HypervisorType) (hypervisor.Hypervisor, error) {
+func initHypervisor(ctx context.Context, conf *config.Config, typ config.HypervisorType) (hypervisor.Hypervisor, error) {
 	i := slices.IndexFunc(hypervisorFactories, func(f hypervisorFactory) bool { return f.typ == typ })
 	if i < 0 {
 		return nil, fmt.Errorf("unknown hypervisor type: %s", typ)
@@ -83,19 +96,22 @@ func InitHypervisor(ctx context.Context, conf *config.Config, typ config.Hypervi
 	return h, nil
 }
 
-func InitAllHypervisors(ctx context.Context, conf *config.Config) ([]hypervisor.Hypervisor, error) {
-	result := make([]hypervisor.Hypervisor, 0, len(hypervisorFactories))
-	for _, f := range hypervisorFactories {
-		h, err := f.ctor(ctx, conf)
-		if err != nil {
-			return nil, fmt.Errorf("init hypervisor %s: %w", f.typ, err)
-		}
-		result = append(result, h)
+func initSnapshot(ctx context.Context, conf *config.Config, opts ...localfile.Option) (snapshot.Snapshot, error) {
+	store, err := MetaStore(conf)
+	if err != nil {
+		return nil, err
 	}
-	return result, nil
+	opts = append(opts, localfile.WithBlobPinner(func(ctx context.Context, blobIDs map[string]struct{}) (func(), error) {
+		return pinEnvelopeBlobs(ctx, conf, blobIDs)
+	}))
+	s, err := localfile.New(conf, meteringRecorder(ctx, conf), store, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("init snapshot backend: %w", err)
+	}
+	return s, nil
 }
 
-func InitNetwork(conf *config.Config) (*cni.CNI, error) {
+func initCNI(conf *config.Config) (*cni.CNI, error) {
 	store, err := MetaStore(conf)
 	if err != nil {
 		return nil, err
@@ -107,7 +123,7 @@ func InitNetwork(conf *config.Config) (*cni.CNI, error) {
 	return p, nil
 }
 
-func InitBridgeNetwork(conf *config.Config, bridgeDev string) (network.Network, error) {
+func initBridge(conf *config.Config, bridgeDev string) (network.Network, error) {
 	p, err := bridgenet.New(conf, bridgeDev)
 	if err != nil {
 		return nil, fmt.Errorf("init bridge network: %w", err)
@@ -115,27 +131,27 @@ func InitBridgeNetwork(conf *config.Config, bridgeDev string) (network.Network, 
 	return p, nil
 }
 
-func InitSnapshot(ctx context.Context, conf *config.Config, opts ...localfile.Option) (snapshot.Snapshot, error) {
-	store, err := MetaStore(conf)
-	if err != nil {
-		return nil, err
+func wireHypervisor[H networkedHypervisor](newFn func(*config.Config, metering.Recorder, meta.Store) (H, error)) hypervisorCtor {
+	return func(ctx context.Context, c *config.Config) (hypervisor.Hypervisor, error) {
+		store, err := MetaStore(c)
+		if err != nil {
+			return nil, err
+		}
+		h, err := newFn(c, meteringRecorder(ctx, c), store)
+		if err != nil {
+			return nil, err
+		}
+		h.SetNetwork(networkSeam(c))
+		return h, nil
 	}
-	opts = append(opts, localfile.WithBlobPinner(func(ctx context.Context, blobIDs map[string]struct{}) (func(), error) {
-		return PinEnvelopeBlobs(ctx, conf, blobIDs)
-	}))
-	s, err := localfile.New(conf, MeteringRecorder(ctx, conf), store, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("init snapshot backend: %w", err)
-	}
-	return s, nil
 }
 
-// PinEnvelopeBlobs locks envelope-sourced blob pins on the owning backend, skipping digests with no local blob.
-func PinEnvelopeBlobs(ctx context.Context, conf *config.Config, blobIDs map[string]struct{}) (func(), error) {
+// pinEnvelopeBlobs locks envelope-sourced blob pins on the owning backend, skipping digests with no local blob.
+func pinEnvelopeBlobs(ctx context.Context, conf *config.Config, blobIDs map[string]struct{}) (func(), error) {
 	if len(blobIDs) == 0 {
 		return func() {}, nil
 	}
-	ociStore, cloudimgStore, err := InitImageBackendsForPull(ctx, conf)
+	ociStore, cloudimgStore, err := initImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return nil, err
 	}
@@ -158,21 +174,6 @@ func PinEnvelopeBlobs(ctx context.Context, conf *config.Config, blobIDs map[stri
 		return nil, err
 	}
 	return func() { releaseOCI(); releaseCloudimg() }, nil
-}
-
-func wireHypervisor[H networkedHypervisor](newFn func(*config.Config, metering.Recorder, meta.Store) (H, error)) hypervisorCtor {
-	return func(ctx context.Context, c *config.Config) (hypervisor.Hypervisor, error) {
-		store, err := MetaStore(c)
-		if err != nil {
-			return nil, err
-		}
-		h, err := newFn(c, MeteringRecorder(ctx, c), store)
-		if err != nil {
-			return nil, err
-		}
-		h.SetNetwork(NetworkSeam(c))
-		return h, nil
-	}
 }
 
 // pinnedElsewhere unions VM and snapshot blob pins for image GC's under-lock recheck.
@@ -204,7 +205,7 @@ func blobPinners(ctx context.Context, conf *config.Config) ([]blobPinner, error)
 	if err != nil {
 		return nil, err
 	}
-	snapBackend, err := InitSnapshot(ctx, conf)
+	snapBackend, err := initSnapshot(ctx, conf)
 	if err != nil {
 		return nil, err
 	}

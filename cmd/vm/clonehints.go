@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -42,7 +43,7 @@ func printPostCloneHints(vm *types.VM) {
 		fmt.Println("  echo 3 > /proc/sys/vm/drop_caches")
 	}
 
-	if isFirecracker(vm.Hypervisor) {
+	if api.IsFirecracker(vm.Hypervisor) {
 		printFCMACHints(vm.NetworkConfigs)
 	}
 

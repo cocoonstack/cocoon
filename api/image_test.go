@@ -1,7 +1,8 @@
-package core
+package api
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -9,6 +10,27 @@ import (
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
 )
+
+func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
+	backends := []imagebackend.Images{&fakeImageBackend{typ: "oci"}, &fakeImageBackend{typ: "cloudimg"}}
+	_, _, err := resolveImageOwner(t.Context(), backends, "ghost")
+	if want := `image "ghost": not found in any backend`; !errors.Is(err, imagebackend.ErrNotFound) || err.Error() != want {
+		t.Fatalf("resolveImageOwner = %v, want ErrNotFound with %q", err, want)
+	}
+}
+
+func TestDeleteImagesReturnsWhatItDeletedBeforeAnError(t *testing.T) {
+	byRef := func(ref string) map[string]*types.Image { return map[string]*types.Image{ref: {ID: ref}} }
+	oci := &fakeImageBackend{typ: "oci", inspectByRef: byRef("a")}
+	cloudimg := &fakeImageBackend{typ: "cloudimg", inspectByRef: byRef("b"), deleteErr: errors.New("disk full")}
+	deleted, err := deleteImages(t.Context(), []imagebackend.Images{oci, cloudimg}, []string{"b", "a"})
+	if err == nil || err.Error() != "delete cloudimg: disk full" {
+		t.Fatalf("err = %v, want the cloudimg failure", err)
+	}
+	if !slices.Equal(deleted, []string{"a"}) {
+		t.Errorf("deleted = %v, want a, which is gone", deleted)
+	}
+}
 
 func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
 	const (
@@ -43,7 +65,7 @@ func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: types.ImageTypeCloudImg}
-			EnsureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg)
+			ensureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg)
 			if len(f.pullRefs) != 1 {
 				t.Fatalf("Pull invocations = %d, want 1", len(f.pullRefs))
 			}
@@ -74,7 +96,7 @@ func TestEnsureImage_PullsOnlyGoodShape(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: tt.imageType}
-			EnsureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType})
+			ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType})
 			var want []string
 			if tt.wantPull {
 				want = []string{tt.image}
@@ -94,7 +116,7 @@ func TestEnsureImage_SkipsPullWhenDigestLocal(t *testing.T) {
 			digest: {ID: digest, Name: "win11", Type: types.ImageTypeCloudImg},
 		},
 	}
-	EnsureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
+	ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
 		Image:       "https://epoch.example/dl/simular/win11",
 		ImageDigest: digest,
 		ImageType:   types.ImageTypeCloudImg,
@@ -110,6 +132,7 @@ type fakeImageBackend struct {
 	inspectByRef map[string]*types.Image
 	pullRefs     []string
 	pullForce    []bool
+	deleteErr    error
 }
 
 func (f *fakeImageBackend) Type() string { return f.typ }
@@ -118,6 +141,10 @@ func (f *fakeImageBackend) Pull(_ context.Context, ref string, force bool, _ pro
 	f.pullRefs = append(f.pullRefs, ref)
 	f.pullForce = append(f.pullForce, force)
 	return nil
+}
+
+func (f *fakeImageBackend) Delete(_ context.Context, refs []string) ([]string, error) {
+	return refs, f.deleteErr
 }
 
 func (f *fakeImageBackend) Inspect(_ context.Context, ref string) (*types.Image, error) {

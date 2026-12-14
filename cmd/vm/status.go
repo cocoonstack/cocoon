@@ -16,18 +16,16 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cgroup"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
 
 type vmEvent struct {
-	Event string   `json:"event"`
-	VM    vmOutput `json:"vm"`
+	Event string     `json:"event"`
+	VM    api.VMView `json:"vm"`
 }
 
 type vmSnapshot struct {
@@ -37,7 +35,7 @@ type vmSnapshot struct {
 }
 
 type eventEmitter struct {
-	emit func(event string, snap vmSnapshot, vm vmOutput)
+	emit func(event string, snap vmSnapshot, vm api.VMView)
 	end  func()
 }
 
@@ -58,33 +56,33 @@ func (h Handler) Status(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--watch redraws a table; use --event for a JSON stream")
 	}
 
-	hypers, hyperErr := cmdcore.InitAllHypervisors(ctx, conf)
-	if hyperErr != nil {
-		return hyperErr
+	list, err := api.VMLister(ctx, conf)
+	if err != nil {
+		return err
 	}
 
 	if !eventMode && !watchMode {
-		return statusOnce(ctx, hypers, args, format, conf.CgroupParentDir())
+		return statusOnce(ctx, list, args, format, conf.CgroupParentDir())
 	}
 
-	watchCh := metaEvents(ctx, conf)
+	watchCh := api.MetaEvents(ctx, conf)
 	ticker := time.Tick(time.Duration(interval) * time.Second)
 
 	if eventMode {
 		if format == cliutil.FormatJSON {
-			statusEventLoopJSON(ctx, hypers, args, watchCh, ticker)
+			statusEventLoopJSON(ctx, list, args, watchCh, ticker)
 		} else {
-			statusEventLoop(ctx, hypers, args, watchCh, ticker)
+			statusEventLoop(ctx, list, args, watchCh, ticker)
 		}
 	} else {
 		isTTY := term.IsTerminal(os.Stdout.Fd())
-		statusRefreshLoop(ctx, hypers, args, watchCh, ticker, isTTY, conf.CgroupParentDir())
+		statusRefreshLoop(ctx, list, args, watchCh, ticker, isTTY, conf.CgroupParentDir())
 	}
 	return nil
 }
 
-func statusOnce(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, format, scopeDir string) error {
-	vms, err := cmdcore.ListAllVMs(ctx, hypers)
+func statusOnce(ctx context.Context, list api.VMListFunc, filters []string, format, scopeDir string) error {
+	vms, err := list(ctx)
 	if err != nil {
 		return err
 	}
@@ -95,9 +93,9 @@ func statusOnce(ctx context.Context, hypers []hypervisor.Hypervisor, filters []s
 
 func renderVMList(vms []*types.VM, format, scopeDir string, stale map[string]bool) error {
 	if format == cliutil.FormatJSON {
-		items := make([]vmOutput, len(vms))
+		items := make([]api.VMView, len(vms))
 		for i, vm := range vms {
-			items[i] = vmOutput{VM: vm, Stale: stale[vm.ID]}
+			items[i] = api.VMView{VM: vm, Stale: stale[vm.ID]}
 		}
 		return cliutil.OutputJSON(items)
 	}
@@ -110,23 +108,10 @@ func renderVMList(vms []*types.VM, format, scopeDir string, stale map[string]boo
 	})
 }
 
-// metaEvents returns nil when the store has no event channel; callers fall back to the ticker.
-func metaEvents(ctx context.Context, conf *config.Config) <-chan struct{} {
-	store, err := cmdcore.MetaStore(conf)
-	if err != nil {
-		return nil
-	}
-	ch, _, err := store.Events(ctx)
-	if err != nil {
-		return nil
-	}
-	return ch
-}
-
 // Warn on list errors so a failed tick does not stop the loop.
-func runLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]*types.VM)) {
+func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]*types.VM)) {
 	poll := func() {
-		vms, err := cmdcore.ListAllVMs(ctx, hypers)
+		vms, err := list(ctx)
 		if err != nil {
 			log.WithFunc("cmd.vm.runLoop").Warnf(ctx, "list: %v", err)
 			return
@@ -148,8 +133,8 @@ func runLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []stri
 	}
 }
 
-func statusRefreshLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, isTTY bool, scopeDir string) {
-	runLoop(ctx, hypers, filters, watchCh, tick, func(vms []*types.VM) {
+func statusRefreshLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, isTTY bool, scopeDir string) {
+	runLoop(ctx, list, filters, watchCh, tick, func(vms []*types.VM) {
 		stale := reconcileVMStates(vms)
 		if isTTY {
 			fmt.Print("\033[H\033[2J")
@@ -161,37 +146,37 @@ func statusRefreshLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filt
 	})
 }
 
-func statusEventLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time) {
+func statusEventLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "EVENT\tID\tNAME\tSTATE\tCPU\tMEMORY\tIP\tIMAGE") //nolint:errcheck
-	statusEventDiffLoop(ctx, hypers, filters, watchCh, tick, eventEmitter{
-		emit: func(event string, snap vmSnapshot, _ vmOutput) { printEventRow(w, event, snap) },
+	statusEventDiffLoop(ctx, list, filters, watchCh, tick, eventEmitter{
+		emit: func(event string, snap vmSnapshot, _ api.VMView) { printEventRow(w, event, snap) },
 		end:  func() { _ = w.Flush() },
 	})
 }
 
-func statusEventLoopJSON(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time) {
+func statusEventLoopJSON(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time) {
 	enc := jsontext.NewEncoder(os.Stdout)
-	statusEventDiffLoop(ctx, hypers, filters, watchCh, tick, eventEmitter{
-		emit: func(event string, _ vmSnapshot, vm vmOutput) {
+	statusEventDiffLoop(ctx, list, filters, watchCh, tick, eventEmitter{
+		emit: func(event string, _ vmSnapshot, vm api.VMView) {
 			_ = json.MarshalEncode(enc, vmEvent{Event: event, VM: vm}, json.Deterministic(true))
 		},
 	})
 }
 
-func statusEventDiffLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, emitter eventEmitter) {
+func statusEventDiffLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, emitter eventEmitter) {
 	type entry struct {
 		snap vmSnapshot
-		vm   vmOutput
+		vm   api.VMView
 	}
 	prev := map[string]entry{}
-	runLoop(ctx, hypers, filters, watchCh, tick, func(vms []*types.VM) {
+	runLoop(ctx, list, filters, watchCh, tick, func(vms []*types.VM) {
 		curr := make(map[string]entry, len(vms))
 		for _, vm := range vms {
-			state, isStale := cmdcore.ReconcileState(vm)
+			state, isStale := api.ReconcileState(vm)
 			vmCopy := *vm
 			vmCopy.State = state
-			curr[vm.ID] = entry{snap: takeSnapshot(vm, stateLabel(state, isStale)), vm: vmOutput{VM: &vmCopy, Stale: isStale}}
+			curr[vm.ID] = entry{snap: takeSnapshot(vm, stateLabel(state, isStale)), vm: api.VMView{VM: &vmCopy, Stale: isStale}}
 		}
 		for id, e := range curr {
 			old, existed := prev[id]
@@ -257,7 +242,7 @@ func matchesFilter(vm *types.VM, filters []string) bool {
 func reconcileVMStates(vms []*types.VM) map[string]bool {
 	stale := make(map[string]bool, len(vms))
 	for _, vm := range vms {
-		vm.State, stale[vm.ID] = cmdcore.ReconcileState(vm)
+		vm.State, stale[vm.ID] = api.ReconcileState(vm)
 	}
 	return stale
 }

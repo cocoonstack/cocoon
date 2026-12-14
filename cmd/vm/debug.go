@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
@@ -21,7 +22,11 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
 	typ := hypervisorFromFlags(cmd, conf)
-	_, vmCfg, storageConfigs, boot, err := resolveCreateImage(ctx, cmd, conf, typ, args[0])
+	vmCfg, err := vmConfigFromFlags(cmd, args[0])
+	if err != nil {
+		return err
+	}
+	storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return err
 	}

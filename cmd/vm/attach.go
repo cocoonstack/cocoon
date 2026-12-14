@@ -1,92 +1,51 @@
 package vm
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/extend/vfio"
-	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
 func (h Handler) FsAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs attach", fs.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	socket := cliutil.FlagStr(cmd, "socket")
 	tag := cliutil.FlagStr(cmd, "tag")
 	numQ := cliutil.FlagInt(cmd, "num-queues")
 	qSize := cliutil.FlagInt(cmd, "queue-size")
-	id, err := a.FsAttach(ctx, args[0], fs.Spec{Socket: socket, Tag: tag, NumQueues: numQ, QueueSize: qSize})
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, map[string]string{"vm": args[0], "tag": tag, "id": id}, func() {
+	id, err := api.AttachFS(ctx, conf, args[0], fs.Spec{Socket: socket, Tag: tag, NumQueues: numQ, QueueSize: qSize})
+	return outputOrLog(cmd, map[string]string{"vm": args[0], "tag": tag, "id": id}, err, func() {
 		log.WithFunc("cmd.vm.fs.attach").Infof(ctx, "attached fs tag=%s id=%s vm=%s", tag, id, args[0])
 	})
 }
 
 func (h Handler) FsDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs detach", fs.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	tag := cliutil.FlagStr(cmd, "tag")
-	if err := a.FsDetach(ctx, args[0], tag); err != nil {
-		return err
-	}
-	return outputOrLog(cmd, map[string]string{"vm": args[0], "tag": tag}, func() {
+	err := api.DetachFS(ctx, conf, args[0], tag)
+	return outputOrLog(cmd, map[string]string{"vm": args[0], "tag": tag}, err, func() {
 		log.WithFunc("cmd.vm.fs.detach").Infof(ctx, "detached fs tag=%s vm=%s", tag, args[0])
 	})
 }
 
 func (h Handler) DeviceAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device attach", vfio.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	pci := cliutil.FlagStr(cmd, "pci")
 	id := cliutil.FlagStr(cmd, "id")
-	deviceID, err := a.DeviceAttach(ctx, args[0], vfio.Spec{PCI: pci, ID: id})
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, map[string]string{"vm": args[0], "pci": pci, "id": deviceID}, func() {
+	deviceID, err := api.AttachDevice(ctx, conf, args[0], vfio.Spec{PCI: pci, ID: id})
+	return outputOrLog(cmd, map[string]string{"vm": args[0], "pci": pci, "id": deviceID}, err, func() {
 		log.WithFunc("cmd.vm.device.attach").Infof(ctx, "attached device pci=%s id=%s vm=%s", pci, deviceID, args[0])
 	})
 }
 
 func (h Handler) DeviceDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device detach", vfio.ErrUnsupportedBackend)
-	if err != nil {
-		return err
-	}
+	ctx, conf := h.Init(cmd)
 	id := cliutil.FlagStr(cmd, "id")
-	if err := a.DeviceDetach(ctx, args[0], id); err != nil {
-		return err
-	}
-	return outputOrLog(cmd, map[string]string{"vm": args[0], "id": id}, func() {
+	err := api.DetachDevice(ctx, conf, args[0], id)
+	return outputOrLog(cmd, map[string]string{"vm": args[0], "id": id}, err, func() {
 		log.WithFunc("cmd.vm.device.detach").Infof(ctx, "detached device id=%s vm=%s", id, args[0])
 	})
-}
-
-func (h Handler) resolveAttacher[A any](cmd *cobra.Command, args []string, op string, errUnsupported error) (context.Context, *config.Config, hypervisor.Hypervisor, A, error) {
-	var zero A
-	ctx, conf := h.Init(cmd)
-	hyper, _, err := cmdcore.FindVM(ctx, conf, args[0])
-	if err != nil {
-		return ctx, conf, nil, zero, fmt.Errorf("%s: %w", op, err)
-	}
-	a, ok := hyper.(A)
-	if !ok {
-		return ctx, conf, hyper, zero, fmt.Errorf("%s: backend %s: %w", op, hyper.Type(), errUnsupported)
-	}
-	return ctx, conf, hyper, a, nil
 }

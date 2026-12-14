@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -13,23 +13,23 @@ import (
 	"github.com/cocoonstack/cocoon/snapshot/localfile"
 )
 
-// NewGCOrchestrator registers every collector; both hypervisor backends join so a sweep protects blobs pinned by either.
-func NewGCOrchestrator(ctx context.Context, conf *config.Config, snapOpts ...localfile.Option) (*gc.Orchestrator, error) {
-	backends, err := InitImageBackends(ctx, conf)
+// RunGC runs one sweep of every collector; both hypervisor backends join so a sweep protects blobs pinned by either.
+func RunGC(ctx context.Context, conf *config.Config, snapOpts ...localfile.Option) error {
+	backends, err := initImageBackends(ctx, conf)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	netProvider, err := InitNetwork(conf)
+	netProvider, err := initCNI(conf)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	snapBackend, err := InitSnapshot(ctx, conf, snapOpts...)
+	snapBackend, err := initSnapshot(ctx, conf, snapOpts...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	hypers, err := InitAllHypervisors(ctx, conf)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	o := gc.New()
@@ -45,7 +45,7 @@ func NewGCOrchestrator(ctx context.Context, conf *config.Config, snapOpts ...loc
 	o.Register(bridge.GCModule(conf.BridgeTAPPrefix(), inUse))
 	o.Register(vmlock.GCModule(conf.RootDir))
 	snapBackend.RegisterGC(o)
-	return o, nil
+	return o.Run(ctx)
 }
 
 func vmInUse(hypers []hypervisor.Hypervisor) network.VMInUse {

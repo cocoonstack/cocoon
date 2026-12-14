@@ -31,7 +31,11 @@ type Config struct {
 	// PCI boots a Firecracker VM on the virtio-pci transport (device hot-plug prerequisite).
 	PCI bool `json:"pci,omitzero"`
 
-	// Raw cgroup v2 CPU knobs; zero derives the Guaranteed-at-N defaults from CPU (CPUSetCPUs empty = no placement).
+	CgroupKnobs
+}
+
+// CgroupKnobs are the raw cgroup v2 CPU knobs; zero derives the Guaranteed-at-N defaults from CPU (CPUSetCPUs empty = no placement).
+type CgroupKnobs struct {
 	CPUWeight   int    `json:"cpu_weight,omitzero"`
 	CPUQuotaUs  int64  `json:"cpu_quota_us,omitzero"`
 	CPUPeriodUs int64  `json:"cpu_period_us,omitzero"`

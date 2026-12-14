@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -131,6 +132,10 @@ func DoJSONOnce(ctx context.Context, hc *http.Client, method, url, kind string, 
 		return nil, fmt.Errorf("marshal %s: %w", kind, err)
 	}
 	return DoAPI(ctx, hc, method, url, body, successCodes...)
+}
+
+func IsURL(ref string) bool {
+	return strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://")
 }
 
 // isRetryable returns true for transient errors (connection failures, 5xx, 429).

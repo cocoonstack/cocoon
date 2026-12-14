@@ -8,10 +8,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	imagebackend "github.com/cocoonstack/cocoon/images"
-	"github.com/cocoonstack/cocoon/types"
 )
 
 func (h Handler) List(cmd *cobra.Command, _ []string) error {
@@ -20,18 +18,9 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	ctx, conf := h.Init(cmd)
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
+	all, err := api.ListImages(ctx, conf)
 	if err != nil {
 		return err
-	}
-
-	var all []*types.Image
-	for _, b := range backends {
-		imgs, err := b.List(ctx)
-		if err != nil {
-			return fmt.Errorf("list %s: %w", b.Type(), err)
-		}
-		all = append(all, imgs...)
 	}
 	if len(all) == 0 && format != cliutil.FormatJSON {
 		fmt.Println("No images found.")
@@ -53,33 +42,14 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.images.rm")
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
+	deleted, err := api.DeleteImages(ctx, conf, args)
+	for _, ref := range deleted {
+		logger.Infof(ctx, "deleted: %s", ref)
+	}
 	if err != nil {
 		return err
 	}
-
-	// Resolve each ref to its owning backend so a name shared across OCI+cloudimg doesn't delete both.
-	refsByBackend := map[imagebackend.Images][]string{}
-	for _, ref := range args {
-		owner, _, resolveErr := cmdcore.ResolveImageOwner(ctx, backends, ref)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		refsByBackend[owner] = append(refsByBackend[owner], ref)
-	}
-
-	total := 0
-	for backend, refs := range refsByBackend {
-		deleted, err := backend.Delete(ctx, refs)
-		if err != nil {
-			return fmt.Errorf("delete %s: %w", backend.Type(), err)
-		}
-		for _, ref := range deleted {
-			logger.Infof(ctx, "deleted: %s", ref)
-		}
-		total += len(deleted)
-	}
-	if total == 0 {
+	if len(deleted) == 0 {
 		logger.Info(ctx, "no matching images found")
 	}
 	return nil
@@ -87,15 +57,5 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
-	if err != nil {
-		return err
-	}
-
-	// Resolve owning backend first so cross-backend name collisions surface as ErrAmbiguous instead of iteration-order luck.
-	_, img, err := cmdcore.ResolveImageOwner(ctx, backends, args[0])
-	if err != nil {
-		return err
-	}
-	return cliutil.OutputJSON(img)
+	return cliutil.OutputJSONResult(api.InspectImage(ctx, conf, args[0]))
 }

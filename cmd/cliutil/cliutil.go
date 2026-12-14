@@ -1,4 +1,4 @@
-// Package cliutil holds the flag and table/JSON output helpers the cocoon subcommands share.
+// Package cliutil holds the handler base and the flag and table/JSON output helpers the cocoon subcommands share.
 package cliutil
 
 import (
@@ -7,12 +7,12 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"os"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -23,6 +23,14 @@ const (
 
 // TableFunc renders the table body; the writer is flushed by the caller.
 type TableFunc func(w *tabwriter.Writer)
+
+type BaseHandler struct {
+	ConfProvider func() *config.Config
+}
+
+func (h BaseHandler) Init(cmd *cobra.Command) (context.Context, *config.Config) {
+	return CommandContext(cmd), h.ConfProvider()
+}
 
 type outputFlag string
 
@@ -77,6 +85,13 @@ func OutputJSON(v any) error {
 	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  ")), v, json.Deterministic(true))
 }
 
+func OutputJSONResult(v any, err error) error {
+	if err != nil {
+		return err
+	}
+	return OutputJSON(v)
+}
+
 func OutputFormatted(cmd *cobra.Command, data any, tableFn TableFunc) error {
 	return OutputFormattedStr(FlagStr(cmd, "format"), data, tableFn)
 }
@@ -122,10 +137,6 @@ func FlagSize(cmd *cobra.Command, name string) (int64, error) {
 func FlagStrings(cmd *cobra.Command, name string) []string {
 	v, _ := cmd.Flags().GetStringArray(name)
 	return v
-}
-
-func IsURL(ref string) bool {
-	return strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://")
 }
 
 func validateFormat(format string) error {
