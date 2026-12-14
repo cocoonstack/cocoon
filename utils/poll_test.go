@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestWaitFor_ImmediateSuccess(t *testing.T) {
+func TestWaitForImmediateSuccess(t *testing.T) {
 	err := WaitFor(t.Context(), time.Second, 10*time.Millisecond, func() (bool, error) {
 		return true, nil
 	})
@@ -17,7 +17,7 @@ func TestWaitFor_ImmediateSuccess(t *testing.T) {
 	}
 }
 
-func TestWaitFor_EventualSuccess(t *testing.T) {
+func TestWaitForEventualSuccess(t *testing.T) {
 	calls := 0
 	err := WaitFor(t.Context(), time.Second, 10*time.Millisecond, func() (bool, error) {
 		calls++
@@ -31,7 +31,7 @@ func TestWaitFor_EventualSuccess(t *testing.T) {
 	}
 }
 
-func TestWaitFor_Timeout(t *testing.T) {
+func TestWaitForTimeout(t *testing.T) {
 	err := WaitFor(t.Context(), 100*time.Millisecond, 10*time.Millisecond, func() (bool, error) {
 		return false, nil
 	})
@@ -43,7 +43,7 @@ func TestWaitFor_Timeout(t *testing.T) {
 	}
 }
 
-func TestWaitFor_CheckError(t *testing.T) {
+func TestWaitForCheckError(t *testing.T) {
 	sentinel := errors.New("check failed")
 	err := WaitFor(t.Context(), time.Second, 10*time.Millisecond, func() (bool, error) {
 		return false, sentinel
@@ -53,7 +53,7 @@ func TestWaitFor_CheckError(t *testing.T) {
 	}
 }
 
-func TestWaitFor_ContextCanceled(t *testing.T) {
+func TestWaitForContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -65,7 +65,7 @@ func TestWaitFor_ContextCanceled(t *testing.T) {
 	}
 }
 
-func TestWaitFor_ContextDeadlineExceeded(t *testing.T) {
+func TestWaitForContextDeadlineExceeded(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 

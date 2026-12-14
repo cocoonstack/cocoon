@@ -2,6 +2,7 @@ package hypervisor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,7 +76,7 @@ func TestSweepStaleCaptureDirsReclaimsAgedStaging(t *testing.T) {
 	for _, err := range b.sweepStaleCaptureDirs(t.Context(), []string{oldRunDir}) {
 		t.Fatalf("sweep: %v", err)
 	}
-	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("aged staging must be reclaimed")
 	}
 }

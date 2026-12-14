@@ -1,6 +1,7 @@
 package vmlock
 
 import (
+	"errors"
 	"os"
 	"testing"
 )
@@ -45,7 +46,7 @@ func TestGCModuleSweepsOnlyUnknownUnheldLocks(t *testing.T) {
 	if _, err := os.Stat(Path(root, "held")); err != nil {
 		t.Error("a held lock file was swept")
 	}
-	if _, err := os.Stat(Path(root, "stale")); !os.IsNotExist(err) {
+	if _, err := os.Stat(Path(root, "stale")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stale lock file survived the sweep: %v", err)
 	}
 }
@@ -66,7 +67,7 @@ func TestOpsLockUnlinksOnRelease(t *testing.T) {
 	if err := l.Unlock(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(Path(root, "vm1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(Path(root, "vm1")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("lock file survived release: %v", err)
 	}
 }

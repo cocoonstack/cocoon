@@ -2,8 +2,6 @@ package api
 
 import (
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -39,7 +37,7 @@ func TestReadHybridVsockReply(t *testing.T) {
 	}
 }
 
-func TestDialHybridVsock_ConnectHandshake(t *testing.T) {
+func TestDialHybridVsockConnectHandshake(t *testing.T) {
 	sockPath := shortSockPath(t, "vsock.uds")
 
 	ln, err := net.Listen("unix", sockPath)
@@ -90,14 +88,4 @@ func TestDialHybridVsock_ConnectHandshake(t *testing.T) {
 			<-done
 		})
 	}
-}
-
-func shortSockPath(t *testing.T, name string) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "cocoon-")
-	if err != nil {
-		t.Fatalf("temp dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, name)
 }

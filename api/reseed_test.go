@@ -20,21 +20,21 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func TestSignalReseed_SkipsWindows(t *testing.T) {
+func TestSignalReseedSkipsWindows(t *testing.T) {
 	vm := &types.VM{ID: "vm1", Config: types.VMConfig{Windows: true}, VsockSocket: "/tmp/whatever.sock"}
 	if signalReseed(t.Context(), vm, true) {
 		t.Error("attempted reseed on a Windows guest, want skip")
 	}
 }
 
-func TestSignalReseed_SkipsNoVsock(t *testing.T) {
+func TestSignalReseedSkipsNoVsock(t *testing.T) {
 	vm := &types.VM{ID: "vm1"}
 	if signalReseed(t.Context(), vm, true) {
 		t.Error("attempted reseed with no vsock, want skip")
 	}
 }
 
-func TestReseedVM_NoVsock(t *testing.T) {
+func TestReseedVMNoVsock(t *testing.T) {
 	vm := &types.VM{ID: "vm1"}
 	err := ReseedVM(t.Context(), vm, false)
 	if !errors.Is(err, ErrVsockNotConfigured) {
@@ -42,7 +42,7 @@ func TestReseedVM_NoVsock(t *testing.T) {
 	}
 }
 
-func TestReseedVM_CtxCanceled(t *testing.T) {
+func TestReseedVMCtxCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	vm := &types.VM{ID: "vm1", VsockSocket: "/tmp/does-not-matter.sock"}
@@ -51,7 +51,7 @@ func TestReseedVM_CtxCanceled(t *testing.T) {
 	}
 }
 
-func TestReseedVM_AgentRejectionNotRetried(t *testing.T) {
+func TestReseedVMAgentRejectionNotRetried(t *testing.T) {
 	sock := shortSockPath(t, "s.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {

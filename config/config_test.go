@@ -62,7 +62,7 @@ func TestDNSServers(t *testing.T) {
 	}
 }
 
-func TestValidate_NetScope(t *testing.T) {
+func TestValidateNetScope(t *testing.T) {
 	for _, tt := range []struct {
 		scope string
 		ok    bool
@@ -100,7 +100,7 @@ func TestScopeFamilies(t *testing.T) {
 	}
 }
 
-func TestValidate_MetaBackend(t *testing.T) {
+func TestValidateMetaBackend(t *testing.T) {
 	for _, tt := range []struct {
 		backend string
 		ok      bool

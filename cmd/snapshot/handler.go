@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -69,7 +70,7 @@ func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	return cliutil.OutputJSONResult(api.InspectSnapshot(ctx, conf, args[0]))
 }
 
-func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
+func (h Handler) Export(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.export")
 	ref := args[0]
@@ -79,7 +80,7 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 
 	if toDir != "" {
 		logger.Infof(ctx, "exporting to dir %s ...", toDir)
-		if err = api.ExportSnapshotToDir(ctx, conf, ref, toDir); err != nil {
+		if err := api.ExportSnapshotToDir(ctx, conf, ref, toDir); err != nil {
 			return err
 		}
 		logger.Infof(ctx, "exported: %s", toDir)
@@ -113,24 +114,7 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 		output = base + ext
 	}
 
-	f, err := os.Create(output) //nolint:gosec
-	if err != nil {
-		return fmt.Errorf("create output file: %w", err)
-	}
-	defer func() {
-		if err = errors.Join(err, f.Close()); err != nil {
-			os.Remove(output) //nolint:errcheck,gosec
-		}
-	}()
-
-	logger.Infof(ctx, "exporting to %s ...", output)
-
-	if _, err = io.Copy(f, stream); err != nil {
-		return fmt.Errorf("write archive: %w", err)
-	}
-
-	logger.Infof(ctx, "exported: %s", output)
-	return nil
+	return writeArchive(ctx, output, stream)
 }
 
 func (h Handler) Import(cmd *cobra.Command, args []string) error {
@@ -178,6 +162,27 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	if len(deleted) == 0 {
 		logger.Info(ctx, "no snapshots deleted")
 	}
+	return nil
+}
+
+func writeArchive(ctx context.Context, output string, stream io.Reader) (err error) {
+	info, statErr := os.Lstat(output)
+	special := statErr == nil && !info.Mode().IsRegular()
+	f, err := os.Create(output) //nolint:gosec
+	if err != nil {
+		return fmt.Errorf("create output file: %w", err)
+	}
+	defer func() {
+		if err = errors.Join(err, f.Close()); err != nil && !special {
+			os.Remove(output) //nolint:errcheck,gosec
+		}
+	}()
+	logger := log.WithFunc("cmd.snapshot.export")
+	logger.Infof(ctx, "exporting to %s ...", output)
+	if _, err = io.Copy(f, stream); err != nil {
+		return fmt.Errorf("write archive: %w", err)
+	}
+	logger.Infof(ctx, "exported: %s", output)
 	return nil
 }
 

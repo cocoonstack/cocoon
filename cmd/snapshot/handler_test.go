@@ -1,8 +1,11 @@
 package snapshot
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
+	"testing/iotest"
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
@@ -35,6 +38,30 @@ func TestListPrintsAnEmptyJSONArrayForAnEmptyStore(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("List --format %s printed %q, want %q", tt.format, got, tt.want)
 		}
+	}
+}
+
+func TestWriteArchiveRemovesAPartialArchive(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "snap.tar")
+	if err := writeArchive(t.Context(), output, iotest.ErrReader(errors.New("stream broke"))); err == nil {
+		t.Fatal("writeArchive succeeded on a broken stream")
+	}
+	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a failed export left its output: %v", err)
+	}
+}
+
+func TestWriteArchiveNeverRemovesAnOutputThatIsNotARegularFile(t *testing.T) {
+	dir := t.TempDir()
+	output := filepath.Join(dir, "link.tar")
+	if err := os.Symlink(filepath.Join(dir, "real.tar"), output); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeArchive(t.Context(), output, iotest.ErrReader(errors.New("stream broke"))); err == nil {
+		t.Fatal("writeArchive succeeded on a broken stream")
+	}
+	if _, err := os.Lstat(output); err != nil {
+		t.Fatalf("a failed export removed its output: %v", err)
 	}
 }
 

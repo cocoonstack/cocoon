@@ -321,7 +321,6 @@ func copyNamespace(ctx context.Context, dst meta.Store, nsName string, rows []ro
 	})
 }
 
-// verifyNames checks every name entry points at an existing record.
 func verifyNames(ctx context.Context, s meta.Store, ns metasqlite.Namespace) error {
 	if !slices.Contains(ns.Tables, "names") {
 		return nil

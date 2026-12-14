@@ -1,14 +1,14 @@
 package vm
 
 import (
+	"encoding/json/v2"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/types"
 )
 
 func TestHypervisorFromFlagsFollowsTheFlagThenTheConfig(t *testing.T) {
@@ -60,14 +60,16 @@ func TestCreateVMRejectsFlagsBeforeResolvingTheImage(t *testing.T) {
 	}
 }
 
-func vmSubcommand(t *testing.T, h Handler, name string, args ...string) *cobra.Command {
-	t.Helper()
-	sub, _, err := Command(h).Find([]string{name})
+func TestVMWithHintsKeepsVMFieldsAndHints(t *testing.T) {
+	out, err := json.Marshal(vmWithHints{VM: &types.VM{ID: "vm1"}, Hints: []string{"echo 1 > /sys/bus/pci/rescan"}})
 	if err != nil {
-		t.Fatalf("find %s: %v", name, err)
+		t.Fatal(err)
 	}
-	if err := sub.ParseFlags(args); err != nil {
-		t.Fatalf("parse %v: %v", args, err)
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
 	}
-	return sub
+	if got["id"] != "vm1" || got["hints"] == nil {
+		t.Fatalf("JSON = %s, want the VM fields at top level plus hints", out)
+	}
 }

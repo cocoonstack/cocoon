@@ -47,8 +47,7 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 	defer conn.Close() //nolint:errcheck
 	defer utils.CloseOnCancel(ctx, conn)()
 
-	escapeStr := cliutil.FlagStr(cmd, "escape-char")
-	escapeChar, err := console.ParseEscapeChar(escapeStr)
+	escapeChar, err := console.ParseEscapeChar(cliutil.FlagStr(cmd, "escape-char"))
 	if err != nil {
 		return err
 	}
@@ -67,8 +66,7 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "\r\nDisconnected from %s.\r\n", ref)
 	}()
 
-	escapeDisplay := console.FormatEscapeChar(escapeChar)
-	fmt.Fprintf(os.Stderr, "Connected to %s (escape sequence: %s.)\r\n", ref, escapeDisplay)
+	fmt.Fprintf(os.Stderr, "Connected to %s (escape sequence: %s.)\r\n", ref, console.FormatEscapeChar(escapeChar))
 
 	if f, ok := conn.(*os.File); ok {
 		if rc, rcErr := f.SyscallConn(); rcErr == nil {
@@ -78,8 +76,7 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	escapeKeys := []byte{escapeChar, '.'}
-	if err := console.Relay(conn, escapeKeys); err != nil && ctx.Err() == nil {
+	if err := console.Relay(conn, []byte{escapeChar, '.'}); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("relay: %w", err)
 	}
 	return nil
@@ -91,9 +88,7 @@ func (h Handler) Logs(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	follow := cliutil.FlagBool(cmd, "follow")
-	tail := cliutil.FlagInt(cmd, "tail")
-	return streamLog(ctx, path, follow, tail)
+	return streamLog(ctx, path, cliutil.FlagBool(cmd, "follow"), cliutil.FlagInt(cmd, "tail"))
 }
 
 func (h Handler) RM(cmd *cobra.Command, args []string) error {

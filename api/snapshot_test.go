@@ -77,7 +77,7 @@ func TestPersistSnapshotDirCleansCaptureOnDirectError(t *testing.T) {
 	if _, err := persistSnapshotDir(t.Context(), directErrSnap{}, &types.SnapshotConfig{}, srcDir, "s", ""); err == nil {
 		t.Fatal("want error from a failed direct save")
 	}
-	if _, err := os.Stat(srcDir); !os.IsNotExist(err) {
+	if _, err := os.Stat(srcDir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("capture dir survived a failed direct save: %v", err)
 	}
 }

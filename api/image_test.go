@@ -32,7 +32,7 @@ func TestDeleteImagesReturnsWhatItDeletedBeforeAnError(t *testing.T) {
 	}
 }
 
-func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
+func TestEnsureImageForceWhenDigestPinned(t *testing.T) {
 	const (
 		url    = "https://epoch.example/dl/simular/win11"
 		digest = "sha256:adafd938488daa114be898848eb24b9b0afffc21ac18f8b11f3f0057644b11e1"
@@ -79,7 +79,7 @@ func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
 	}
 }
 
-func TestEnsureImage_PullsOnlyGoodShape(t *testing.T) {
+func TestEnsureImagePullsOnlyGoodShape(t *testing.T) {
 	tests := []struct {
 		name      string
 		image     string
@@ -108,7 +108,7 @@ func TestEnsureImage_PullsOnlyGoodShape(t *testing.T) {
 	}
 }
 
-func TestEnsureImage_SkipsPullWhenDigestLocal(t *testing.T) {
+func TestEnsureImageSkipsPullWhenDigestLocal(t *testing.T) {
 	const digest = "sha256:adafd938488daa114be898848eb24b9b0afffc21ac18f8b11f3f0057644b11e1"
 	f := &fakeImageBackend{
 		typ: types.ImageTypeCloudImg,

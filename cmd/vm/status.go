@@ -75,8 +75,7 @@ func (h Handler) Status(cmd *cobra.Command, args []string) error {
 			statusEventLoop(ctx, list, args, watchCh, ticker)
 		}
 	} else {
-		isTTY := term.IsTerminal(os.Stdout.Fd())
-		statusRefreshLoop(ctx, list, args, watchCh, ticker, isTTY, conf.CgroupParentDir())
+		statusRefreshLoop(ctx, list, args, watchCh, ticker, term.IsTerminal(os.Stdout.Fd()), conf.CgroupParentDir())
 	}
 	return nil
 }

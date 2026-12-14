@@ -310,7 +310,7 @@ func TestCreate(t *testing.T) {
 	}
 }
 
-func TestCreate_NoName(t *testing.T) {
+func TestCreateNoName(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -324,7 +324,7 @@ func TestCreate_NoName(t *testing.T) {
 	}
 }
 
-func TestCreate_DuplicateName(t *testing.T) {
+func TestCreateDuplicateName(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -346,7 +346,7 @@ func TestCreate_DuplicateName(t *testing.T) {
 	}
 }
 
-func TestCreate_InvalidStream(t *testing.T) {
+func TestCreateInvalidStream(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -356,7 +356,7 @@ func TestCreate_InvalidStream(t *testing.T) {
 	}
 }
 
-func TestList_Empty(t *testing.T) {
+func TestListEmpty(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -399,7 +399,7 @@ func TestList(t *testing.T) {
 	}
 }
 
-func TestInspect_ByRef(t *testing.T) {
+func TestInspectByRef(t *testing.T) {
 	tests := []struct {
 		name string
 		ref  func(id string) string
@@ -437,7 +437,7 @@ func TestInspect_ByRef(t *testing.T) {
 	}
 }
 
-func TestInspect_NotFound(t *testing.T) {
+func TestInspectNotFound(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -485,7 +485,7 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-func TestDelete_Multiple(t *testing.T) {
+func TestDeleteMultiple(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -510,7 +510,7 @@ func TestDelete_Multiple(t *testing.T) {
 	}
 }
 
-func TestDelete_ByIDAndDuplicateRefs(t *testing.T) {
+func TestDeleteByIDAndDuplicateRefs(t *testing.T) {
 	tests := []struct {
 		name string
 		refs func(id string) []string
@@ -540,7 +540,7 @@ func TestDelete_ByIDAndDuplicateRefs(t *testing.T) {
 	}
 }
 
-func TestDelete_NotFound(t *testing.T) {
+func TestDeleteNotFound(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -550,7 +550,7 @@ func TestDelete_NotFound(t *testing.T) {
 	}
 }
 
-func TestCreate_Inspect_Fields(t *testing.T) {
+func TestCreateInspectFields(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -585,7 +585,7 @@ func TestCreate_Inspect_Fields(t *testing.T) {
 	}
 }
 
-func TestDelete_RecreateName(t *testing.T) {
+func TestDeleteRecreateName(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -671,7 +671,7 @@ func TestDataDir(t *testing.T) {
 	}
 }
 
-func TestDataDir_NotFound(t *testing.T) {
+func TestDataDirNotFound(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -684,7 +684,7 @@ func TestDataDir_NotFound(t *testing.T) {
 	}
 }
 
-func TestRestore_ConfigRoundtrip(t *testing.T) {
+func TestRestoreConfigRoundtrip(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -738,7 +738,7 @@ func TestRestore_ConfigRoundtrip(t *testing.T) {
 	}
 }
 
-func TestRestore_DataStream(t *testing.T) {
+func TestRestoreDataStream(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -780,7 +780,7 @@ func TestRestore_DataStream(t *testing.T) {
 	}
 }
 
-func TestRestore_DoubleCloseNoPanic(t *testing.T) {
+func TestRestoreDoubleCloseNoPanic(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -850,7 +850,7 @@ func TestImageBlobIDsIsolation(t *testing.T) {
 	}
 }
 
-func TestExportImport_Roundtrip(t *testing.T) {
+func TestExportImportRoundtrip(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -895,7 +895,7 @@ func TestExportImport_Roundtrip(t *testing.T) {
 	assertDirFiles(t, lf.conf.SnapshotDataDir(importedID), origFiles)
 }
 
-func TestImport_FromGzipTarReader(t *testing.T) {
+func TestImportFromGzipTarReader(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -929,7 +929,7 @@ func TestImport_FromGzipTarReader(t *testing.T) {
 	assertDirFiles(t, lf.conf.SnapshotDataDir(importedID), map[string][]byte{"state.json": dataContent})
 }
 
-func TestImport_CorruptGzipTrailerRejected(t *testing.T) {
+func TestImportCorruptGzipTrailerRejected(t *testing.T) {
 	lf := newTestLF(t)
 
 	raw := gzipTar(t, map[string][]byte{
@@ -942,7 +942,7 @@ func TestImport_CorruptGzipTrailerRejected(t *testing.T) {
 	}
 }
 
-func TestImport_FromRawTarReader(t *testing.T) {
+func TestImportFromRawTarReader(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -971,7 +971,7 @@ func TestImport_FromRawTarReader(t *testing.T) {
 	assertDirFiles(t, lf.conf.SnapshotDataDir(importedID), map[string][]byte{"cow.raw": dataContent})
 }
 
-func TestImport_RefusesAShortCOW(t *testing.T) {
+func TestImportRefusesAShortCOW(t *testing.T) {
 	lf := newTestLF(t)
 	envelope := exportEnvelope(t, types.SnapshotConfig{Name: "repacked", Storage: 8 << 20})
 	stream := makeTar(t, map[string][]byte{"snapshot.json": envelope, "cow.raw": make([]byte, 12<<10)})
@@ -990,7 +990,7 @@ func TestImport_RefusesAShortCOW(t *testing.T) {
 	}
 }
 
-func TestExportCompressed_ImportRoundtrip(t *testing.T) {
+func TestExportCompressedImportRoundtrip(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -1019,7 +1019,7 @@ func TestExportCompressed_ImportRoundtrip(t *testing.T) {
 	assertDirFiles(t, lf.conf.SnapshotDataDir(importedID), origFiles)
 }
 
-func TestImport_InvalidStream(t *testing.T) {
+func TestImportInvalidStream(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -1032,7 +1032,7 @@ func TestImport_InvalidStream(t *testing.T) {
 	}
 }
 
-func TestExportImport_NameOverrideDirectAndViaBuffer(t *testing.T) {
+func TestExportImportNameOverrideDirectAndViaBuffer(t *testing.T) {
 	tests := []struct {
 		name     string
 		buffered bool
@@ -1081,7 +1081,7 @@ func TestExportImport_NameOverrideDirectAndViaBuffer(t *testing.T) {
 	}
 }
 
-func TestExportToDir_RoundTrip(t *testing.T) {
+func TestExportToDirRoundTrip(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -1110,7 +1110,7 @@ func TestExportToDir_RoundTrip(t *testing.T) {
 	assertDirFiles(t, dst, origFiles)
 }
 
-func TestExportToDir_RejectNonEmpty(t *testing.T) {
+func TestExportToDirRejectNonEmpty(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 	makeExportableSnapshot(t, lf, "tdr-non-empty", map[string][]byte{"x": []byte("x")})

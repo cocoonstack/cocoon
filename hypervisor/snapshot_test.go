@@ -46,7 +46,7 @@ func TestIsUnderDir(t *testing.T) {
 	}
 }
 
-func TestValidateMetaPaths_Accepts(t *testing.T) {
+func TestValidateMetaPathsAccepts(t *testing.T) {
 	rootDir := "/srv/cocoon"
 	runDir := "/run/cocoon"
 	meta := &snapshot.SnapshotMeta{
@@ -83,7 +83,7 @@ func TestValidateMetaPathsRejects(t *testing.T) {
 	}
 }
 
-func TestCloneStorageConfigs_DeepCopy(t *testing.T) {
+func TestCloneStorageConfigsDeepCopy(t *testing.T) {
 	src := []*types.StorageConfig{
 		{Path: "/a", Serial: "s1"},
 		{Path: "/b", Serial: "s2"},
@@ -98,14 +98,14 @@ func TestCloneStorageConfigs_DeepCopy(t *testing.T) {
 	}
 }
 
-func TestCloneStorageConfigs_Empty(t *testing.T) {
+func TestCloneStorageConfigsEmpty(t *testing.T) {
 	got := CloneStorageConfigs(nil)
 	if len(got) != 0 {
 		t.Errorf("got %d, want 0", len(got))
 	}
 }
 
-func TestReverseLayers_Order(t *testing.T) {
+func TestReverseLayersOrder(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Role: types.StorageRoleLayer, Serial: "L0"},
 		{Role: types.StorageRoleLayer, Serial: "L1"},
@@ -118,7 +118,7 @@ func TestReverseLayers_Order(t *testing.T) {
 	}
 }
 
-func TestReverseLayers_IndexCallback(t *testing.T) {
+func TestReverseLayersIndexCallback(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Role: types.StorageRoleLayer},
 		{Role: types.StorageRoleLayer},
@@ -130,7 +130,7 @@ func TestReverseLayers_IndexCallback(t *testing.T) {
 	}
 }
 
-func TestReverseLayers_NoLayers(t *testing.T) {
+func TestReverseLayersNoLayers(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Role: types.StorageRoleCOW},
 	}

@@ -42,7 +42,6 @@ func PipeStream(cleanup func(), write func(io.Writer) error) io.ReadCloser {
 	}
 }
 
-// TarDirStream streams a directory as a tar archive via a pipe.
 func TarDirStream(dir string, cleanup func()) io.ReadCloser {
 	return PipeStream(cleanup, func(w io.Writer) error {
 		tw := tar.NewWriter(w)
