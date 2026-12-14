@@ -1,6 +1,6 @@
 package images
 
-import cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+import "github.com/cocoonstack/cocoon/cmd/cliutil"
 
 const (
 	digestDisplayLen = len("sha256:") + 12
@@ -11,7 +11,7 @@ const (
 )
 
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 type importSourceKind int

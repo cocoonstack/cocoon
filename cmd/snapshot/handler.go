@@ -20,39 +20,19 @@ import (
 )
 
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 func (h Handler) Save(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	logger := log.WithFunc("cmd.snapshot.save")
-
-	vmRef := args[0]
-	hyper, vm, err := cmdcore.FindVM(ctx, conf, vmRef)
+	snapID, snapBackend, err := cmdcore.SaveSnapshot(ctx, conf, args[0], cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description"))
 	if err != nil {
-		return fmt.Errorf("find VM %s: %w", vmRef, err)
-	}
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
-	if err != nil {
-		return err
-	}
-
-	logger.Infof(ctx, "snapshotting VM %s ...", vmRef)
-	name, description, err := cmdcore.SnapshotNameFlags(ctx, cmd, snapBackend)
-	if err != nil {
-		return err
-	}
-	var snapID string
-	if err := hyper.Snapshot(ctx, vm.ID, func(cfg *types.SnapshotConfig, srcDir string) (pErr error) {
-		snapID, pErr = cmdcore.PersistSnapshotDir(ctx, snapBackend, cfg, srcDir, name, description)
-		return pErr
-	}); err != nil {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		return cmdcore.OutputSavedSnapshot(ctx, snapBackend, snapID)
+		return cliutil.OutputSavedSnapshot(ctx, snapBackend, snapID)
 	}
-	logger.Infof(ctx, "snapshot saved: %s", snapID)
+	log.WithFunc("cmd.snapshot.save").Infof(ctx, "snapshot saved: %s", snapID)
 	return nil
 }
 
@@ -213,8 +193,8 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	name, description, err := cmdcore.SnapshotNameFlags(ctx, cmd, snapBackend)
-	if err != nil {
+	name, description := cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description")
+	if err = cmdcore.CheckSnapshotName(ctx, snapBackend, name); err != nil {
 		return err
 	}
 

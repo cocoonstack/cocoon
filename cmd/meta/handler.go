@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/cmd/meta/convert"
 	"github.com/cocoonstack/cocoon/config"
@@ -15,7 +16,7 @@ import (
 )
 
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 func (h Handler) InitStore(cmd *cobra.Command, _ []string) error {

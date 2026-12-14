@@ -14,7 +14,7 @@ import (
 )
 
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 func (h Handler) resolveRunningVM(ctx context.Context, conf *config.Config, op, ref string) (*types.VM, error) {

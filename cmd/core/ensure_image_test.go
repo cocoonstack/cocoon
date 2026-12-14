@@ -43,7 +43,7 @@ func TestEnsureImage_ForceWhenDigestPinned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: types.ImageTypeCloudImg}
-			EnsureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg)
+			ensureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg)
 			if len(f.pullRefs) != 1 {
 				t.Fatalf("Pull invocations = %d, want 1", len(f.pullRefs))
 			}
@@ -74,7 +74,7 @@ func TestEnsureImage_PullsOnlyGoodShape(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: tt.imageType}
-			EnsureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType})
+			ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType})
 			var want []string
 			if tt.wantPull {
 				want = []string{tt.image}
@@ -94,7 +94,7 @@ func TestEnsureImage_SkipsPullWhenDigestLocal(t *testing.T) {
 			digest: {ID: digest, Name: "win11", Type: types.ImageTypeCloudImg},
 		},
 	}
-	EnsureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
+	ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
 		Image:       "https://epoch.example/dl/simular/win11",
 		ImageDigest: digest,
 		ImageType:   types.ImageTypeCloudImg,
@@ -110,6 +110,7 @@ type fakeImageBackend struct {
 	inspectByRef map[string]*types.Image
 	pullRefs     []string
 	pullForce    []bool
+	deleteErr    error
 }
 
 func (f *fakeImageBackend) Type() string { return f.typ }
@@ -118,6 +119,10 @@ func (f *fakeImageBackend) Pull(_ context.Context, ref string, force bool, _ pro
 	f.pullRefs = append(f.pullRefs, ref)
 	f.pullForce = append(f.pullForce, force)
 	return nil
+}
+
+func (f *fakeImageBackend) Delete(_ context.Context, refs []string) ([]string, error) {
+	return refs, f.deleteErr
 }
 
 func (f *fakeImageBackend) Inspect(_ context.Context, ref string) (*types.Image, error) {

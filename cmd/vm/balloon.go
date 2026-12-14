@@ -17,7 +17,7 @@ func (h Handler) Balloon(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, _, _, r, err := h.resolveAttacher[balloon.Resizer](cmd, args, "vm balloon", balloon.ErrUnsupported)
+	ctx, _, r, err := h.resolveAttacher[balloon.Resizer](cmd, args, "vm balloon", balloon.ErrUnsupported)
 	if err != nil {
 		return err
 	}

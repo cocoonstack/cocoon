@@ -7,10 +7,8 @@ import (
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon/cgroup"
-	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/types"
@@ -20,97 +18,54 @@ import (
 // Only a firmware boot gives an arm64 guest ACPI.
 var kernelViaFirmware = runtime.GOARCH == "arm64"
 
-func VMConfigFromFlags(cmd *cobra.Command, image string) (*types.VMConfig, error) {
-	memBytes, err := cliutil.FlagSize(cmd, "memory")
-	if err != nil {
-		return nil, err
-	}
-	storBytes, err := cliutil.FlagSize(cmd, "storage")
-	if err != nil {
-		return nil, err
-	}
-
-	dataDisks, err := parseDataDiskFlags(cliutil.FlagStrings(cmd, "data-disk"))
-	if err != nil {
-		return nil, err
-	}
-
-	cfg := &types.VMConfig{
-		Name:          cmp.Or(cliutil.FlagStr(cmd, "name"), sanitizeVMName(image)),
-		CPU:           cliutil.FlagInt(cmd, "cpu"),
-		Memory:        memBytes,
-		Storage:       storBytes,
-		QueueSize:     cliutil.FlagInt(cmd, "queue-size"),
-		DiskQueueSize: cliutil.FlagInt(cmd, "disk-queue-size"),
-		Image:         image,
-		Network:       cliutil.FlagStr(cmd, "network"),
-		NoDirectIO:    cliutil.FlagBool(cmd, "no-direct-io"),
-		NoWatchdog:    cliutil.FlagBool(cmd, "no-watchdog"),
-		NoBalloon:     cliutil.FlagBool(cmd, "no-balloon"),
-		Windows:       cliutil.FlagBool(cmd, "windows"),
-		SharedMemory:  cliutil.FlagBool(cmd, "shared-memory"),
-		HugePages:     cliutil.FlagBool(cmd, "hugepages"),
-		Mergeable:     cliutil.FlagBool(cmd, "mergeable"),
-		PCI:           cliutil.FlagBool(cmd, "pci"),
-		User:          cliutil.FlagStr(cmd, "user"),
-		Password:      cliutil.FlagStr(cmd, "password"),
-		DataDisks:     dataDisks,
+func completeCreateConfig(cfg *types.VMConfig) error {
+	cfg.Name = cmp.Or(cfg.Name, sanitizeVMName(cfg.Image))
+	if err := normalizeDataDiskSpecs(cfg.DataDisks); err != nil {
+		return err
 	}
 	if err := cfg.Validate(); err != nil {
-		return nil, err
+		return err
 	}
-	cgroupKnobsFromFlags(cmd, &cfg.Config)
-	if err := cgroup.ResolveKnobs(&cfg.Config).Validate(); err != nil {
-		return nil, err
-	}
-	return cfg, nil
+	return cgroup.ResolveKnobs(&cfg.Config).Validate()
 }
 
-// CloneVMConfigFromFlags builds a clone's VMConfig; cgroup knobs come from flags alone, never the snapshot.
-func CloneVMConfigFromFlags(cmd *cobra.Command, snapCfg types.SnapshotConfig) (*types.VMConfig, error) {
-	restoreMode, err := restoreModeFromFlags(cmd)
-	if err != nil {
+// cloneVMConfig builds a clone's VMConfig; cgroup knobs come from req alone, never the snapshot.
+func cloneVMConfig(snapCfg types.SnapshotConfig, req CloneRequest) (*types.VMConfig, error) {
+	if err := validateRestoreMode(req.RestoreMode); err != nil {
 		return nil, err
 	}
-	dataDisks, err := parseDataDiskFlags(cliutil.FlagStrings(cmd, "data-disk"))
-	if err != nil {
+	if err := normalizeDataDiskSpecs(req.DataDisks); err != nil {
 		return nil, err
 	}
-
 	cfg := &types.VMConfig{
 		Config:      snapCfg.Config,
-		Name:        cliutil.FlagStr(cmd, "name"),
-		DataDisks:   dataDisks,
-		RestoreMode: restoreMode,
+		Name:        req.Name,
+		DataDisks:   req.DataDisks,
+		RestoreMode: req.RestoreMode,
 	}
-	cfg.QueueSize = cmp.Or(cliutil.FlagInt(cmd, "queue-size"), cfg.QueueSize)
-	cfg.DiskQueueSize = cmp.Or(cliutil.FlagInt(cmd, "disk-queue-size"), cfg.DiskQueueSize)
-	cfg.Network = cmp.Or(cliutil.FlagStr(cmd, "network"), cfg.Network)
-	if cmd.Flags().Changed("no-direct-io") {
-		cfg.NoDirectIO = cliutil.FlagBool(cmd, "no-direct-io")
+	cfg.QueueSize = cmp.Or(req.QueueSize, cfg.QueueSize)
+	cfg.DiskQueueSize = cmp.Or(req.DiskQueueSize, cfg.DiskQueueSize)
+	cfg.Network = cmp.Or(req.Network, cfg.Network)
+	if req.NoDirectIO != nil {
+		cfg.NoDirectIO = *req.NoDirectIO
 	}
-	cgroupKnobsFromFlags(cmd, &cfg.Config)
+	cfg.CgroupKnobs = req.CgroupKnobs
 	if err := cgroup.ResolveKnobs(&cfg.Config).Validate(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
 }
 
-// RestoreVMConfigFromFlags builds VMConfig for restore: guest resources from the snapshot; Name, Network, and cgroup knobs from the VM (host-side state survives restore).
-func RestoreVMConfigFromFlags(cmd *cobra.Command, vm *types.VM, snapCfg types.SnapshotConfig) (*types.VMConfig, error) {
+// restoreVMConfig builds VMConfig for restore: guest resources from the snapshot; Name, Network, and cgroup knobs from the VM (host-side state survives restore).
+func restoreVMConfig(vm *types.VM, snapCfg types.SnapshotConfig, restoreMode string) (*types.VMConfig, error) {
 	if snapCfg.NICs != len(vm.NetworkConfigs) {
 		return nil, fmt.Errorf("nic count mismatch: vm has %d, snapshot has %d",
 			len(vm.NetworkConfigs), snapCfg.NICs)
 	}
 	cfg := snapCfg.Config
 	cfg.Network = vm.Config.Network
-	cfg.CPUWeight = vm.Config.CPUWeight
-	cfg.CPUQuotaUs = vm.Config.CPUQuotaUs
-	cfg.CPUPeriodUs = vm.Config.CPUPeriodUs
-	cfg.CPUBurstUs = vm.Config.CPUBurstUs
-	cfg.CPUSetCPUs = vm.Config.CPUSetCPUs
-	restoreMode, err := restoreModeFromFlags(cmd)
-	if err != nil {
+	cfg.CgroupKnobs = vm.Config.CgroupKnobs
+	if err := validateRestoreMode(restoreMode); err != nil {
 		return nil, err
 	}
 	result := &types.VMConfig{
@@ -128,7 +83,16 @@ func RestoreVMConfigFromFlags(cmd *cobra.Command, vm *types.VM, snapCfg types.Sn
 	return result, nil
 }
 
-func EnsureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig, typ config.HypervisorType) error {
+func validateRestoreMode(mode string) error {
+	switch mode {
+	case "", "copy", "ondemand", "mmap":
+		return nil
+	default:
+		return fmt.Errorf("--restore-mode must be copy, ondemand or mmap, got %q", mode)
+	}
+}
+
+func ensureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig, typ config.HypervisorType) error {
 	if bootCfg == nil || bootCfg.FirmwarePath != "" {
 		return nil
 	}
@@ -165,21 +129,6 @@ func sanitizeVMName(image string) string {
 	return n[:min(len(n), 63)]
 }
 
-func parseDataDiskFlags(raw []string) ([]types.DataDiskSpec, error) {
-	specs := make([]types.DataDiskSpec, 0, len(raw))
-	for _, s := range raw {
-		spec, err := types.ParseDataDiskSpec(s)
-		if err != nil {
-			return nil, fmt.Errorf("--data-disk: %w", err)
-		}
-		specs = append(specs, spec)
-	}
-	if err := normalizeDataDiskSpecs(specs); err != nil {
-		return nil, err
-	}
-	return specs, nil
-}
-
 func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 	used := make(map[string]bool)
 	for _, s := range specs {
@@ -213,21 +162,4 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 		}
 	}
 	return nil
-}
-
-func restoreModeFromFlags(cmd *cobra.Command) (string, error) {
-	switch mode := cliutil.FlagStr(cmd, "restore-mode"); mode {
-	case "", "copy", "ondemand", "mmap":
-		return mode, nil
-	default:
-		return "", fmt.Errorf("--restore-mode must be copy, ondemand or mmap, got %q", mode)
-	}
-}
-
-func cgroupKnobsFromFlags(cmd *cobra.Command, cfg *types.Config) {
-	cfg.CPUWeight = cliutil.FlagInt(cmd, "cpu-weight")
-	cfg.CPUQuotaUs = cliutil.FlagInt64(cmd, "cpu-quota-us")
-	cfg.CPUPeriodUs = cliutil.FlagInt64(cmd, "cpu-period-us")
-	cfg.CPUBurstUs = cliutil.FlagInt64(cmd, "cpu-burst-us")
-	cfg.CPUSetCPUs = cliutil.FlagStr(cmd, "cpuset-cpus")
 }

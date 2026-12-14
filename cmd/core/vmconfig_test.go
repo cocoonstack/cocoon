@@ -4,41 +4,37 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/types"
 )
 
-func TestRestoreModeFromFlags(t *testing.T) {
+func TestRestoreModeIsCheckedAndKept(t *testing.T) {
+	snapCfg := types.SnapshotConfig{CPU: 1, Memory: 1 << 30, Storage: 10 << 30}
+	vm := &types.VM{Config: types.VMConfig{Name: "v", CPU: 1}}
 	tests := []struct {
 		name    string
 		mode    string
-		want    string
 		wantErr bool
 	}{
-		{name: "default empty", mode: "", want: ""},
-		{name: "copy", mode: "copy", want: "copy"},
-		{name: "ondemand", mode: "ondemand", want: "ondemand"},
-		{name: "mmap", mode: "mmap", want: "mmap"},
+		{name: "default empty", mode: ""},
+		{name: "copy", mode: "copy"},
+		{name: "ondemand", mode: "ondemand"},
+		{name: "mmap", mode: "mmap"},
 		{name: "invalid", mode: "lazy", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
-			cmd.Flags().String("restore-mode", "", "")
-			if tt.mode != "" {
-				if err := cmd.Flags().Set("restore-mode", tt.mode); err != nil {
-					t.Fatalf("set flag: %v", err)
-				}
+			clone, cloneErr := cloneVMConfig(snapCfg, CloneRequest{RestoreMode: tt.mode})
+			restore, restoreErr := restoreVMConfig(vm, snapCfg, tt.mode)
+			if (cloneErr != nil) != tt.wantErr || (restoreErr != nil) != tt.wantErr {
+				t.Fatalf("clone err = %v, restore err = %v, wantErr %v", cloneErr, restoreErr, tt.wantErr)
 			}
-			got, err := restoreModeFromFlags(cmd)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			if tt.wantErr {
+				return
 			}
-			if got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
+			if clone.RestoreMode != tt.mode || restore.RestoreMode != tt.mode {
+				t.Errorf("clone mode = %q, restore mode = %q, want %q", clone.RestoreMode, restore.RestoreMode, tt.mode)
 			}
 		})
 	}
@@ -54,11 +50,9 @@ func TestRestoreVMConfigKeepsHostCPUPolicy(t *testing.T) {
 		CPUWeight: 9999, CPUQuotaUs: 999999, CPUPeriodUs: 100000, CPUBurstUs: 999999,
 	}
 
-	cmd := &cobra.Command{}
-	cmd.Flags().String("restore-mode", "", "")
-	got, err := RestoreVMConfigFromFlags(cmd, vm, snapCfg)
+	got, err := restoreVMConfig(vm, snapCfg, "")
 	if err != nil {
-		t.Fatalf("RestoreVMConfigFromFlags: %v", err)
+		t.Fatalf("restoreVMConfig: %v", err)
 	}
 	if got.CPU != 2 {
 		t.Errorf("CPU = %d, want snapshot's 2", got.CPU)
@@ -82,14 +76,12 @@ func TestRestoreVMConfigRejectsKnobsUnfitForSnapshotCPU(t *testing.T) {
 	}}
 	snapCfg := types.SnapshotConfig{CPU: 1, Memory: 1 << 30, Storage: 10 << 30}
 
-	cmd := &cobra.Command{}
-	cmd.Flags().String("restore-mode", "", "")
-	if _, err := RestoreVMConfigFromFlags(cmd, vm, snapCfg); err == nil {
+	if _, err := restoreVMConfig(vm, snapCfg, ""); err == nil {
 		t.Fatal("want error: kept burst 150000 exceeds the 1-CPU derived quota 100000")
 	}
 }
 
-func TestCloneVMConfigKnobFlagsOverrideSnapshot(t *testing.T) {
+func TestCloneVMConfigKnobsOverrideSnapshot(t *testing.T) {
 	snapCfg := types.SnapshotConfig{
 		CPU: 2, Memory: 1 << 30, Storage: 10 << 30,
 		CPUWeight: 40, CPUQuotaUs: 200000, CPUBurstUs: 50000,
@@ -98,37 +90,20 @@ func TestCloneVMConfigKnobFlagsOverrideSnapshot(t *testing.T) {
 
 	tests := []struct {
 		name           string
-		set            map[string]string
+		knobs          types.CgroupKnobs
 		wantWeight     int
 		wantQuota      int64
 		wantBurst      int64
 		wantNoWatchdog bool
 		wantErr        bool
 	}{
-		{name: "no flags ignore snapshot knobs", wantWeight: 0, wantQuota: 0, wantBurst: 0, wantNoWatchdog: true},
-		{name: "flags set the clone's policy", set: map[string]string{"cpu-weight": "10", "cpu-burst-us": "100000", "cpu-quota-us": "150000"}, wantWeight: 10, wantQuota: 150000, wantBurst: 100000, wantNoWatchdog: true},
-		{name: "invalid flag rejected", set: map[string]string{"cpu-weight": "20000"}, wantErr: true},
+		{name: "no knobs ignore snapshot knobs", wantWeight: 0, wantQuota: 0, wantBurst: 0, wantNoWatchdog: true},
+		{name: "knobs set the clone's policy", knobs: types.CgroupKnobs{CPUWeight: 10, CPUBurstUs: 100000, CPUQuotaUs: 150000}, wantWeight: 10, wantQuota: 150000, wantBurst: 100000, wantNoWatchdog: true},
+		{name: "invalid knob rejected", knobs: types.CgroupKnobs{CPUWeight: 20000}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
-			cmd.Flags().String("name", "c", "")
-			cmd.Flags().Int("queue-size", 0, "")
-			cmd.Flags().Int("disk-queue-size", 0, "")
-			cmd.Flags().Int("cpu-weight", 0, "")
-			cmd.Flags().Int64("cpu-quota-us", 0, "")
-			cmd.Flags().Int64("cpu-period-us", 0, "")
-			cmd.Flags().Int64("cpu-burst-us", 0, "")
-			cmd.Flags().String("network", "", "")
-			cmd.Flags().Bool("no-direct-io", false, "")
-			cmd.Flags().String("restore-mode", "", "")
-			cmd.Flags().StringArray("data-disk", nil, "")
-			for k, v := range tt.set {
-				if err := cmd.Flags().Set(k, v); err != nil {
-					t.Fatalf("set %s: %v", k, err)
-				}
-			}
-			got, err := CloneVMConfigFromFlags(cmd, snapCfg)
+			got, err := cloneVMConfig(snapCfg, CloneRequest{Name: "c", CgroupKnobs: tt.knobs})
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -144,6 +119,33 @@ func TestCloneVMConfigKnobFlagsOverrideSnapshot(t *testing.T) {
 			}
 			if !got.PCI || !got.NoBalloon {
 				t.Errorf("PCI/NoBalloon not inherited from the snapshot: %v/%v", got.PCI, got.NoBalloon)
+			}
+		})
+	}
+}
+
+func TestCloneVMConfigKeepsOrReplacesTheSnapshotsValues(t *testing.T) {
+	snapCfg := types.SnapshotConfig{CPU: 2, Memory: 1 << 30, Storage: 10 << 30, QueueSize: 1024, DiskQueueSize: 256, Network: "snapnet", NoDirectIO: true}
+	tests := []struct {
+		name string
+		req  CloneRequest
+		want types.VMConfig
+	}{
+		{name: "kept", req: CloneRequest{Name: "c"}, want: types.VMConfig{Name: "c", QueueSize: 1024, DiskQueueSize: 256, Network: "snapnet", NoDirectIO: true}},
+		{
+			name: "replaced",
+			req:  CloneRequest{Name: "c", QueueSize: 512, DiskQueueSize: 128, Network: "net", NoDirectIO: new(false)},
+			want: types.VMConfig{Name: "c", QueueSize: 512, DiskQueueSize: 128, Network: "net"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := cloneVMConfig(snapCfg, tt.req)
+			if err != nil {
+				t.Fatalf("cloneVMConfig: %v", err)
+			}
+			if got.Name != tt.want.Name || got.QueueSize != tt.want.QueueSize || got.DiskQueueSize != tt.want.DiskQueueSize || got.Network != tt.want.Network || got.NoDirectIO != tt.want.NoDirectIO {
+				t.Errorf("config = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
@@ -182,7 +184,7 @@ func TestEnsureFirmwarePath(t *testing.T) {
 				writeFile(t, firmwarePath, "fw")
 			}
 			boot := tt.boot
-			err := EnsureFirmwarePath(conf, &boot, typ)
+			err := ensureFirmwarePath(conf, &boot, typ)
 			if tt.wantErr {
 				if err == nil || !strings.Contains(err.Error(), firmwarePath) {
 					t.Fatalf("err = %v, want one naming %s", err, firmwarePath)
@@ -193,7 +195,7 @@ func TestEnsureFirmwarePath(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("EnsureFirmwarePath: %v", err)
+				t.Fatalf("ensureFirmwarePath: %v", err)
 			}
 			want := tt.boot
 			if tt.wantFirmware {

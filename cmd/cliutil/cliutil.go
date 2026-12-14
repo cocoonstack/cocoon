@@ -1,4 +1,4 @@
-// Package cliutil holds the flag and table/JSON output helpers the cocoon subcommands share.
+// Package cliutil holds the handler base and the flag and table/JSON output helpers the cocoon subcommands share.
 package cliutil
 
 import (
@@ -7,13 +7,14 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"os"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -77,6 +78,14 @@ func OutputJSON(v any) error {
 	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  ")), v, json.Deterministic(true))
 }
 
+func OutputSavedSnapshot(ctx context.Context, snapBackend snapshot.Snapshot, snapID string) error {
+	snap, err := snapBackend.Inspect(context.WithoutCancel(ctx), snapID)
+	if err != nil {
+		return fmt.Errorf("inspect saved snapshot %s: %w", snapID, err)
+	}
+	return OutputJSON(snap)
+}
+
 func OutputFormatted(cmd *cobra.Command, data any, tableFn TableFunc) error {
 	return OutputFormattedStr(FlagStr(cmd, "format"), data, tableFn)
 }
@@ -125,7 +134,7 @@ func FlagStrings(cmd *cobra.Command, name string) []string {
 }
 
 func IsURL(ref string) bool {
-	return strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://")
+	return utils.IsURL(ref)
 }
 
 func validateFormat(format string) error {

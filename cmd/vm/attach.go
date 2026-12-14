@@ -2,21 +2,19 @@ package vm
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/extend/vfio"
 	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
 func (h Handler) FsAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs attach", fs.ErrUnsupportedBackend)
+	ctx, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs attach", fs.ErrUnsupportedBackend)
 	if err != nil {
 		return err
 	}
@@ -34,7 +32,7 @@ func (h Handler) FsAttach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) FsDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs detach", fs.ErrUnsupportedBackend)
+	ctx, _, a, err := h.resolveAttacher[fs.Attacher](cmd, args, "fs detach", fs.ErrUnsupportedBackend)
 	if err != nil {
 		return err
 	}
@@ -48,7 +46,7 @@ func (h Handler) FsDetach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) DeviceAttach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device attach", vfio.ErrUnsupportedBackend)
+	ctx, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device attach", vfio.ErrUnsupportedBackend)
 	if err != nil {
 		return err
 	}
@@ -64,7 +62,7 @@ func (h Handler) DeviceAttach(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) DeviceDetach(cmd *cobra.Command, args []string) error {
-	ctx, _, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device detach", vfio.ErrUnsupportedBackend)
+	ctx, _, a, err := h.resolveAttacher[vfio.Attacher](cmd, args, "device detach", vfio.ErrUnsupportedBackend)
 	if err != nil {
 		return err
 	}
@@ -77,16 +75,8 @@ func (h Handler) DeviceDetach(cmd *cobra.Command, args []string) error {
 	})
 }
 
-func (h Handler) resolveAttacher[A any](cmd *cobra.Command, args []string, op string, errUnsupported error) (context.Context, *config.Config, hypervisor.Hypervisor, A, error) {
-	var zero A
+func (h Handler) resolveAttacher[A any](cmd *cobra.Command, args []string, op string, errUnsupported error) (context.Context, hypervisor.Hypervisor, A, error) {
 	ctx, conf := h.Init(cmd)
-	hyper, _, err := cmdcore.FindVM(ctx, conf, args[0])
-	if err != nil {
-		return ctx, conf, nil, zero, fmt.Errorf("%s: %w", op, err)
-	}
-	a, ok := hyper.(A)
-	if !ok {
-		return ctx, conf, hyper, zero, fmt.Errorf("%s: backend %s: %w", op, hyper.Type(), errUnsupported)
-	}
-	return ctx, conf, hyper, a, nil
+	hyper, a, err := cmdcore.ResolveAttacher[A](ctx, conf, args[0], op, errUnsupported)
+	return ctx, hyper, a, err
 }

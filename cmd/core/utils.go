@@ -11,9 +11,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/projecteru2/core/log"
-	"github.com/spf13/cobra"
 
-	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	imagebackend "github.com/cocoonstack/cocoon/images"
@@ -29,6 +27,20 @@ func FindVM(ctx context.Context, conf *config.Config, ref string) (hypervisor.Hy
 		return nil, nil, err
 	}
 	return resolveVMOwner(ctx, hypers, ref)
+}
+
+// ResolveAttacher finds the VM and asserts that its backend can do op; errUnsupported names the refusal.
+func ResolveAttacher[A any](ctx context.Context, conf *config.Config, ref, op string, errUnsupported error) (hypervisor.Hypervisor, A, error) {
+	var zero A
+	hyper, _, err := FindVM(ctx, conf, ref)
+	if err != nil {
+		return nil, zero, fmt.Errorf("%s: %w", op, err)
+	}
+	a, ok := hyper.(A)
+	if !ok {
+		return hyper, zero, fmt.Errorf("%s: backend %s: %w", op, hyper.Type(), errUnsupported)
+	}
+	return hyper, a, nil
 }
 
 func ListAllVMs(ctx context.Context, hypers []hypervisor.Hypervisor) ([]*types.VM, error) {
@@ -65,7 +77,80 @@ func ReconcileState(vm *types.VM) (types.VMState, bool) {
 	return vm.State, false
 }
 
-func ResolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) (imagebackend.Images, []*types.StorageConfig, *types.BootConfig, error) {
+func ResolveImageOwner(ctx context.Context, backends []imagebackend.Images, ref string) (imagebackend.Images, *types.Image, error) {
+	var resolved *types.Image
+	owner, err := resolveOwner(
+		backends, ref, func(b imagebackend.Images) (bool, error) {
+			img, err := b.Inspect(ctx, ref)
+			if img != nil {
+				resolved = img
+			}
+			return img != nil, err
+		},
+		utils.WithKind(imagebackend.ErrNotFound, fmt.Errorf("image %q: not found in any backend", ref)),
+		fmt.Errorf("image %s: %w", ref, imagebackend.ErrAmbiguous),
+	)
+	return owner, resolved, err
+}
+
+// DeleteImages deletes each ref from the one backend that holds it; next to an error it returns the refs deleted before it.
+func DeleteImages(ctx context.Context, backends []imagebackend.Images, refs []string) ([]string, error) {
+	// Resolve each ref to its owning backend so a name shared across OCI+cloudimg doesn't delete both.
+	refsByBackend := map[imagebackend.Images][]string{}
+	for _, ref := range refs {
+		owner, _, err := ResolveImageOwner(ctx, backends, ref)
+		if err != nil {
+			return nil, err
+		}
+		refsByBackend[owner] = append(refsByBackend[owner], ref)
+	}
+
+	var deleted []string
+	for _, backend := range backends {
+		owned := refsByBackend[backend]
+		if len(owned) == 0 {
+			continue
+		}
+		done, err := backend.Delete(ctx, owned)
+		if err != nil {
+			return deleted, fmt.Errorf("delete %s: %w", backend.Type(), err)
+		}
+		deleted = append(deleted, done...)
+	}
+	return deleted, nil
+}
+
+// CloseOnCancel closes c when ctx is canceled; callers `defer CloseOnCancel(ctx, c)()` to stop the watcher on return.
+func CloseOnCancel(ctx context.Context, c io.Closer) func() bool {
+	return context.AfterFunc(ctx, func() {
+		c.Close() //nolint:errcheck,gosec
+	})
+}
+
+// CheckSnapshotName rejects an invalid or taken name; an empty name passes.
+func CheckSnapshotName(ctx context.Context, snapBackend snapshot.Snapshot, snapName string) error {
+	if err := (&types.SnapshotConfig{Name: snapName}).Validate(); err != nil {
+		return err
+	}
+	if snapName == "" {
+		return nil
+	}
+	// Use the name index: Inspect misses a pending record from a killed save that still holds the name.
+	nh, ok := snapBackend.(snapshot.NameHolder)
+	if !ok {
+		return fmt.Errorf("backend %s has no snapshot name index", snapBackend.Type())
+	}
+	id, held, err := nh.NameOwner(ctx, snapName)
+	if err != nil {
+		return fmt.Errorf("check snapshot name: %w", err)
+	}
+	if held {
+		return utils.WithKind(snapshot.ErrExists, fmt.Errorf("snapshot name %q already exists (held by %s)", snapName, id))
+	}
+	return nil
+}
+
+func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) (imagebackend.Images, []*types.StorageConfig, *types.BootConfig, error) {
 	var owner imagebackend.Images
 	var storageConfigs []*types.StorageConfig
 	var bootCfg *types.BootConfig
@@ -90,9 +175,9 @@ func ResolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 	return owner, storageConfigs, bootCfg, nil
 }
 
-// EnsureImage pulls the digest-pinned base if missing; only warns so VerifyBaseFiles surfaces the real error for imported images.
-func EnsureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) {
-	logger := log.WithFunc("core.EnsureImage")
+// ensureImage pulls the digest-pinned base if missing; only warns so VerifyBaseFiles surfaces the real error for imported images.
+func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) {
+	logger := log.WithFunc("core.ensureImage")
 
 	lookupRef := cmp.Or(vmCfg.ImageDigest, vmCfg.Image)
 
@@ -133,56 +218,9 @@ func EnsureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *typ
 	}
 }
 
-func ResolveImageOwner(ctx context.Context, backends []imagebackend.Images, ref string) (imagebackend.Images, *types.Image, error) {
-	var resolved *types.Image
-	owner, err := resolveOwner(
-		backends, ref, func(b imagebackend.Images) (bool, error) {
-			img, err := b.Inspect(ctx, ref)
-			if img != nil {
-				resolved = img
-			}
-			return img != nil, err
-		},
-		utils.WithKind(imagebackend.ErrNotFound, fmt.Errorf("image %q: not found in any backend", ref)),
-		fmt.Errorf("image %s: %w", ref, imagebackend.ErrAmbiguous),
-	)
-	return owner, resolved, err
-}
-
-// CloseOnCancel closes c when ctx is canceled; callers `defer CloseOnCancel(ctx, c)()` to stop the watcher on return.
-func CloseOnCancel(ctx context.Context, c io.Closer) func() bool {
-	return context.AfterFunc(ctx, func() {
-		c.Close() //nolint:errcheck,gosec
-	})
-}
-
-// SnapshotNameFlags reads the --name/--description pair and rejects a taken name; an empty name passes.
-func SnapshotNameFlags(ctx context.Context, cmd *cobra.Command, snapBackend snapshot.Snapshot) (snapName, description string, err error) {
-	snapName, description = cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description")
-	if err = (&types.SnapshotConfig{Name: snapName}).Validate(); err != nil {
-		return "", "", err
-	}
-	if snapName == "" {
-		return snapName, description, nil
-	}
-	// Use the name index: Inspect misses a pending record from a killed save that still holds the name.
-	nh, ok := snapBackend.(snapshot.NameHolder)
-	if !ok {
-		return "", "", fmt.Errorf("backend %s has no snapshot name index", snapBackend.Type())
-	}
-	id, held, err := nh.NameOwner(ctx, snapName)
-	if err != nil {
-		return "", "", fmt.Errorf("check snapshot name: %w", err)
-	}
-	if held {
-		return "", "", utils.WithKind(snapshot.ErrExists, fmt.Errorf("snapshot name %q already exists (held by %s)", snapName, id))
-	}
-	return snapName, description, nil
-}
-
-// PersistSnapshotDir stores a finalized capture dir; srcDir is consumed on every path.
-func PersistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg *types.SnapshotConfig, srcDir, name, description string) (string, error) {
-	logger := log.WithFunc("core.PersistSnapshotDir")
+// persistSnapshotDir stores a finalized capture dir; srcDir is consumed on every path.
+func persistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg *types.SnapshotConfig, srcDir, name, description string) (string, error) {
+	logger := log.WithFunc("core.persistSnapshotDir")
 	cfg.Name = name
 	cfg.Description = description
 	if dc, ok := snapBackend.(snapshot.DirectCreator); ok {
@@ -207,14 +245,6 @@ func PersistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg 
 		return "", fmt.Errorf("save snapshot: %w", err)
 	}
 	return snapID, nil
-}
-
-func OutputSavedSnapshot(ctx context.Context, snapBackend snapshot.Snapshot, snapID string) error {
-	snap, err := snapBackend.Inspect(context.WithoutCancel(ctx), snapID)
-	if err != nil {
-		return fmt.Errorf("inspect saved snapshot %s: %w", snapID, err)
-	}
-	return cliutil.OutputJSON(snap)
 }
 
 type typed interface{ Type() string }
@@ -269,7 +299,7 @@ func resolveVMOwner(ctx context.Context, hypers []hypervisor.Hypervisor, ref str
 func validateRefShape(ref, imageType string) error {
 	switch imageType {
 	case types.ImageTypeCloudImg:
-		if !cliutil.IsURL(ref) {
+		if !utils.IsURL(ref) {
 			return fmt.Errorf("cloudimg ref %q is not an http(s) URL (imported or bare OCI ref?)", ref)
 		}
 	case types.ImageTypeOCI:

@@ -5,12 +5,10 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
-	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
 	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
@@ -113,7 +111,7 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 
 func TestPersistSnapshotDirCleansCaptureOnDirectError(t *testing.T) {
 	srcDir := t.TempDir()
-	if _, err := PersistSnapshotDir(t.Context(), directErrSnap{}, &types.SnapshotConfig{}, srcDir, "s", ""); err == nil {
+	if _, err := persistSnapshotDir(t.Context(), directErrSnap{}, &types.SnapshotConfig{}, srcDir, "s", ""); err == nil {
 		t.Fatal("want error from a failed direct save")
 	}
 	if _, err := os.Stat(srcDir); !os.IsNotExist(err) {
@@ -129,26 +127,23 @@ func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
 	}
 }
 
-func TestSnapshotNameFlagsMarksATakenName(t *testing.T) {
-	cmd := &cobra.Command{}
-	cmd.Flags().String("name", "nightly", "")
-	cmd.Flags().String("description", "", "")
-	_, _, err := SnapshotNameFlags(t.Context(), cmd, heldNameSnap{})
-	if want := `snapshot name "nightly" already exists (held by snap1)`; !errors.Is(err, snapshot.ErrExists) || err.Error() != want {
-		t.Fatalf("SnapshotNameFlags = %v, want ErrExists with %q", err, want)
+func TestDeleteImagesReturnsWhatItDeletedBeforeAnError(t *testing.T) {
+	byRef := func(ref string) map[string]*types.Image { return map[string]*types.Image{ref: {ID: ref}} }
+	oci := &fakeImageBackend{typ: "oci", inspectByRef: byRef("a")}
+	cloudimg := &fakeImageBackend{typ: "cloudimg", inspectByRef: byRef("b"), deleteErr: errors.New("disk full")}
+	deleted, err := DeleteImages(t.Context(), []imagebackend.Images{oci, cloudimg}, []string{"b", "a"})
+	if err == nil || err.Error() != "delete cloudimg: disk full" {
+		t.Fatalf("err = %v, want the cloudimg failure", err)
+	}
+	if !slices.Equal(deleted, []string{"a"}) {
+		t.Errorf("deleted = %v, want a, which is gone", deleted)
 	}
 }
 
-func TestOutputSavedSnapshotPrintsAfterACancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	var err error
-	got := clitest.CaptureStdout(t, func() { err = OutputSavedSnapshot(ctx, cancelAwareSnap{}, "snap1") })
-	if err != nil {
-		t.Fatalf("OutputSavedSnapshot after a cancel: %v", err)
-	}
-	if !strings.Contains(got, `"snap1"`) {
-		t.Errorf("stdout = %q, want the snapshot snap1", got)
+func TestCheckSnapshotNameMarksATakenName(t *testing.T) {
+	err := CheckSnapshotName(t.Context(), heldNameSnap{}, "nightly")
+	if want := `snapshot name "nightly" already exists (held by snap1)`; !errors.Is(err, snapshot.ErrExists) || err.Error() != want {
+		t.Fatalf("CheckSnapshotName = %v, want ErrExists with %q", err, want)
 	}
 }
 
@@ -196,15 +191,4 @@ type heldNameSnap struct {
 
 func (heldNameSnap) NameOwner(context.Context, string) (string, bool, error) {
 	return "snap1", true, nil
-}
-
-type cancelAwareSnap struct {
-	snapshot.Snapshot
-}
-
-func (cancelAwareSnap) Inspect(ctx context.Context, ref string) (*types.Snapshot, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return &types.Snapshot{ID: ref}, nil
 }

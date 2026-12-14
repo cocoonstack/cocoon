@@ -1,4 +1,4 @@
-package vm
+package core
 
 import (
 	"bufio"
@@ -36,9 +36,9 @@ func TestSignalReseed_SkipsNoVsock(t *testing.T) {
 
 func TestReseedVM_NoVsock(t *testing.T) {
 	vm := &types.VM{ID: "vm1"}
-	err := reseedVM(t.Context(), vm, false)
-	if !errors.Is(err, errVsockNotConfigured) {
-		t.Fatalf("got err=%v, want errVsockNotConfigured", err)
+	err := ReseedVM(t.Context(), vm, false)
+	if !errors.Is(err, ErrVsockNotConfigured) {
+		t.Fatalf("got err=%v, want ErrVsockNotConfigured", err)
 	}
 }
 
@@ -46,7 +46,7 @@ func TestReseedVM_CtxCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	vm := &types.VM{ID: "vm1", VsockSocket: "/tmp/does-not-matter.sock"}
-	if err := reseedVM(ctx, vm, false); !errors.Is(err, context.Canceled) {
+	if err := ReseedVM(ctx, vm, false); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got err=%v, want context.Canceled", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestReseedVM_AgentRejectionNotRetried(t *testing.T) {
 	}()
 
 	vm := &types.VM{ID: "vm1", VsockSocket: sock}
-	err = reseedVM(t.Context(), vm, false)
+	err = ReseedVM(t.Context(), vm, false)
 	if err == nil || !strings.Contains(err.Error(), "version skew") {
 		t.Fatalf("err = %v, want it to carry the agent's rejection", err)
 	}

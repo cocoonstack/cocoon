@@ -15,29 +15,10 @@ import (
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/console"
-	"github.com/cocoonstack/cocoon/extend/balloon"
-	"github.com/cocoonstack/cocoon/extend/disk"
-	"github.com/cocoonstack/cocoon/extend/fs"
-	"github.com/cocoonstack/cocoon/extend/vfio"
 	"github.com/cocoonstack/cocoon/hypervisor"
-	"github.com/cocoonstack/cocoon/types"
 )
 
 type batchOp func(context.Context, hypervisor.Hypervisor, []string) ([]string, error)
-
-type attachedDevices struct {
-	Fs      []fs.Attached   `json:"fs,omitempty"`
-	Devices []vfio.Attached `json:"devices,omitempty"`
-	Disks   []disk.Attached `json:"disks,omitempty"`
-}
-
-// vmOutput is the JSON shape of one VM; Stale marks a record still reading running whose VMM is gone.
-type vmOutput struct {
-	*types.VM
-	Stale           bool             `json:"stale,omitzero"`
-	AttachedDevices *attachedDevices `json:"attached_devices,omitzero"`
-	Balloon         *balloon.Status  `json:"balloon,omitzero"`
-}
 
 func (h Handler) Start(cmd *cobra.Command, args []string) error {
 	return h.runRouted(cmd, args, "start", "started", func(ctx context.Context, hyper hypervisor.Hypervisor, refs []string) ([]string, error) {
@@ -55,23 +36,11 @@ func (h Handler) Stop(cmd *cobra.Command, args []string) error {
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	hyper, info, err := cmdcore.FindVM(ctx, conf, args[0])
+	view, err := cmdcore.InspectVM(ctx, conf, args[0])
 	if err != nil {
 		return fmt.Errorf("inspect: %w", err)
 	}
-	var stale bool
-	info.State, stale = cmdcore.ReconcileState(info)
-
-	out := vmOutput{VM: info, Stale: stale}
-	if info.State == types.VMStateRunning {
-		if v, ok := hyper.(hypervisor.RunningViewer); ok {
-			out.AttachedDevices, out.Balloon = collectRunningView(ctx, v, args[0])
-		} else {
-			out.AttachedDevices = collectAttachedDevices(ctx, hyper, args[0])
-			out.Balloon = collectBalloon(ctx, hyper, args[0])
-		}
-	}
-	return cliutil.OutputJSON(out)
+	return cliutil.OutputJSON(view)
 }
 
 func (h Handler) Console(cmd *cobra.Command, args []string) error {
@@ -196,41 +165,4 @@ func batchRoutedCmd(ctx context.Context, cmd *cobra.Command, name, pastTense str
 		logger.Infof(ctx, "no VMs %s", pastTense)
 	}
 	return nil
-}
-
-func collectBalloon(ctx context.Context, hyper hypervisor.Hypervisor, ref string) *balloon.Status {
-	r, ok := hyper.(balloon.Resizer)
-	if !ok {
-		return nil
-	}
-	st, err := r.BalloonStatus(ctx, ref)
-	if err != nil {
-		log.WithFunc("cmd.vm.inspect").Warnf(ctx, "read balloon for %s: %v", ref, err)
-	}
-	return st
-}
-
-func collectRunningView(ctx context.Context, v hypervisor.RunningViewer, ref string) (*attachedDevices, *balloon.Status) {
-	view, err := v.RunningView(ctx, ref)
-	if err != nil {
-		log.WithFunc("cmd.vm.inspect").Warnf(ctx, "read running state for %s: %v", ref, err)
-	}
-	if view == nil {
-		return nil, nil
-	}
-	if len(view.Fs) == 0 && len(view.Devices) == 0 && len(view.Disks) == 0 {
-		return nil, view.Balloon
-	}
-	return &attachedDevices{Fs: view.Fs, Devices: view.Devices, Disks: view.Disks}, view.Balloon
-}
-
-func collectAttachedDevices(ctx context.Context, hyper hypervisor.Hypervisor, ref string) *attachedDevices {
-	devs, err := hyper.DiskList(ctx, ref)
-	if err != nil {
-		log.WithFunc("cmd.vm.inspect").Warnf(ctx, "list hot-attached disks for %s: %v", ref, err)
-	}
-	if len(devs) == 0 {
-		return nil
-	}
-	return &attachedDevices{Disks: devs}
 }

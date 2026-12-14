@@ -18,13 +18,13 @@ import (
 
 var (
 	netOnce sync.Once
-	netSeam *NetProviders
+	netSeam *netProviders
 )
 
-var _ hypervisor.VMNetwork = (*NetProviders)(nil)
+var _ hypervisor.VMNetwork = (*netProviders)(nil)
 
-// NetProviders resolves and caches the network provider each VM's record names.
-type NetProviders struct {
+// netProviders resolves and caches the network provider each VM's record names.
+type netProviders struct {
 	conf *config.Config
 
 	mu     sync.Mutex
@@ -32,14 +32,14 @@ type NetProviders struct {
 	bridge map[string]network.Network
 }
 
-// NetworkSeam returns the process-wide seam, so both backends share one provider cache.
-func NetworkSeam(conf *config.Config) *NetProviders {
-	netOnce.Do(func() { netSeam = &NetProviders{conf: conf, bridge: map[string]network.Network{}} })
+// networkSeam returns the process-wide seam, so both backends share one provider cache.
+func networkSeam(conf *config.Config) *netProviders {
+	netOnce.Do(func() { netSeam = &netProviders{conf: conf, bridge: map[string]network.Network{}} })
 	return netSeam
 }
 
 // ForVM picks the provider from the VM's persisted network state.
-func (n *NetProviders) ForVM(vm *types.VM) (network.Network, error) {
+func (n *netProviders) ForVM(vm *types.VM) (network.Network, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if vm.ResolvedNetBackend() != types.BackendBridge {
@@ -52,7 +52,7 @@ func (n *NetProviders) ForVM(vm *types.VM) (network.Network, error) {
 	if cached, ok := n.bridge[dev]; ok {
 		return cached, nil
 	}
-	p, err := InitBridgeNetwork(n.conf, dev)
+	p, err := initBridge(n.conf, dev)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (n *NetProviders) ForVM(vm *types.VM) (network.Network, error) {
 }
 
 // Recover fails the launch on error: half-built networking strands the guest.
-func (n *NetProviders) Recover(ctx context.Context, vm *types.VM) error {
+func (n *netProviders) Recover(ctx context.Context, vm *types.VM) error {
 	backend := vm.ResolvedNetBackend()
 	if backend == "" || (backend == types.BackendBridge && len(vm.NetworkConfigs) == 0) {
 		return nil
@@ -88,7 +88,7 @@ func (n *NetProviders) Recover(ctx context.Context, vm *types.VM) error {
 	return err
 }
 
-func (n *NetProviders) Quiesce(ctx context.Context, vm *types.VM) error {
+func (n *netProviders) Quiesce(ctx context.Context, vm *types.VM) error {
 	p, err := n.ForVM(vm)
 	if err != nil {
 		return err
@@ -97,7 +97,7 @@ func (n *NetProviders) Quiesce(ctx context.Context, vm *types.VM) error {
 }
 
 // Cleanup leaves the tombstone on a partial CNI failure for retry or GC to resume.
-func (n *NetProviders) Cleanup(ctx context.Context, vmID string) error {
+func (n *netProviders) Cleanup(ctx context.Context, vmID string) error {
 	bridgenet.CleanupTAPs(n.conf.BridgeTAPPrefix(), []string{vmID})
 	p, err := n.cniOnly()
 	if err != nil {
@@ -106,15 +106,15 @@ func (n *NetProviders) Cleanup(ctx context.Context, vmID string) error {
 	return p.Delete(ctx, vmID)
 }
 
-func (n *NetProviders) cniOnly() (network.Network, error) {
+func (n *netProviders) cniOnly() (network.Network, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.cniLocked()
 }
 
-func (n *NetProviders) cniLocked() (network.Network, error) {
+func (n *netProviders) cniLocked() (network.Network, error) {
 	if n.cni == nil {
-		p, err := InitNetwork(n.conf)
+		p, err := initCNI(n.conf)
 		if err != nil {
 			return nil, err
 		}

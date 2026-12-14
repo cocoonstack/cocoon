@@ -1,3 +1,4 @@
+// Package core holds the backend wiring and the verbs that the cocoon subcommands share; it does not import cobra, so a verb runs without a command line.
 package core
 
 import (
@@ -95,7 +96,22 @@ func InitAllHypervisors(ctx context.Context, conf *config.Config) ([]hypervisor.
 	return result, nil
 }
 
-func InitNetwork(conf *config.Config) (*cni.CNI, error) {
+func InitSnapshot(ctx context.Context, conf *config.Config, opts ...localfile.Option) (snapshot.Snapshot, error) {
+	store, err := MetaStore(conf)
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts, localfile.WithBlobPinner(func(ctx context.Context, blobIDs map[string]struct{}) (func(), error) {
+		return pinEnvelopeBlobs(ctx, conf, blobIDs)
+	}))
+	s, err := localfile.New(conf, MeteringRecorder(ctx, conf), store, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("init snapshot backend: %w", err)
+	}
+	return s, nil
+}
+
+func initCNI(conf *config.Config) (*cni.CNI, error) {
 	store, err := MetaStore(conf)
 	if err != nil {
 		return nil, err
@@ -107,7 +123,7 @@ func InitNetwork(conf *config.Config) (*cni.CNI, error) {
 	return p, nil
 }
 
-func InitBridgeNetwork(conf *config.Config, bridgeDev string) (network.Network, error) {
+func initBridge(conf *config.Config, bridgeDev string) (network.Network, error) {
 	p, err := bridgenet.New(conf, bridgeDev)
 	if err != nil {
 		return nil, fmt.Errorf("init bridge network: %w", err)
@@ -115,23 +131,8 @@ func InitBridgeNetwork(conf *config.Config, bridgeDev string) (network.Network, 
 	return p, nil
 }
 
-func InitSnapshot(ctx context.Context, conf *config.Config, opts ...localfile.Option) (snapshot.Snapshot, error) {
-	store, err := MetaStore(conf)
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, localfile.WithBlobPinner(func(ctx context.Context, blobIDs map[string]struct{}) (func(), error) {
-		return PinEnvelopeBlobs(ctx, conf, blobIDs)
-	}))
-	s, err := localfile.New(conf, MeteringRecorder(ctx, conf), store, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("init snapshot backend: %w", err)
-	}
-	return s, nil
-}
-
-// PinEnvelopeBlobs locks envelope-sourced blob pins on the owning backend, skipping digests with no local blob.
-func PinEnvelopeBlobs(ctx context.Context, conf *config.Config, blobIDs map[string]struct{}) (func(), error) {
+// pinEnvelopeBlobs locks envelope-sourced blob pins on the owning backend, skipping digests with no local blob.
+func pinEnvelopeBlobs(ctx context.Context, conf *config.Config, blobIDs map[string]struct{}) (func(), error) {
 	if len(blobIDs) == 0 {
 		return func() {}, nil
 	}
@@ -170,7 +171,7 @@ func wireHypervisor[H networkedHypervisor](newFn func(*config.Config, metering.R
 		if err != nil {
 			return nil, err
 		}
-		h.SetNetwork(NetworkSeam(c))
+		h.SetNetwork(networkSeam(c))
 		return h, nil
 	}
 }

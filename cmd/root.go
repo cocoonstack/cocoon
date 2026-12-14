@@ -89,7 +89,7 @@ func newRootCmd() *cobra.Command {
 	viper.SetDefault("metering.backend", "")
 	viper.SetDefault("metering.file.path", "")
 
-	base := cmdcore.BaseHandler{ConfProvider: func() *config.Config { return conf }}
+	base := cliutil.BaseHandler{ConfProvider: func() *config.Config { return conf }}
 
 	cmd.AddCommand(cmdimages.Command(cmdimages.Handler{BaseHandler: base}))
 	cmd.AddCommand(cmdvm.Command(cmdvm.Handler{BaseHandler: base}))

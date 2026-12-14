@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	cocoond "github.com/cocoonstack/cocoon/daemon"
@@ -17,7 +18,7 @@ const apiSockName = "cocoond.sock"
 
 // Handler runs the resident supervisor.
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 func (h Handler) Run(cmd *cobra.Command, _ []string) error {

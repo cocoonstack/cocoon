@@ -19,7 +19,7 @@ func NewGCOrchestrator(ctx context.Context, conf *config.Config, snapOpts ...loc
 	if err != nil {
 		return nil, err
 	}
-	netProvider, err := InitNetwork(conf)
+	netProvider, err := initCNI(conf)
 	if err != nil {
 		return nil, err
 	}

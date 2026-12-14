@@ -13,7 +13,7 @@ import (
 
 // Handler groups miscellaneous CLI commands (gc, version).
 type Handler struct {
-	cmdcore.BaseHandler
+	cliutil.BaseHandler
 }
 
 func (h Handler) GC(cmd *cobra.Command, _ []string) error {

@@ -26,8 +26,8 @@ import (
 )
 
 type vmEvent struct {
-	Event string   `json:"event"`
-	VM    vmOutput `json:"vm"`
+	Event string         `json:"event"`
+	VM    cmdcore.VMView `json:"vm"`
 }
 
 type vmSnapshot struct {
@@ -37,7 +37,7 @@ type vmSnapshot struct {
 }
 
 type eventEmitter struct {
-	emit func(event string, snap vmSnapshot, vm vmOutput)
+	emit func(event string, snap vmSnapshot, vm cmdcore.VMView)
 	end  func()
 }
 
@@ -95,9 +95,9 @@ func statusOnce(ctx context.Context, hypers []hypervisor.Hypervisor, filters []s
 
 func renderVMList(vms []*types.VM, format, scopeDir string, stale map[string]bool) error {
 	if format == cliutil.FormatJSON {
-		items := make([]vmOutput, len(vms))
+		items := make([]cmdcore.VMView, len(vms))
 		for i, vm := range vms {
-			items[i] = vmOutput{VM: vm, Stale: stale[vm.ID]}
+			items[i] = cmdcore.VMView{VM: vm, Stale: stale[vm.ID]}
 		}
 		return cliutil.OutputJSON(items)
 	}
@@ -165,7 +165,7 @@ func statusEventLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filter
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "EVENT\tID\tNAME\tSTATE\tCPU\tMEMORY\tIP\tIMAGE") //nolint:errcheck
 	statusEventDiffLoop(ctx, hypers, filters, watchCh, tick, eventEmitter{
-		emit: func(event string, snap vmSnapshot, _ vmOutput) { printEventRow(w, event, snap) },
+		emit: func(event string, snap vmSnapshot, _ cmdcore.VMView) { printEventRow(w, event, snap) },
 		end:  func() { _ = w.Flush() },
 	})
 }
@@ -173,7 +173,7 @@ func statusEventLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filter
 func statusEventLoopJSON(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time) {
 	enc := jsontext.NewEncoder(os.Stdout)
 	statusEventDiffLoop(ctx, hypers, filters, watchCh, tick, eventEmitter{
-		emit: func(event string, _ vmSnapshot, vm vmOutput) {
+		emit: func(event string, _ vmSnapshot, vm cmdcore.VMView) {
 			_ = json.MarshalEncode(enc, vmEvent{Event: event, VM: vm}, json.Deterministic(true))
 		},
 	})
@@ -182,7 +182,7 @@ func statusEventLoopJSON(ctx context.Context, hypers []hypervisor.Hypervisor, fi
 func statusEventDiffLoop(ctx context.Context, hypers []hypervisor.Hypervisor, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, emitter eventEmitter) {
 	type entry struct {
 		snap vmSnapshot
-		vm   vmOutput
+		vm   cmdcore.VMView
 	}
 	prev := map[string]entry{}
 	runLoop(ctx, hypers, filters, watchCh, tick, func(vms []*types.VM) {
@@ -191,7 +191,7 @@ func statusEventDiffLoop(ctx context.Context, hypers []hypervisor.Hypervisor, fi
 			state, isStale := cmdcore.ReconcileState(vm)
 			vmCopy := *vm
 			vmCopy.State = state
-			curr[vm.ID] = entry{snap: takeSnapshot(vm, stateLabel(state, isStale)), vm: vmOutput{VM: &vmCopy, Stale: isStale}}
+			curr[vm.ID] = entry{snap: takeSnapshot(vm, stateLabel(state, isStale)), vm: cmdcore.VMView{VM: &vmCopy, Stale: isStale}}
 		}
 		for id, e := range curr {
 			old, existed := prev[id]

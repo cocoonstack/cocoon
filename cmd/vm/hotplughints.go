@@ -1,33 +1,9 @@
 package vm
 
-import (
-	"fmt"
+import "fmt"
 
-	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/extend/netresize"
-)
-
-const (
-	pciRescanHint = "echo 1 > /sys/bus/pci/rescan"
-	// pciDiskRemoveHint: the block name is only known inside the guest, so the placeholder stays.
-	pciDiskRemoveHint = "echo 1 > /sys/block/<vdX>/device/../remove"
-	pciNICRemoveHint  = "echo 1 > /sys/class/net/eth%d/device/../remove"
-)
-
-func isFirecracker(typ string) bool {
-	return typ == string(config.HypervisorFirecracker)
-}
-
-func fcNetHints(res netresize.Result) []string {
-	var hints []string
-	if len(res.Added) > 0 {
-		hints = append(hints, pciRescanHint)
-	}
-	for _, nic := range res.Removed {
-		hints = append(hints, fmt.Sprintf(pciNICRemoveHint, nic.Index))
-	}
-	return hints
-}
+// pciDiskRemoveHint: the block name is only known inside the guest, so the placeholder stays.
+const pciDiskRemoveHint = "echo 1 > /sys/block/<vdX>/device/../remove"
 
 func printGuestHints(hints []string) {
 	if len(hints) == 0 {

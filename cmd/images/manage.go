@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
-	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -57,29 +56,14 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-
-	// Resolve each ref to its owning backend so a name shared across OCI+cloudimg doesn't delete both.
-	refsByBackend := map[imagebackend.Images][]string{}
-	for _, ref := range args {
-		owner, _, resolveErr := cmdcore.ResolveImageOwner(ctx, backends, ref)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		refsByBackend[owner] = append(refsByBackend[owner], ref)
+	deleted, err := cmdcore.DeleteImages(ctx, backends, args)
+	for _, ref := range deleted {
+		logger.Infof(ctx, "deleted: %s", ref)
 	}
-
-	total := 0
-	for backend, refs := range refsByBackend {
-		deleted, err := backend.Delete(ctx, refs)
-		if err != nil {
-			return fmt.Errorf("delete %s: %w", backend.Type(), err)
-		}
-		for _, ref := range deleted {
-			logger.Infof(ctx, "deleted: %s", ref)
-		}
-		total += len(deleted)
+	if err != nil {
+		return err
 	}
-	if total == 0 {
+	if len(deleted) == 0 {
 		logger.Info(ctx, "no matching images found")
 	}
 	return nil
