@@ -11,7 +11,6 @@ import (
 	"github.com/cocoonstack/cocoon/version"
 )
 
-// Handler groups miscellaneous CLI commands (gc, version).
 type Handler struct {
 	cliutil.BaseHandler
 }
@@ -31,10 +30,10 @@ func (h Handler) Version(_ *cobra.Command, _ []string) error {
 }
 
 func parseSnapshotPolicy(cmd *cobra.Command) (localfile.EvictionPolicy, error) {
-	enabled, _ := cmd.Flags().GetBool("snapshot")
-	keep, _ := cmd.Flags().GetInt("snapshot-keep")
+	enabled := cliutil.FlagBool(cmd, "snapshot")
+	keep := cliutil.FlagInt(cmd, "snapshot-keep")
 	age, _ := cmd.Flags().GetDuration("snapshot-age")
-	dryRun, _ := cmd.Flags().GetBool("snapshot-dry-run")
+	dryRun := cliutil.FlagBool(cmd, "snapshot-dry-run")
 
 	if keep < 0 {
 		return localfile.EvictionPolicy{}, fmt.Errorf("--snapshot-keep must be >= 0, got %d", keep)

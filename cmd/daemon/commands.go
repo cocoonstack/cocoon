@@ -7,7 +7,6 @@ import (
 	cocoond "github.com/cocoonstack/cocoon/daemon"
 )
 
-// Command builds the resident supervisor command.
 func Command(h Handler) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",

@@ -167,7 +167,6 @@ func MetaStore(conf *config.Config) (meta.Store, error) {
 	return metaStore, metaErr
 }
 
-// CloseMetaStore closes the process-wide store at command teardown.
 func CloseMetaStore(ctx context.Context) {
 	var err error
 	if metaStore != nil {

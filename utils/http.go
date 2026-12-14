@@ -28,7 +28,6 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Message }
 
-// NewSocketHTTPClient creates an HTTP client that dials a Unix socket.
 func NewSocketHTTPClient(socketPath string) *http.Client {
 	return NewSocketHTTPClientWithTimeout(socketPath, HTTPTimeout)
 }

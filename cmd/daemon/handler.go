@@ -16,7 +16,6 @@ import (
 
 const apiSockName = "cocoond.sock"
 
-// Handler runs the resident supervisor.
 type Handler struct {
 	cliutil.BaseHandler
 }
@@ -53,9 +52,8 @@ func daemonConfig(cmd *cobra.Command, conf *config.Config) (cocoond.Config, erro
 	}
 	sockMode, _ := cmd.Flags().GetUint32("api-socket-mode")
 
-	addr, _ := cmd.Flags().GetString("api-socket")
-	addr = cmp.Or(addr, filepath.Join(conf.RunDir, apiSockName))
-	if noAPI, _ := cmd.Flags().GetBool("no-api"); noAPI {
+	addr := cmp.Or(cliutil.FlagStr(cmd, "api-socket"), filepath.Join(conf.RunDir, apiSockName))
+	if cliutil.FlagBool(cmd, "no-api") {
 		addr = ""
 	}
 
