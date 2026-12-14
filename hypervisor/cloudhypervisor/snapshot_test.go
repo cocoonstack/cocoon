@@ -73,7 +73,7 @@ func TestSnapshotPauseRefusesANICCountOffItsRecord(t *testing.T) {
 
 	err := (&CloudHypervisor{}).snapshotSpec(t.Context()).Pause(rec, hc)
 
-	if err == nil || !strings.Contains(err.Error(), "rerun vm net") {
+	if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.Contains(err.Error(), "rerun vm net") {
 		t.Fatalf("err = %v, want the capture refused until vm net converges", err)
 	}
 	if pauses != 0 {

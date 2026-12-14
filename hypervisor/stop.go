@@ -121,7 +121,7 @@ func (b *Backend) stopOne(ctx context.Context, id string, shutdown ProcessHook) 
 		return nil, err
 	}
 	if rec.State == types.VMStateCreating {
-		return nil, fmt.Errorf("vm %s is still being created", id)
+		return nil, utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is still being created", id))
 	}
 	sockPath := SocketPath(rec.RunDir)
 	shutdownErr := b.WithRunningVM(ctx, &rec, func(pid int) error {
@@ -153,7 +153,7 @@ func (b *Backend) deleteOneLocked(ctx context.Context, id string, force bool, st
 	stoppedByUs := false
 	if runningErr := b.withRunningVM(ctx, rec, &procScan, func(_ int) error {
 		if !force {
-			return errors.New("running (force required)")
+			return utils.WithKind(ErrStateConflict, errors.New("running (force required)"))
 		}
 		stoppedByUs = true
 		if rec.State == types.VMStateCreating {

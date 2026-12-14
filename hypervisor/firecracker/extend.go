@@ -14,6 +14,7 @@ import (
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 type fcNICOps struct {
@@ -211,10 +212,10 @@ func driveAttached(cfg *fcVMConfig, id, path string, readOnly bool) (string, err
 			if d.PathOnHost == path && d.IsReadOnly == readOnly {
 				return id, nil
 			}
-			return "", fmt.Errorf("disk %q already attached with a different path or mode", hotDiskName(id))
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk %q already attached with a different path or mode", hotDiskName(id)))
 		}
 		if d.PathOnHost == path {
-			return "", fmt.Errorf("disk path %q already attached as %q", path, d.DriveID)
+			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk path %q already attached as %q", path, d.DriveID))
 		}
 	}
 	return "", nil

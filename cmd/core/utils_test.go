@@ -8,7 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
+	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -118,6 +121,24 @@ func TestPersistSnapshotDirCleansCaptureOnDirectError(t *testing.T) {
 	}
 }
 
+func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
+	backends := []imagebackend.Images{&fakeImageBackend{typ: "oci"}, &fakeImageBackend{typ: "cloudimg"}}
+	_, _, err := ResolveImageOwner(t.Context(), backends, "ghost")
+	if want := `image "ghost": not found in any backend`; !errors.Is(err, imagebackend.ErrNotFound) || err.Error() != want {
+		t.Fatalf("ResolveImageOwner = %v, want ErrNotFound with %q", err, want)
+	}
+}
+
+func TestSnapshotNameFlagsMarksATakenName(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.Flags().String("name", "nightly", "")
+	cmd.Flags().String("description", "", "")
+	_, _, err := SnapshotNameFlags(t.Context(), cmd, heldNameSnap{})
+	if want := `snapshot name "nightly" already exists (held by snap1)`; !errors.Is(err, snapshot.ErrExists) || err.Error() != want {
+		t.Fatalf("SnapshotNameFlags = %v, want ErrExists with %q", err, want)
+	}
+}
+
 func TestOutputSavedSnapshotPrintsAfterACancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -167,6 +188,14 @@ type directErrSnap struct {
 
 func (directErrSnap) CreateFromDir(context.Context, *types.SnapshotConfig, string) (string, bool, error) {
 	return "", false, errors.New("disk full")
+}
+
+type heldNameSnap struct {
+	snapshot.Snapshot
+}
+
+func (heldNameSnap) NameOwner(context.Context, string) (string, bool, error) {
+	return "snap1", true, nil
 }
 
 type cancelAwareSnap struct {

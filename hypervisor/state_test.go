@@ -518,14 +518,14 @@ func TestPrepareStartRefusesQuarantined(t *testing.T) {
 	seedVMRecord(t, b, "vm1", 1, 1<<30, 10<<30, true)
 
 	b.quarantineVM(ctx, "vm1", "partial snapshot merge")
-	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); err == nil || !strings.Contains(err.Error(), "quarantined") {
+	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "quarantined") {
 		t.Fatalf("prepareStart = %v, want the quarantine refusal", err)
 	}
 
 	if err := b.updateState(ctx, "vm1", types.VMStateStopped); err != nil {
 		t.Fatalf("updateState: %v", err)
 	}
-	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); err == nil || !strings.Contains(err.Error(), "quarantined") {
+	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "quarantined") {
 		t.Fatalf("prepareStart = %v, want the quarantine refusal after stop rewrote the state", err)
 	}
 }
@@ -538,7 +538,7 @@ func TestPrepareStartRefusesInterruptedRestore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(runDir, restoreDirtyName), nil, 0o600); err != nil {
 		t.Fatalf("mk tombstone: %v", err)
 	}
-	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); err == nil || !strings.Contains(err.Error(), "interrupted restore") {
+	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "interrupted restore") {
 		t.Fatalf("prepareStart = %v, want the interrupted-restore refusal", err)
 	}
 }
@@ -576,8 +576,24 @@ func TestPrepareStartRefusesCreating(t *testing.T) {
 	if err := b.ReserveVM(ctx, "vm1", &types.VMConfig{Name: "n1"}, nil, t.TempDir(), t.TempDir()); err != nil {
 		t.Fatalf("ReserveVM: %v", err)
 	}
-	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); err == nil || !strings.Contains(err.Error(), "still being created") {
+	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "still being created") {
 		t.Fatalf("prepareStart = %v, want the creating-placeholder refusal", err)
+	}
+}
+
+func TestReserveVMRefusesATakenNameOrID(t *testing.T) {
+	b, _ := newMeteringTestBackend(t)
+	ctx := t.Context()
+	if err := b.ReserveVM(ctx, "vm1", &types.VMConfig{Name: "n1"}, nil, t.TempDir(), t.TempDir()); err != nil {
+		t.Fatalf("ReserveVM: %v", err)
+	}
+	err := b.ReserveVM(ctx, "vm2", &types.VMConfig{Name: "n1"}, nil, t.TempDir(), t.TempDir())
+	if want := `vm name "n1" already exists (id: vm1)`; !errors.Is(err, ErrExists) || err.Error() != want {
+		t.Fatalf("ReserveVM under a taken name = %v, want ErrExists with %q", err, want)
+	}
+	err = b.ReserveVM(ctx, "vm1", &types.VMConfig{Name: "n2"}, nil, t.TempDir(), t.TempDir())
+	if want := `id collision "vm1" (retry)`; !errors.Is(err, ErrExists) || err.Error() != want {
+		t.Fatalf("ReserveVM under a taken id = %v, want ErrExists with %q", err, want)
 	}
 }
 

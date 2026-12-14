@@ -240,15 +240,6 @@ func (w *txWriter) writable(ns, table string, relaxedOK bool) (*Model, error) {
 	return w.lookup(ns, table)
 }
 
-// coded pairs an engine error with its taxonomy sentinel without changing the message text.
-type coded struct {
-	err  error
-	mark error
-}
-
-func (c *coded) Error() string   { return c.err.Error() }
-func (c *coded) Unwrap() []error { return []error{c.err, c.mark} }
-
 // loadNamespace treats a missing file as empty, falls back to .prev when main does not decode, and fails closed on read errors.
 func loadNamespace(ctx context.Context, def Namespace) (*loaded, error) {
 	raw, err := os.ReadFile(def.FilePath)
@@ -349,5 +340,5 @@ func code(err, mark error) error {
 	if errors.Is(err, syscall.ENOSPC) {
 		mark = meta.ErrNoSpace
 	}
-	return &coded{err: err, mark: mark}
+	return utils.WithKind(mark, err)
 }

@@ -22,12 +22,12 @@ func (b *Backend) ReserveVM(ctx context.Context, id string, vmCfg *types.VMConfi
 			return err
 		}
 		if existing != nil {
-			return fmt.Errorf("id collision %q (retry)", id)
+			return utils.WithKind(ErrExists, fmt.Errorf("id collision %q (retry)", id))
 		}
 		if dup, ok, err := t.NameGet(vmCfg.Name); err != nil {
 			return err
 		} else if ok && dup != id {
-			return fmt.Errorf("vm name %q already exists (id: %s)", vmCfg.Name, dup)
+			return utils.WithKind(ErrExists, fmt.Errorf("vm name %q already exists (id: %s)", vmCfg.Name, dup))
 		}
 		if err := t.Put(id, &VMRecord{
 			ID: id, Hypervisor: b.Typ, State: types.VMStateCreating,

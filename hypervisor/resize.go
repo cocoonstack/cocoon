@@ -11,6 +11,7 @@ import (
 	"github.com/cocoonstack/cocoon/metering"
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // ResizeSpec is the size a stopped VM takes at its next cold boot; a zero field keeps the current value.
@@ -69,11 +70,11 @@ func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*typ
 // requireStopped refuses a VM a record or a live VMM still claims as up; vm stop settles both.
 func (b *Backend) requireStopped(ctx context.Context, rec *VMRecord) error {
 	if rec.State == types.VMStateCreating {
-		return fmt.Errorf("vm %s is still being created", rec.ID)
+		return utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is still being created", rec.ID))
 	}
 	switch err := b.WithRunningVM(ctx, rec, func(int) error { return nil }); {
 	case err == nil, NeedsDeadConvergence(rec):
-		return fmt.Errorf("vm %s is not stopped; run vm stop first", rec.ID)
+		return utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is not stopped; run vm stop first", rec.ID))
 	case !errors.Is(err, ErrNotRunning):
 		return err
 	}

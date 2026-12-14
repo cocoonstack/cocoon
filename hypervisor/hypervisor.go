@@ -16,11 +16,15 @@ import (
 )
 
 var (
-	ErrNotFound   = errors.New("vm not found")
-	ErrNotRunning = errors.New("vm not running")
-	ErrAmbiguous  = errors.New("vm ref resolves to multiple backends")
+	ErrNotFound      = errors.New("vm not found")
+	ErrNotRunning    = errors.New("vm not running")
+	ErrAmbiguous     = errors.New("vm ref resolves to multiple backends")
+	ErrExists        = errors.New("vm already exists")
+	ErrStateConflict = errors.New("vm state does not allow the operation")
 
-	ErrHotAttached = errors.New("detach before snapshot or hibernate")
+	ErrHotAttached    = errors.New("detach before snapshot or hibernate")
+	ErrAttachConflict = errors.New("conflicts with an existing attachment")
+	ErrNotAttached    = errors.New("not attached")
 
 	ErrMigrateUnsupported = errors.New("backend does not support live migration")
 )

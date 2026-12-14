@@ -51,7 +51,7 @@ func (ch *CloudHypervisor) snapshotSpec(ctx context.Context) hypervisor.Snapshot
 				return err
 			}
 			if len(info.Config.Nets) != len(rec.NetworkConfigs) {
-				return fmt.Errorf("vm %s has %d NICs but its record has %d; rerun vm net first", rec.ID, len(info.Config.Nets), len(rec.NetworkConfigs))
+				return utils.WithKind(hypervisor.ErrStateConflict, fmt.Errorf("vm %s has %d NICs but its record has %d; rerun vm net first", rec.ID, len(info.Config.Nets), len(rec.NetworkConfigs)))
 			}
 			if err := waitPendingNICEjects(ctx, hc, rec, info); err != nil {
 				return err

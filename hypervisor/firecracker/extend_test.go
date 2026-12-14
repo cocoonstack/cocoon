@@ -86,8 +86,8 @@ func TestDriveAttached(t *testing.T) {
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
-				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			if tt.wantErr != "" && (!errors.Is(err, hypervisor.ErrAttachConflict) || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want ErrAttachConflict containing %q", err, tt.wantErr)
 			}
 		})
 	}
@@ -122,7 +122,7 @@ func TestRefuseUnrecordedDevices(t *testing.T) {
 		t.Fatalf("err = %v, want the hot-attached disk named", err)
 	}
 	srv = newFCStub(t, fcVMConfig{NetworkInterfaces: []fcNetworkInterface{{IfaceID: "eth0"}, {IfaceID: "eth1"}}})
-	if err := refuseUnrecordedDevices(t.Context(), srv.client, rec); err == nil || !strings.Contains(err.Error(), "rerun vm net") {
+	if err := refuseUnrecordedDevices(t.Context(), srv.client, rec); !errors.Is(err, hypervisor.ErrStateConflict) || !strings.Contains(err.Error(), "rerun vm net") {
 		t.Fatalf("err = %v, want a NIC added after the record refused", err)
 	}
 	if got := hotAttachedDisks(&fcVMConfig{Drives: []fcDrive{{DriveID: "drive_1"}}}); got != nil {
