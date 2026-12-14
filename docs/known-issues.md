@@ -225,7 +225,7 @@ On CNI plugins with strict per-veth MAC enforcement (Cilium eBPF, Calico eBPF), 
 
 `cocoon vm start VM` resumes it, except after `vm migrate capture --final`: that pause is the handoff, `vm start` refuses it, and `vm migrate abort` resumes the guest. The hypervisor API does not answer during a dump, so until the dump ends the command fails after 30 s; retry it. `vm inspect` also waits on that API, up to 30 s per device list, then prints without the attached devices; `vm list` does not call it.
 
-A killed capture also leaves its files. A `snapshot-*` directory under the VM's run dir stays until `vm rm` or a `gc` 24 hours later. A hibernate or `snapshot save` killed while it persists leaves a hidden pending snapshot that keeps its `--name` taken until the next `gc` or `snapshot rm <name>`. A hibernate killed after it persists leaves a listed snapshot that keeps its `--name` until `snapshot rm`.
+A killed capture also leaves its files. A `snapshot-*` directory under the VM's run dir stays until `vm rm` or a `gc` 24 hours later; `gc` keeps a migrate series dir that took its final round. A hibernate or `snapshot save` killed while it persists leaves a hidden pending snapshot that keeps its `--name` taken until the next `gc` or `snapshot rm <name>`. A hibernate killed after it persists leaves a listed snapshot that keeps its `--name` until `snapshot rm`.
 
 ## Windows: a capture right after a clone can strand the next clone's NIC
 
@@ -251,7 +251,7 @@ On v0.6.7 and older every `snapshot save` leaves that zero-byte file behind and 
 
 ## `--from-dir` and `snapshot import` reject a snapshot rebuilt by a third-party tar
 
-`cocoon vm clone --from-dir`, `cocoon vm restore --from-dir` and `cocoon snapshot import` compare `cow.raw`'s on-disk size with the size recorded in `snapshot.json`. cocoon's export tar stores sparse disks with private pax records that only its own extractor understands; a generic `tar -x` drops them and rebuilds a short, shifted disk that would restore into silent corruption. The snapshot is refused with `cow.raw in <dir> is N bytes but the envelope records M`. Use `snapshot export --to-dir` for the directory form, or `snapshot import` on the tar exactly as cocoon wrote it.
+`cocoon vm clone --from-dir`, `cocoon vm restore --from-dir`, `cocoon vm disk attach --from-dir` and `cocoon snapshot import` compare `cow.raw`'s on-disk size with the size recorded in `snapshot.json`. cocoon's export tar stores sparse disks with private pax records that only its own extractor understands; a generic `tar -x` drops them and rebuilds a short, shifted disk that would restore into silent corruption. The snapshot is refused with `cow.raw in <dir> is N bytes but the envelope records M`. Use `snapshot export --to-dir` for the directory form, or `snapshot import` on the tar exactly as cocoon wrote it.
 
 ## virtiofsd is a single-shot daemon
 

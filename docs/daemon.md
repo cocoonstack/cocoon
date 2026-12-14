@@ -153,8 +153,9 @@ curl --unix-socket /var/lib/cocoon/run/cocoond.sock -N http://localhost/v1/event
 ```
 
 - `GET /healthz` — 200 while the loop is running and its last pass is recent;
-  503 only when a backend could not be scanned at all or the loop has stalled,
-  since that is the case where restarting the daemon might help. VMs the pass
+  503 when a backend could not be scanned at all or the loop has stalled (no
+  pass within 3 reconcile intervals), since that is the case where restarting
+  the daemon might help, and also until the first pass finishes. VMs the pass
   could not converge are reported as a `degraded` count instead — a single VM
   nobody can converge must not put a working daemon into a restart loop.
 - `GET /v1/vms` — every supervised VM: persisted state, transition triple, current

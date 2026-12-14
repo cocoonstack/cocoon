@@ -26,10 +26,10 @@ Download pre-built binaries from [GitHub Releases](https://github.com/cocoonstac
 
 ```bash
 # Linux amd64
-curl -fsSL -o cocoon.tar.gz https://github.com/cocoonstack/cocoon/releases/download/v0.8.1/cocoon_0.8.1_Linux_x86_64.tar.gz
+curl -fsSL -o cocoon.tar.gz https://github.com/cocoonstack/cocoon/releases/download/v0.8.3/cocoon_0.8.3_Linux_x86_64.tar.gz
 
 # Linux arm64
-curl -fsSL -o cocoon.tar.gz https://github.com/cocoonstack/cocoon/releases/download/v0.8.1/cocoon_0.8.1_Linux_arm64.tar.gz
+curl -fsSL -o cocoon.tar.gz https://github.com/cocoonstack/cocoon/releases/download/v0.8.3/cocoon_0.8.3_Linux_arm64.tar.gz
 
 tar -xzf cocoon.tar.gz
 install -m 0755 cocoon /usr/local/bin/
@@ -56,13 +56,13 @@ Cocoon ships a diagnostic script that checks your environment and can auto-insta
 
 ```bash
 # Get script
-curl -fsSL -o cocoon-check https://raw.githubusercontent.com/cocoonstack/cocoon/refs/tags/v0.8.1/doctor/check.sh
+curl -fsSL -o cocoon-check https://raw.githubusercontent.com/cocoonstack/cocoon/refs/tags/v0.8.3/doctor/check.sh
 install -m 0755 cocoon-check /usr/local/bin/
 
 # Check only — reports PASS/FAIL for each requirement
 cocoon-check
 
-# Check and fix — creates directories, sets sysctl, adds iptables rules, chmods /dev/kvm, generates a CNI conflist if none exists
+# Check and fix — creates directories, apt-installs missing qemu-utils/erofs-utils/e2fsprogs, loads br_netfilter, sets sysctl, adds iptables rules, chmods /dev/kvm, generates a CNI conflist if none exists
 cocoon-check --fix
 
 # Generate the CNI bridge config on a different subnet (default 10.88.0.0/16)

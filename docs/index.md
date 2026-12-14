@@ -36,7 +36,7 @@ cocoon CLI ──► images: OCI (EROFS layers, direct boot) | cloudimg (qcow2, 
 - [Garbage collection](gc.md) — cross-module GC and snapshot LRU eviction
 - [Daemon](daemon.md) — the optional resident supervisor: crash convergence,
   transition tracking, read-only API
-- [OS images](os-image.md) — the official Ubuntu/Android/Windows images
+- [OS images](os-image.md) — the official Ubuntu/Debian/Android/Windows images
   and the build harness
 - [Known issues](known-issues.md) — limitations, workarounds, upstream
   tracking

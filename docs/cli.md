@@ -1,6 +1,6 @@
 # CLI Reference
 
-Every command and flag. Concept guides: [VM lifecycle](vm.md), [networking](networking.md), [snapshots](snapshots.md), [devices](devices.md), [GC](gc.md).
+Every command, with its flags or a link to the guide that documents them. Concept guides: [VM lifecycle](vm.md), [networking](networking.md), [snapshots](snapshots.md), [devices](devices.md), [GC](gc.md).
 
 Guides that document specific verbs and flags: `vm stop`/`vm rm` in [Shutdown Behavior](vm.md#shutdown-behavior), `vm net` in [NIC hot-resize](networking.md#nic-hot-resize-cloud-hypervisor-or-firecracker-with---pci), `vm balloon` in [Runtime Balloon Target](vm.md#runtime-balloon-target), `vm resize` in [Resizing a Stopped VM](vm.md#resizing-a-stopped-vm), `vm fs`/`device`/`disk` in [Runtime Device Attach](devices.md), `gc` flags in [GC](gc.md), and `daemon` flags in [Daemon](daemon.md#running-it).
 
@@ -120,7 +120,7 @@ Applies to `cocoon vm create`, `cocoon vm run`, and `cocoon vm debug`:
 | Flag        | Default          | Description                                   |
 | ----------- | ---------------- | --------------------------------------------- |
 | `--fc`      | `false`          | Use Firecracker backend (OCI images only)      |
-| `--name`    | `cocoon-<image>` | VM name                                       |
+| `--name`    | `cocoon-<repository>[-<tag>]` | VM name; the default drops the registry host and a `latest` tag, turns `/` into `-`, and is cut at 63 characters |
 | `--cpu`     | `2`              | Boot CPUs — also the VM's hard CPU cap (quota = N cores unless overridden; see [CPU Isolation](vm.md#cpu-isolation-cgroup-v2)); refused above the host's online core count |
 | `--memory`  | `1G`             | Memory size (e.g., 512M, 2G, 2Gi); minimum 512M |
 | `--storage` | `10G`            | COW disk size (e.g., 10G, 20G, 20Gi); minimum 10G |
@@ -154,7 +154,7 @@ Applies to `cocoon vm clone`:
 
 | Flag        | Default                  | Description                                             |
 | ----------- | ------------------------ | ------------------------------------------------------- |
-| `--name`    | `cocoon-clone-<id>`      | VM name                                                 |
+| `--name`    | `cocoon-clone-<id8>`     | VM name; `<id8>` is the first 8 characters of the new VM ID |
 | `--nics`    | inherit from snapshot    | Override NIC count at clone time; lets a 0-NIC snapshot clone with networking (CH hot-swaps NICs after restore; Firecracker only from a `--pci` snapshot) |
 | `--queue-size` | `0` (inherit)         | Virtio-net ring depth per queue; a power of 2 no greater than 32768 (0 = inherit from snapshot) |
 | `--disk-queue-size` | `0` (inherit)    | Virtio-blk ring depth per device; a power of 2 no greater than 32768 (0 = inherit from snapshot; CH only) |
