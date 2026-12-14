@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/projecteru2/core/log"
 
@@ -13,8 +12,6 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
-
-const rollbackTimeout = 30 * time.Second
 
 // CreateRequest carries the Config as requested; CreateVM completes its name and data disks in place.
 type CreateRequest struct {

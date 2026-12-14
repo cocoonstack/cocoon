@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/projecteru2/core/log"
 
@@ -15,6 +16,8 @@ import (
 	bridgenet "github.com/cocoonstack/cocoon/network/bridge"
 	"github.com/cocoonstack/cocoon/types"
 )
+
+const rollbackTimeout = 30 * time.Second
 
 var (
 	netOnce sync.Once
