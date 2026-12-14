@@ -2,8 +2,6 @@ package api
 
 import (
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -90,14 +88,4 @@ func TestDialHybridVsockConnectHandshake(t *testing.T) {
 			<-done
 		})
 	}
-}
-
-func shortSockPath(t *testing.T, name string) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "cocoon-")
-	if err != nil {
-		t.Fatalf("temp dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, name)
 }

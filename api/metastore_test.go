@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/cmd/meta/convert"
@@ -152,33 +151,6 @@ func TestResolveMetaBackend(t *testing.T) {
 	}
 }
 
-func resetMetaStore() {
-	metaOnce = sync.Once{}
-	metaStore = nil
-	metaLease = nil
-	metaErr = nil
-}
-
-func testConf(t *testing.T) *config.Config {
-	resetMetaStore()
-	dir := t.TempDir()
-	t.Cleanup(func() {
-		CloseMetaStore(t.Context())
-		resetMetaStore()
-	})
-	return &config.Config{RootDir: dir, RunDir: filepath.Join(dir, "run"), LogDir: filepath.Join(dir, "log")}
-}
-
 func writeLegacyJSON(t *testing.T, conf *config.Config) {
 	writeFile(t, MetaJSONNamespaces(conf)[0].FilePath, `{"vms":{},"names":{}}`)
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }

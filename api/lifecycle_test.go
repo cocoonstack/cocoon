@@ -7,11 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
-	"github.com/cocoonstack/cocoon/hypervisor/cloudhypervisor"
 	"github.com/cocoonstack/cocoon/types"
-	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
@@ -75,24 +72,4 @@ func TestReconcileStateClearsRuntimePathsOnStaleRunning(t *testing.T) {
 	if alive.ConsolePath == "" {
 		t.Error("live VM lost its console path")
 	}
-}
-
-// reserveVM records a Cloud Hypervisor VM in Creating, then applies change to the record.
-func reserveVM(t *testing.T, conf *config.Config, change func(*hypervisor.VMRecord)) string {
-	t.Helper()
-	hyper, err := initHypervisor(t.Context(), conf, config.HypervisorCloudHypervisor)
-	if err != nil {
-		t.Fatalf("init hypervisor: %v", err)
-	}
-	id := utils.GenerateID()
-	if err := hyper.PrereserveVM(t.Context(), id, &types.VMConfig{Name: "vm-" + id[:8]}, nil); err != nil {
-		t.Fatalf("reserve: %v", err)
-	}
-	if err := hyper.(*cloudhypervisor.CloudHypervisor).UpdateRecord(t.Context(), id, func(r *hypervisor.VMRecord) error {
-		change(r)
-		return nil
-	}); err != nil {
-		t.Fatalf("update record: %v", err)
-	}
-	return id
 }
