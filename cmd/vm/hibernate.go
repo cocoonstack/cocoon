@@ -18,11 +18,7 @@ func (h Handler) Hibernate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		snap, err := api.SavedSnapshot(ctx, conf, snapID)
-		if err != nil {
-			return err
-		}
-		return cliutil.OutputJSON(snap)
+		return cliutil.OutputJSONResult(api.SavedSnapshot(ctx, conf, snapID))
 	}
 	log.WithFunc("cmd.vm.hibernate").Infof(ctx, "VM hibernated; snapshot %s (resume: cocoon vm restore %s %s)", snapID, vmRef, cmp.Or(name, snapID))
 	return nil

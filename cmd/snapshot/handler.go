@@ -29,11 +29,7 @@ func (h Handler) Save(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		snap, err := api.SavedSnapshot(ctx, conf, snapID)
-		if err != nil {
-			return err
-		}
-		return cliutil.OutputJSON(snap)
+		return cliutil.OutputJSONResult(api.SavedSnapshot(ctx, conf, snapID))
 	}
 	log.WithFunc("cmd.snapshot.save").Infof(ctx, "snapshot saved: %s", snapID)
 	return nil
@@ -70,11 +66,7 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	s, err := api.InspectSnapshot(ctx, conf, args[0])
-	if err != nil {
-		return err
-	}
-	return cliutil.OutputJSON(s)
+	return cliutil.OutputJSONResult(api.InspectSnapshot(ctx, conf, args[0]))
 }
 
 func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {

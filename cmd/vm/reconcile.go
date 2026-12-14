@@ -16,10 +16,7 @@ type staleCreateResult struct {
 func (h Handler) ReconcileStaleCreate(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	id, outcome, err := api.ReconcileStaleCreate(ctx, conf, args[0])
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, staleCreateResult{ID: id, Outcome: outcome}, func() {
+	return outputOrLog(cmd, staleCreateResult{ID: id, Outcome: outcome}, err, func() {
 		log.WithFunc("cmd.vm.reconcileStaleCreate").Infof(ctx, "%s: %s", args[0], outcome)
 	})
 }

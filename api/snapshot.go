@@ -28,28 +28,11 @@ func HibernateVM(ctx context.Context, conf *config.Config, vmRef, name, descript
 
 // SavedSnapshot reads back a stored snapshot; a canceled ctx does not stop the read.
 func SavedSnapshot(ctx context.Context, conf *config.Config, snapID string) (*types.Snapshot, error) {
-	ctx = context.WithoutCancel(ctx)
-	snapBackend, err := initSnapshot(ctx, conf)
-	if err != nil {
-		return nil, err
-	}
-	snap, err := snapBackend.Inspect(ctx, snapID)
-	if err != nil {
-		return nil, fmt.Errorf("inspect saved snapshot %s: %w", snapID, err)
-	}
-	return snap, nil
+	return inspectSnapshot(context.WithoutCancel(ctx), conf, snapID, "inspect saved snapshot "+snapID)
 }
 
 func InspectSnapshot(ctx context.Context, conf *config.Config, ref string) (*types.Snapshot, error) {
-	snapBackend, err := initSnapshot(ctx, conf)
-	if err != nil {
-		return nil, err
-	}
-	snap, err := snapBackend.Inspect(ctx, ref)
-	if err != nil {
-		return nil, fmt.Errorf("inspect: %w", err)
-	}
-	return snap, nil
+	return inspectSnapshot(ctx, conf, ref, "inspect")
 }
 
 // ListSnapshots lists the snapshots oldest first; a vmRef keeps only that VM's.
@@ -176,6 +159,18 @@ func captureVM(ctx context.Context, conf *config.Config, vmRef, name, descriptio
 		return "", err
 	}
 	return snapID, nil
+}
+
+func inspectSnapshot(ctx context.Context, conf *config.Config, ref, op string) (*types.Snapshot, error) {
+	snapBackend, err := initSnapshot(ctx, conf)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := snapBackend.Inspect(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	return snap, nil
 }
 
 func checkSnapshotName(ctx context.Context, snapBackend snapshot.Snapshot, snapName string) error {

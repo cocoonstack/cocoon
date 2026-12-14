@@ -25,10 +25,7 @@ func (h Handler) Create(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	vm, err := api.CreateVM(ctx, conf, req)
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, vm, func() {
+	return outputOrLog(cmd, vm, err, func() {
 		logger := log.WithFunc("cmd.vm.create")
 		logger.Infof(ctx, "VM created: %s (name: %s, state: %s)", vm.ID, vm.Config.Name, vm.State)
 		logger.Infof(ctx, "start with: cocoon vm start %s", vm.ID)
@@ -42,10 +39,7 @@ func (h Handler) Run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	vm, err := api.RunVM(ctx, conf, req)
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, vm, func() {
+	return outputOrLog(cmd, vm, err, func() {
 		log.WithFunc("cmd.vm.run").Infof(ctx, "started: %s", vm.ID)
 	})
 }
@@ -87,10 +81,7 @@ func (h Handler) Restore(cmd *cobra.Command, args []string) error {
 		Force:       cliutil.FlagBool(cmd, "force"),
 		RestoreMode: cliutil.FlagStr(cmd, "restore-mode"),
 	})
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, vm, func() {
+	return outputOrLog(cmd, vm, err, func() {
 		log.WithFunc("cmd.vm.restore").Infof(ctx, "VM %s restored (state: %s)", vm.ID, vm.State)
 	})
 }

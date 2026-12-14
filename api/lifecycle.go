@@ -14,22 +14,20 @@ import (
 
 type VMListFunc func(context.Context) ([]*types.VM, error)
 
-type batchFn func(context.Context, hypervisor.Hypervisor, []string) ([]string, error)
+type batchFn func(hypervisor.Hypervisor, context.Context, []string) ([]string, error)
 
 func StartVMs(ctx context.Context, conf *config.Config, refs []string) ([]string, error) {
-	return runBatch(ctx, conf, refs, "start", func(ctx context.Context, hyper hypervisor.Hypervisor, ids []string) ([]string, error) {
-		return hyper.Start(ctx, ids)
-	})
+	return runBatch(ctx, conf, refs, "start", hypervisor.Hypervisor.Start)
 }
 
 func StopVMs(ctx context.Context, conf *config.Config, refs []string, spec hypervisor.StopSpec) ([]string, error) {
-	return runBatch(ctx, conf, refs, "stop", func(ctx context.Context, hyper hypervisor.Hypervisor, ids []string) ([]string, error) {
+	return runBatch(ctx, conf, refs, "stop", func(hyper hypervisor.Hypervisor, ctx context.Context, ids []string) ([]string, error) {
 		return hyper.Stop(ctx, ids, spec)
 	})
 }
 
 func DeleteVMs(ctx context.Context, conf *config.Config, refs []string, force bool) ([]string, error) {
-	return runBatch(ctx, conf, refs, "rm", func(ctx context.Context, hyper hypervisor.Hypervisor, ids []string) ([]string, error) {
+	return runBatch(ctx, conf, refs, "rm", func(hyper hypervisor.Hypervisor, ctx context.Context, ids []string) ([]string, error) {
 		return hyper.Delete(ctx, ids, force)
 	})
 }
@@ -131,14 +129,18 @@ func runBatch(ctx context.Context, conf *config.Config, refs []string, verb stri
 	if err != nil {
 		return nil, err
 	}
-	routed, err := routeRefs(ctx, hypers, refs)
-	if err != nil {
-		return nil, err
+	routed := map[hypervisor.Hypervisor][]string{}
+	for _, ref := range refs {
+		owner, vm, resolveErr := resolveVMOwner(ctx, hypers, ref)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		routed[owner] = append(routed[owner], vm.ID)
 	}
 	done := []string{}
 	var errs []error
 	for hyper, ids := range routed {
-		ok, batchErr := fn(ctx, hyper, ids)
+		ok, batchErr := fn(hyper, ctx, ids)
 		done = append(done, ok...)
 		errs = append(errs, batchErr)
 	}

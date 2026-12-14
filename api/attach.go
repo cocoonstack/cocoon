@@ -87,9 +87,16 @@ func AttachSnapshotDisk(ctx context.Context, conf *config.Config, vmRef, fromSna
 		return "", "", "", err
 	}
 	defer release()
-	basePath, err := cloudimgBasePath(ctx, conf, cfg.ImageBlobIDs)
+	_, cloudimgStore, err := initImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return "", "", "", err
+	}
+	var basePath string
+	for hex := range cfg.ImageBlobIDs {
+		if cloudimgStore.OwnsBlob(hex) {
+			basePath = cloudimgStore.BlobPath(hex)
+			break
+		}
 	}
 	name = disk.SnapshotName(cfg.ID)
 	id, format, err = a.DiskAttachSnapshot(ctx, vmRef, disk.SnapshotSource{Dir: dir, Name: name, BlobIDs: cfg.ImageBlobIDs, BasePath: basePath})
@@ -118,17 +125,4 @@ func openSnapshotSource(ctx context.Context, conf *config.Config, fromSnapshot, 
 		return "", types.SnapshotConfig{}, nil, fmt.Errorf("open snapshot %s: %w", fromSnapshot, err)
 	}
 	return dir, cfg, release, nil
-}
-
-func cloudimgBasePath(ctx context.Context, conf *config.Config, blobIDs map[string]struct{}) (string, error) {
-	_, cloudimgStore, err := initImageBackendsForPull(ctx, conf)
-	if err != nil {
-		return "", err
-	}
-	for hex := range blobIDs {
-		if cloudimgStore.OwnsBlob(hex) {
-			return cloudimgStore.BlobPath(hex), nil
-		}
-	}
-	return "", nil
 }

@@ -64,15 +64,6 @@ func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 	return fmt.Errorf("reseed: dial agent: %w", dialErr)
 }
 
-func refreshVM(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM) *types.VM {
-	info, err := hyper.Inspect(ctx, vm.ID)
-	if err != nil {
-		log.WithFunc("api.refreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
-		return vm
-	}
-	return info
-}
-
 // reseedAfterResume detaches by default: the post-resume vsock dial would otherwise sit on every clone/restore critical path.
 func reseedAfterResume(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, vm *types.VM, regenMachineID bool) {
 	if vm.VsockSocket == "" || vm.Config.Windows || !detachReseed(ctx, conf, hyper, vm, regenMachineID) {

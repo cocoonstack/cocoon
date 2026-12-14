@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/netresize"
-	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -16,7 +15,14 @@ func NetResizeVM(ctx context.Context, conf *config.Config, ref string, target in
 	if err != nil {
 		return netresize.Result{}, nil, fmt.Errorf("vm net: %w", err)
 	}
-	plumbing, err := plumbingForVM(conf, vm)
+	// NetBackend persists, so the plumbing resolves at 0 NICs.
+	switch backend := vm.ResolvedNetBackend(); {
+	case backend == "":
+		return netresize.Result{}, nil, fmt.Errorf("vm net: no network backend on VM; cannot resize")
+	case backend == types.BackendCNI && vm.ResolvedNetnsPath() == "":
+		return netresize.Result{}, nil, fmt.Errorf("vm net: cni backend but no netns; resize would target host netns")
+	}
+	plumbing, err := networkSeam(conf).ForVM(vm)
 	if err != nil {
 		return netresize.Result{}, nil, fmt.Errorf("vm net: %w", err)
 	}
@@ -28,16 +34,4 @@ func NetResizeVM(ctx context.Context, conf *config.Config, ref string, target in
 		return res, fcNetHints(res), nil
 	}
 	return res, nil, nil
-}
-
-// plumbingForVM works at 0 NICs because NetBackend persists.
-func plumbingForVM(conf *config.Config, vm *types.VM) (network.Network, error) {
-	backend := vm.ResolvedNetBackend()
-	if backend == "" {
-		return nil, fmt.Errorf("no network backend on VM; cannot resize")
-	}
-	if backend == types.BackendCNI && vm.ResolvedNetnsPath() == "" {
-		return nil, fmt.Errorf("cni backend but no netns; resize would target host netns")
-	}
-	return networkSeam(conf).ForVM(vm)
 }

@@ -17,10 +17,7 @@ type netResult struct {
 func (h Handler) NetResize(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	res, hints, err := api.NetResizeVM(ctx, conf, args[0], cliutil.FlagInt(cmd, "nics"))
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, netResult{Result: res, Hints: hints}, func() {
+	return outputOrLog(cmd, netResult{Result: res, Hints: hints}, err, func() {
 		logger := log.WithFunc("cmd.vm.net")
 		logger.Infof(ctx, "resized %s: before=%d after=%d added=%d removed=%d",
 			args[0], res.Before, res.After, len(res.Added), len(res.Removed))

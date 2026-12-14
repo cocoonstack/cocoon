@@ -24,7 +24,7 @@ func (h Handler) Resize(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	hints := api.ResizeHints(before, vm)
-	return outputOrLog(cmd, vmWithHints{VM: vm, Hints: hints}, func() {
+	return outputOrLog(cmd, vmWithHints{VM: vm, Hints: hints}, nil, func() {
 		logger.Infof(ctx, "resized vm=%s cpu=%d memory=%s storage=%s; the next vm start cold-boots at this size",
 			args[0], vm.Config.CPU, cliutil.FormatSize(vm.Config.Memory), cliutil.FormatSize(vm.Config.Storage))
 		switch {

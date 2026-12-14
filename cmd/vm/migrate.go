@@ -19,10 +19,7 @@ func (h Handler) MigrateCapture(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.vm.migrate.capture")
 	round, err := api.MigrateCapture(ctx, conf, args[0], req)
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, round, func() {
+	return outputOrLog(cmd, round, err, func() {
 		logger.Infof(ctx, "series %s round %d in %s (paused: %t, %d files)", round.Series, round.Round, round.Dir, round.Paused, len(round.Files))
 	})
 }
@@ -35,10 +32,7 @@ func (h Handler) MigrateReceive(cmd *cobra.Command, _ []string) error {
 	}
 	req.FromDir, req.ID = cliutil.FlagStr(cmd, "from-dir"), cliutil.FlagStr(cmd, "id")
 	vm, err := api.ReceiveVM(ctx, conf, req)
-	if err != nil {
-		return err
-	}
-	return outputOrLog(cmd, vm, func() {
+	return outputOrLog(cmd, vm, err, func() {
 		log.WithFunc("cmd.vm.migrate.receive").Infof(ctx, "VM received: %s (name: %s), guest paused; resume with: cocoon vm start %s", vm.ID, vm.Config.Name, vm.ID)
 	})
 }

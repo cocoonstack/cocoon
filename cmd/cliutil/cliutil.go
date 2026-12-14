@@ -12,6 +12,7 @@ import (
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -22,6 +23,14 @@ const (
 
 // TableFunc renders the table body; the writer is flushed by the caller.
 type TableFunc func(w *tabwriter.Writer)
+
+type BaseHandler struct {
+	ConfProvider func() *config.Config
+}
+
+func (h BaseHandler) Init(cmd *cobra.Command) (context.Context, *config.Config) {
+	return CommandContext(cmd), h.ConfProvider()
+}
 
 type outputFlag string
 
@@ -74,6 +83,13 @@ func WantJSON(cmd *cobra.Command) bool {
 
 func OutputJSON(v any) error {
 	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  ")), v, json.Deterministic(true))
+}
+
+func OutputJSONResult(v any, err error) error {
+	if err != nil {
+		return err
+	}
+	return OutputJSON(v)
 }
 
 func OutputFormatted(cmd *cobra.Command, data any, tableFn TableFunc) error {

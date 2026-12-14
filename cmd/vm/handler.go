@@ -10,7 +10,10 @@ type Handler struct {
 	cliutil.BaseHandler
 }
 
-func outputOrLog(cmd *cobra.Command, out any, logFn func()) error {
+func outputOrLog(cmd *cobra.Command, out any, err error, logFn func()) error {
+	if err != nil {
+		return err
+	}
 	if cliutil.WantJSON(cmd) {
 		return cliutil.OutputJSON(out)
 	}

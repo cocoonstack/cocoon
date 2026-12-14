@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/projecteru2/core/log"
+
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 )
+
+type typed interface{ Type() string }
 
 func findVM(ctx context.Context, conf *config.Config, ref string) (hypervisor.Hypervisor, *types.VM, error) {
 	hypers, err := InitAllHypervisors(ctx, conf)
@@ -32,16 +36,13 @@ func resolveAttacher[A any](ctx context.Context, conf *config.Config, ref, op st
 	return hyper, a, nil
 }
 
-func routeRefs(ctx context.Context, hypers []hypervisor.Hypervisor, refs []string) (map[hypervisor.Hypervisor][]string, error) {
-	result := map[hypervisor.Hypervisor][]string{}
-	for _, ref := range refs {
-		owner, vm, err := resolveVMOwner(ctx, hypers, ref)
-		if err != nil {
-			return nil, err
-		}
-		result[owner] = append(result[owner], vm.ID)
+func refreshVM(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM) *types.VM {
+	info, err := hyper.Inspect(ctx, vm.ID)
+	if err != nil {
+		log.WithFunc("api.refreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
+		return vm
 	}
-	return result, nil
+	return info
 }
 
 func resolveVMOwner(ctx context.Context, hypers []hypervisor.Hypervisor, ref string) (hypervisor.Hypervisor, *types.VM, error) {
@@ -63,8 +64,6 @@ func resolveVMOwner(ctx context.Context, hypers []hypervisor.Hypervisor, ref str
 	)
 	return owner, resolved, err
 }
-
-type typed interface{ Type() string }
 
 func resolveOwner[T typed](backends []T, ref string, found func(T) (bool, error), notFound, ambiguous error) (T, error) {
 	var matches []T

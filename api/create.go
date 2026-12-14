@@ -10,7 +10,6 @@ import (
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	imagebackend "github.com/cocoonstack/cocoon/images"
-	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
@@ -160,58 +159,4 @@ func prereserveVM(ctx context.Context, hyper hypervisor.Hypervisor, vmID string,
 		return nil, nil, fmt.Errorf("reserve VM record: %w", err)
 	}
 	return func() { hyper.RollbackCreate(ctx, vmID, vmCfg.Name) }, unlock, nil
-}
-
-func tapQueues(cpu int, useFC bool) int {
-	if useFC {
-		return network.NetNumQueues(1)
-	}
-	return network.NetNumQueues(cpu)
-}
-
-func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int, vmCfg *types.VMConfig, bridgeDev string, useFC bool) (network.Network, types.NetSetup, error) {
-	var netProvider network.Network
-	var err error
-	if bridgeDev != "" {
-		netProvider, err = initBridge(conf, bridgeDev)
-	} else {
-		netProvider, err = initCNI(conf)
-	}
-	if err != nil {
-		return nil, types.NetSetup{}, fmt.Errorf("init network: %w", err)
-	}
-	nsPath, err := netProvider.Prepare(ctx, vmID, vmCfg)
-	if err != nil {
-		rollbackNetwork(ctx, netProvider, vmID)
-		return nil, types.NetSetup{}, fmt.Errorf("prepare network: %w", err)
-	}
-	backend := netProvider.Type()
-	// CNI no-conflist + 0 NICs runs in host netns; empty backend so resize won't mispick CNI.
-	if nics <= 0 && backend == types.BackendCNI && nsPath == "" {
-		return netProvider, types.NetSetup{}, nil
-	}
-	setup := types.NetSetup{NetBackend: backend, NetnsPath: nsPath, NetBridgeDev: bridgeDev}
-	if nics <= 0 {
-		return netProvider, setup, nil
-	}
-	specs := network.AddRange(0, nics)
-	for i := range specs {
-		specs[i].Queues = tapQueues(vmCfg.CPU, useFC)
-	}
-	configs, err := netProvider.Add(ctx, vmID, vmCfg, specs...)
-	if err != nil {
-		rollbackNetwork(ctx, netProvider, vmID)
-		return nil, types.NetSetup{}, fmt.Errorf("configure network: %w", err)
-	}
-	setup.NetworkConfigs = configs
-	return netProvider, setup, nil
-}
-
-func rollbackNetwork(ctx context.Context, netProvider network.Network, vmID string) {
-	// Survive Ctrl-C, bounded so a hung plugin can't wedge the CLI.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
-	defer cancel()
-	if delErr := netProvider.Delete(ctx, vmID); delErr != nil {
-		log.WithFunc("api.rollbackNetwork").Warnf(ctx, "rollback network for %s: %v", vmID, delErr)
-	}
 }

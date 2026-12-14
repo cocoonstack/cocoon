@@ -57,9 +57,5 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	img, err := api.InspectImage(ctx, conf, args[0])
-	if err != nil {
-		return err
-	}
-	return cliutil.OutputJSON(img)
+	return cliutil.OutputJSONResult(api.InspectImage(ctx, conf, args[0]))
 }

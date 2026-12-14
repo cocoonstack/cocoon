@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/projecteru2/core/log"
 
@@ -32,7 +33,7 @@ type VMView struct {
 func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, error) {
 	hyper, info, err := findVM(ctx, conf, ref)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inspect: %w", err)
 	}
 	var stale bool
 	info.State, stale = ReconcileState(info)

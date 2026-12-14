@@ -33,12 +33,7 @@ func (h Handler) Stop(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-
-	view, err := api.InspectVM(ctx, conf, args[0])
-	if err != nil {
-		return fmt.Errorf("inspect: %w", err)
-	}
-	return cliutil.OutputJSON(view)
+	return cliutil.OutputJSONResult(api.InspectVM(ctx, conf, args[0]))
 }
 
 func (h Handler) Console(cmd *cobra.Command, args []string) error {
