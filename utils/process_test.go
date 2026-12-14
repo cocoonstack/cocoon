@@ -36,14 +36,14 @@ func TestWriteReadPIDFile(t *testing.T) {
 	}
 }
 
-func TestReadPIDFile_NotExist(t *testing.T) {
+func TestReadPIDFileNotExist(t *testing.T) {
 	_, err := ReadPIDFile("/nonexistent/pid")
 	if err == nil {
 		t.Fatal("expected error for nonexistent file")
 	}
 }
 
-func TestReadPIDFile_Content(t *testing.T) {
+func TestReadPIDFileContent(t *testing.T) {
 	tests := []struct {
 		name    string
 		content string
@@ -70,7 +70,7 @@ func TestReadPIDFile_Content(t *testing.T) {
 	}
 }
 
-func TestWritePIDFile_Permissions(t *testing.T) {
+func TestWritePIDFilePermissions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "perm.pid")
 	if err := WritePIDFile(path, 1); err != nil {
@@ -85,13 +85,13 @@ func TestWritePIDFile_Permissions(t *testing.T) {
 	}
 }
 
-func TestIsProcessAlive_Self(t *testing.T) {
+func TestIsProcessAliveSelf(t *testing.T) {
 	if !IsProcessAlive(os.Getpid()) {
 		t.Error("expected current process to be alive")
 	}
 }
 
-func TestIsProcessAlive_InvalidPID(t *testing.T) {
+func TestIsProcessAliveInvalidPID(t *testing.T) {
 	tests := []struct {
 		name string
 		pid  int
@@ -109,13 +109,13 @@ func TestIsProcessAlive_InvalidPID(t *testing.T) {
 	}
 }
 
-func TestIsProcessAlive_DeadProcess(t *testing.T) {
+func TestIsProcessAliveDeadProcess(t *testing.T) {
 	if pid := deadPID(t); IsProcessAlive(pid) {
 		t.Errorf("reaped pid %d reported alive", pid)
 	}
 }
 
-func TestVerifyProcessCmdline_InvalidPID(t *testing.T) {
+func TestVerifyProcessCmdlineInvalidPID(t *testing.T) {
 	for _, pid := range []int{0, -1} {
 		if VerifyProcessCmdline(pid, "y") {
 			t.Errorf("expected false for PID %d", pid)
@@ -123,7 +123,7 @@ func TestVerifyProcessCmdline_InvalidPID(t *testing.T) {
 	}
 }
 
-func TestTerminateProcess_SleepProcess(t *testing.T) {
+func TestTerminateProcessSleepProcess(t *testing.T) {
 	cmd := exec.Command("sleep", "60")
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start sleep: %v", err)
@@ -145,14 +145,14 @@ func TestTerminateProcess_SleepProcess(t *testing.T) {
 	<-waitDone
 }
 
-func TestTerminateProcess_AlreadyDead(t *testing.T) {
+func TestTerminateProcessAlreadyDead(t *testing.T) {
 	err := TerminateProcess(t.Context(), deadPID(t), "true", time.Second)
 	if err != nil {
 		t.Fatalf("TerminateProcess on dead process: %v", err)
 	}
 }
 
-func TestTerminateProcess_InvalidPID(t *testing.T) {
+func TestTerminateProcessInvalidPID(t *testing.T) {
 	for _, pid := range []int{0, -1} {
 		if err := TerminateProcess(t.Context(), pid, "x", time.Second); err != nil {
 			t.Errorf("expected nil for PID %d, got %v", pid, err)
@@ -160,7 +160,7 @@ func TestTerminateProcess_InvalidPID(t *testing.T) {
 	}
 }
 
-func TestTerminateProcess_SIGTERMIgnored_FallsBackToKill(t *testing.T) {
+func TestTerminateProcessSIGTERMIgnoredFallsBackToKill(t *testing.T) {
 	const grace = 200 * time.Millisecond
 	cmd := exec.Command("bash", "-c", `trap "" TERM; echo ready; sleep 60; :`, "vmm-sock")
 	stdout, err := cmd.StdoutPipe()
@@ -191,7 +191,7 @@ func TestTerminateProcess_SIGTERMIgnored_FallsBackToKill(t *testing.T) {
 	<-waitDone
 }
 
-func TestTerminateProcess_ContextCancelled(t *testing.T) {
+func TestTerminateProcessContextCancelled(t *testing.T) {
 	cmd := exec.Command("sleep", "60")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

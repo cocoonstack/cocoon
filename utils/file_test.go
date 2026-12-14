@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestEnsureDirs_CreateNew(t *testing.T) {
+func TestEnsureDirsCreateNew(t *testing.T) {
 	base := t.TempDir()
 	dirs := []string{
 		filepath.Join(base, "a"),
@@ -32,20 +32,20 @@ func TestEnsureDirs_CreateNew(t *testing.T) {
 	}
 }
 
-func TestEnsureDirs_AlreadyExist(t *testing.T) {
+func TestEnsureDirsAlreadyExist(t *testing.T) {
 	dir := t.TempDir()
 	if err := EnsureDirs(dir); err != nil {
 		t.Fatalf("EnsureDirs on existing dir: %v", err)
 	}
 }
 
-func TestEnsureDirs_Empty(t *testing.T) {
+func TestEnsureDirsEmpty(t *testing.T) {
 	if err := EnsureDirs(); err != nil {
 		t.Fatalf("EnsureDirs with no args: %v", err)
 	}
 }
 
-func TestEnsureDirs_FailsUnderFile(t *testing.T) {
+func TestEnsureDirsFailsUnderFile(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "regular_file")
 	os.WriteFile(file, []byte("x"), 0o644)
@@ -76,7 +76,7 @@ func TestValidFile(t *testing.T) {
 	}
 }
 
-func TestScanFileStems_Basic(t *testing.T) {
+func TestScanFileStemsBasic(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"abc.erofs", "def.erofs", "readme.txt"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
@@ -97,7 +97,7 @@ func TestScanFileStems_Basic(t *testing.T) {
 	}
 }
 
-func TestScanFileStems_NoMatch(t *testing.T) {
+func TestScanFileStemsNoMatch(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "file.txt"), []byte("x"), 0o644)
 
@@ -110,7 +110,7 @@ func TestScanFileStems_NoMatch(t *testing.T) {
 	}
 }
 
-func TestScan_ErrorsAndMissing(t *testing.T) {
+func TestScanErrorsAndMissing(t *testing.T) {
 	scans := []struct {
 		name string
 		scan func(string) ([]string, error)
@@ -134,7 +134,7 @@ func TestScan_ErrorsAndMissing(t *testing.T) {
 	}
 }
 
-func TestScanSubdirs_Basic(t *testing.T) {
+func TestScanSubdirsBasic(t *testing.T) {
 	dir := t.TempDir()
 	os.Mkdir(filepath.Join(dir, "sub1"), 0o755)
 	os.Mkdir(filepath.Join(dir, "sub2"), 0o755)
@@ -150,7 +150,7 @@ func TestScanSubdirs_Basic(t *testing.T) {
 	}
 }
 
-func TestScanSubdirs_Empty(t *testing.T) {
+func TestScanSubdirsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	subs, err := ScanSubdirs(dir)
 	if err != nil {
@@ -234,7 +234,7 @@ func TestRemoveMatching(t *testing.T) {
 	}
 }
 
-func TestRemoveMatching_NonexistentDir(t *testing.T) {
+func TestRemoveMatchingNonexistentDir(t *testing.T) {
 	errs := RemoveMatching(t.Context(), "/nonexistent/dir", func(_ os.DirEntry) bool {
 		return true
 	})
@@ -243,7 +243,7 @@ func TestRemoveMatching_NonexistentDir(t *testing.T) {
 	}
 }
 
-func TestRemoveMatching_RemoveAllError(t *testing.T) {
+func TestRemoveMatchingRemoveAllError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root removes a read-only directory's contents")
 	}
@@ -266,7 +266,7 @@ func TestRemoveMatching_RemoveAllError(t *testing.T) {
 	}
 }
 
-func TestDirSize_CountsAllocatedBytes(t *testing.T) {
+func TestDirSizeCountsAllocatedBytes(t *testing.T) {
 	const apparent = 64 << 20
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cow.raw")

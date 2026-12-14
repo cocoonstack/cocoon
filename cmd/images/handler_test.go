@@ -175,7 +175,7 @@ func TestDetectReader(t *testing.T) {
 	}
 }
 
-func TestDetectReader_TooShort(t *testing.T) {
+func TestDetectReaderTooShort(t *testing.T) {
 	_, _, _, err := detectReader(bytes.NewReader([]byte{0x00}))
 	if err == nil {
 		t.Fatal("expected error for 1-byte input")

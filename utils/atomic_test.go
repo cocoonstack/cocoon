@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestAtomicWriteFile_Basic(t *testing.T) {
+func TestAtomicWriteFileBasic(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.dat")
 	data := []byte("hello atomic")
 
@@ -29,7 +29,7 @@ func TestAtomicWriteFile_Basic(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteFile_Overwrite(t *testing.T) {
+func TestAtomicWriteFileOverwrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "overwrite.dat")
 
 	if err := AtomicWriteFile(path, []byte("old"), 0o644, Sync); err != nil {
@@ -72,7 +72,7 @@ func TestSyncTree(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteFile_EmptyData(t *testing.T) {
+func TestAtomicWriteFileEmptyData(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "empty.dat")
 
 	if err := AtomicWriteFile(path, nil, 0o644, Sync); err != nil {
@@ -88,14 +88,14 @@ func TestAtomicWriteFile_EmptyData(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteFile_BadDir(t *testing.T) {
+func TestAtomicWriteFileBadDir(t *testing.T) {
 	err := AtomicWriteFile("/nonexistent/dir/file.dat", []byte("x"), 0o644, Sync)
 	if err == nil {
 		t.Fatal("expected error for nonexistent directory")
 	}
 }
 
-func TestAtomicWriteFile_NoTempLeftBehind(t *testing.T) {
+func TestAtomicWriteFileNoTempLeftBehind(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "clean.dat")
 
@@ -109,7 +109,7 @@ func TestAtomicWriteFile_NoTempLeftBehind(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteJSON_Basic(t *testing.T) {
+func TestAtomicWriteJSONBasic(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data.json")
 
 	input := map[string]string{"key": "value"}
@@ -132,7 +132,7 @@ func TestAtomicWriteJSON_Basic(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteJSON_Struct(t *testing.T) {
+func TestAtomicWriteJSONStruct(t *testing.T) {
 	type Config struct {
 		Name  string `json:"name"`
 		Count int    `json:"count"`
@@ -154,7 +154,7 @@ func TestAtomicWriteJSON_Struct(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteJSON_Unmarshalable(t *testing.T) {
+func TestAtomicWriteJSONUnmarshalable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.json")
 
 	err := AtomicWriteJSON(path, make(chan int), Sync)
@@ -163,7 +163,7 @@ func TestAtomicWriteJSON_Unmarshalable(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteJSON_Permissions(t *testing.T) {
+func TestAtomicWriteJSONPermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "perm.json")
 
 	if err := AtomicWriteJSON(path, "hello", Sync); err != nil {
@@ -179,14 +179,14 @@ func TestAtomicWriteJSON_Permissions(t *testing.T) {
 	}
 }
 
-func TestSyncParentDir_ValidDir(t *testing.T) {
+func TestSyncParentDirValidDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := SyncParentDir(dir); err != nil {
 		t.Errorf("SyncParentDir: %v", err)
 	}
 }
 
-func TestSyncParentDir_NonexistentDir(t *testing.T) {
+func TestSyncParentDirNonexistentDir(t *testing.T) {
 	err := SyncParentDir("/nonexistent/dir")
 	if err == nil {
 		t.Fatal("expected error for nonexistent directory")

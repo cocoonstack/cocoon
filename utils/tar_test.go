@@ -65,7 +65,7 @@ func TestTarFile(t *testing.T) {
 	}
 }
 
-func TestTarFile_NotExist(t *testing.T) {
+func TestTarFileNotExist(t *testing.T) {
 	tw := tar.NewWriter(io.Discard)
 	if err := tarFileMaybeSparse(tw, "/nonexistent/file.txt", "file.txt"); err == nil {
 		t.Fatal("expected error for nonexistent file")
@@ -128,7 +128,7 @@ func TestTarDir(t *testing.T) {
 	}
 }
 
-func TestTarDir_Empty(t *testing.T) {
+func TestTarDirEmpty(t *testing.T) {
 	dir := t.TempDir()
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
@@ -143,7 +143,7 @@ func TestTarDir_Empty(t *testing.T) {
 	}
 }
 
-func TestTarDir_NotExist(t *testing.T) {
+func TestTarDirNotExist(t *testing.T) {
 	tw := tar.NewWriter(io.Discard)
 	if err := TarDir(tw, "/nonexistent/dir"); err == nil {
 		t.Fatal("expected error for nonexistent dir")
@@ -174,7 +174,7 @@ func TestExtractTar(t *testing.T) {
 	}
 }
 
-func TestExtractTar_SkipsDirectories(t *testing.T) {
+func TestExtractTarSkipsDirectories(t *testing.T) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	tw.WriteHeader(&tar.Header{Name: "subdir/", Typeflag: tar.TypeDir, Mode: 0o755})
@@ -193,7 +193,7 @@ func TestExtractTar_SkipsDirectories(t *testing.T) {
 	}
 }
 
-func TestExtractTar_PathTraversal(t *testing.T) {
+func TestExtractTarPathTraversal(t *testing.T) {
 	files := map[string][]byte{
 		"../../../etc/passwd": []byte("evil"),
 		"normal.txt":          []byte("safe"),
@@ -217,7 +217,7 @@ func TestExtractTar_PathTraversal(t *testing.T) {
 	}
 }
 
-func TestExtractTar_SkipsDotNames(t *testing.T) {
+func TestExtractTarSkipsDotNames(t *testing.T) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 
@@ -235,7 +235,7 @@ func TestExtractTar_SkipsDotNames(t *testing.T) {
 	}
 }
 
-func TestExtractTar_Empty(t *testing.T) {
+func TestExtractTarEmpty(t *testing.T) {
 	buf := makeTar(t, nil)
 	dir := t.TempDir()
 	if err := ExtractTar(dir, buf); err != nil {
@@ -246,13 +246,13 @@ func TestExtractTar_Empty(t *testing.T) {
 	}
 }
 
-func TestExtractTar_InvalidData(t *testing.T) {
+func TestExtractTarInvalidData(t *testing.T) {
 	if err := ExtractTar(t.TempDir(), strings.NewReader("not a tar")); err == nil {
 		t.Fatal("expected error for invalid tar")
 	}
 }
 
-func TestExtractTar_RoundTrip(t *testing.T) {
+func TestExtractTarRoundTrip(t *testing.T) {
 	srcDir := t.TempDir()
 	files := map[string][]byte{
 		"config.json":   []byte(`{"key":"value"}`),
@@ -291,7 +291,7 @@ func TestExtractTar_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestExtractTar_Sparse(t *testing.T) {
+func TestExtractTarSparse(t *testing.T) {
 	tests := []struct {
 		name     string
 		realSize int64
@@ -330,7 +330,7 @@ func TestExtractTar_Sparse(t *testing.T) {
 	}
 }
 
-func TestExtractTar_Sparse_InvalidPAXRecords(t *testing.T) {
+func TestExtractTarSparseInvalidPAXRecords(t *testing.T) {
 	tests := []struct {
 		name string
 		pax  map[string]string
@@ -358,7 +358,7 @@ func TestExtractTar_Sparse_InvalidPAXRecords(t *testing.T) {
 	}
 }
 
-func TestExtractFileSparse_RejectsInvalidMap(t *testing.T) {
+func TestExtractFileSparseRejectsInvalidMap(t *testing.T) {
 	const realSize = 4096
 	tests := []struct {
 		name     string
@@ -398,7 +398,7 @@ func TestExtractFileSparse_RejectsInvalidMap(t *testing.T) {
 	}
 }
 
-func TestExtractTar_Sparse_MixedWithRegularEntries(t *testing.T) {
+func TestExtractTarSparseMixedWithRegularEntries(t *testing.T) {
 	const realSize = 8192
 	dataContent := []byte("hello sparse")
 	segments := []sparseSegment{{Offset: 4096, Length: int64(len(dataContent))}}
@@ -445,7 +445,7 @@ func TestExtractTar_Sparse_MixedWithRegularEntries(t *testing.T) {
 	}
 }
 
-func TestExtractFile_RunsAcrossReadBuffer(t *testing.T) {
+func TestExtractFileRunsAcrossReadBuffer(t *testing.T) {
 	data := make([]byte, extractReadBuf+3*sparseBlockSize)
 	for i := range sparseBlockSize {
 		data[i] = 0xA5

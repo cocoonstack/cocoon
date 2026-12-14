@@ -111,7 +111,7 @@ func TestPickLRU(t *testing.T) {
 	}
 }
 
-func TestGCModule_LRUEndToEnd(t *testing.T) {
+func TestGCModuleLRUEndToEnd(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -137,7 +137,7 @@ func TestGCModule_LRUEndToEnd(t *testing.T) {
 	}
 }
 
-func TestGCModule_LRURevalidatesAccess(t *testing.T) {
+func TestGCModuleLRURevalidatesAccess(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -171,7 +171,7 @@ func TestGCModule_LRURevalidatesAccess(t *testing.T) {
 	}
 }
 
-func TestGCModule_DryRunNoEviction(t *testing.T) {
+func TestGCModuleDryRunNoEviction(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -189,7 +189,7 @@ func TestGCModule_DryRunNoEviction(t *testing.T) {
 	}
 }
 
-func TestGCModule_BareSnapshotEvictsAll(t *testing.T) {
+func TestGCModuleBareSnapshotEvictsAll(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -260,7 +260,7 @@ func TestRestoreUpdatesLastAccessedAt(t *testing.T) {
 	}
 }
 
-func TestGCModule_RemovalFailureKeepsDBRecord(t *testing.T) {
+func TestGCModuleRemovalFailureKeepsDBRecord(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses chmod restrictions")
 	}
@@ -297,7 +297,7 @@ func TestGCModule_RemovalFailureKeepsDBRecord(t *testing.T) {
 	}
 }
 
-func TestGCModule_OrphanDirCleaned(t *testing.T) {
+func TestGCModuleOrphanDirCleaned(t *testing.T) {
 	lf := newTestLF(t)
 
 	orphanDir := filepath.Join(lf.conf.DataDir(), "ORPHAN_ID_NO_DB")
@@ -314,7 +314,7 @@ func TestGCModule_OrphanDirCleaned(t *testing.T) {
 	}
 }
 
-func TestGCModule_EvictRealRecordEmitsSnapStorageStop(t *testing.T) {
+func TestGCModuleEvictRealRecordEmitsSnapStorageStop(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 
@@ -348,7 +348,7 @@ func TestGCModule_EvictRealRecordEmitsSnapStorageStop(t *testing.T) {
 	}
 }
 
-func TestGCModule_OrphanAndStalePendingDoNotEmit(t *testing.T) {
+func TestGCModuleOrphanAndStalePendingDoNotEmit(t *testing.T) {
 	lf := newTestLF(t)
 	ctx := t.Context()
 

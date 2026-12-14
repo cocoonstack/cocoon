@@ -55,7 +55,7 @@ func TestVerifyCOWSizeSkipsACloudimgOverlay(t *testing.T) {
 	}
 }
 
-func TestReadSnapshotEnvelope_RoundTrip(t *testing.T) {
+func TestReadSnapshotEnvelopeRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	cfg := types.SnapshotConfig{
 		ID:         "snap-xxx",
@@ -95,14 +95,14 @@ func TestVerifyManifestRejectsAMissingFile(t *testing.T) {
 	}
 }
 
-func TestReadSnapshotEnvelope_Missing(t *testing.T) {
+func TestReadSnapshotEnvelopeMissing(t *testing.T) {
 	_, err := ReadSnapshotEnvelope(t.TempDir())
 	if !errors.Is(err, ErrEnvelopeMissing) {
 		t.Errorf("got %v, want wrap of ErrEnvelopeMissing", err)
 	}
 }
 
-func TestReadSnapshotEnvelope_BadVersionAndJSON(t *testing.T) {
+func TestReadSnapshotEnvelopeBadVersionAndJSON(t *testing.T) {
 	tests := []struct {
 		name string
 		body string

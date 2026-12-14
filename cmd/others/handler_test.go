@@ -9,7 +9,7 @@ import (
 	"github.com/cocoonstack/cocoon/snapshot/localfile"
 )
 
-func TestParseSnapshotPolicy_Defaults(t *testing.T) {
+func TestParseSnapshotPolicyDefaults(t *testing.T) {
 	p, err := parsePolicy(t)
 	if err != nil {
 		t.Fatalf("default flags: %v", err)
@@ -19,7 +19,7 @@ func TestParseSnapshotPolicy_Defaults(t *testing.T) {
 	}
 }
 
-func TestParseSnapshotPolicy_NegativeRejected(t *testing.T) {
+func TestParseSnapshotPolicyNegativeRejected(t *testing.T) {
 	cases := []struct {
 		name string
 		args []string
@@ -42,7 +42,7 @@ func TestParseSnapshotPolicy_NegativeRejected(t *testing.T) {
 	}
 }
 
-func TestParseSnapshotPolicy_SubFlagRequiresSnapshot(t *testing.T) {
+func TestParseSnapshotPolicySubFlagRequiresSnapshot(t *testing.T) {
 	cases := [][]string{
 		{"--snapshot-keep=5"},
 		{"--snapshot-age=24h"},
@@ -59,7 +59,7 @@ func TestParseSnapshotPolicy_SubFlagRequiresSnapshot(t *testing.T) {
 	}
 }
 
-func TestParseSnapshotPolicy_HappyPath(t *testing.T) {
+func TestParseSnapshotPolicyHappyPath(t *testing.T) {
 	p, err := parsePolicy(t,
 		"--snapshot",
 		"--snapshot-keep=10",

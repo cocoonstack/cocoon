@@ -15,14 +15,14 @@ import (
 	"time"
 )
 
-func TestAPIError_Error(t *testing.T) {
+func TestAPIErrorError(t *testing.T) {
 	ae := &APIError{Code: 500, Message: "internal"}
 	if ae.Error() != "internal" {
 		t.Errorf("expected %q, got %q", "internal", ae.Error())
 	}
 }
 
-func TestNewSocketHTTPClient_DialsSocket(t *testing.T) {
+func TestNewSocketHTTPClientDialsSocket(t *testing.T) {
 	sockPath, ln := listenUnix(t, "test")
 
 	go func() {
@@ -51,7 +51,7 @@ func TestNewSocketHTTPClient_DialsSocket(t *testing.T) {
 	}
 }
 
-func TestNewSocketHTTPClient_BadSocket(t *testing.T) {
+func TestNewSocketHTTPClientBadSocket(t *testing.T) {
 	hc := NewSocketHTTPClient("/nonexistent/socket.sock")
 	resp, err := hc.Get("http://localhost/ping")
 	if err == nil {
@@ -60,7 +60,7 @@ func TestNewSocketHTTPClient_BadSocket(t *testing.T) {
 	}
 }
 
-func TestDoAPI_Success_GET(t *testing.T) {
+func TestDoAPISuccessGET(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("expected GET, got %s", r.Method)
@@ -82,7 +82,7 @@ func TestDoAPI_Success_GET(t *testing.T) {
 	}
 }
 
-func TestDoAPI_Success_PUT_NoContent(t *testing.T) {
+func TestDoAPISuccessPUTNoContent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
 			t.Errorf("expected PUT, got %s", r.Method)
@@ -100,7 +100,7 @@ func TestDoAPI_Success_PUT_NoContent(t *testing.T) {
 	}
 }
 
-func TestDoAPI_PUT_WithBody_SetsContentType(t *testing.T) {
+func TestDoAPIPUTWithBodySetsContentType(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ct := r.Header.Get("Content-Type")
 		if ct != "application/json" {
@@ -120,7 +120,7 @@ func TestDoAPI_PUT_WithBody_SetsContentType(t *testing.T) {
 	}
 }
 
-func TestDoAPI_StatusMismatch_ReturnsAPIError(t *testing.T) {
+func TestDoAPIStatusMismatchReturnsAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte("boom"))
@@ -143,7 +143,7 @@ func TestDoAPI_StatusMismatch_ReturnsAPIError(t *testing.T) {
 	}
 }
 
-func TestDoAPI_ConnectionError(t *testing.T) {
+func TestDoAPIConnectionError(t *testing.T) {
 	hc := &http.Client{Timeout: 100 * time.Millisecond}
 	_, err := DoAPI(t.Context(), hc, http.MethodGet, "http://127.0.0.1:1/nope", nil, http.StatusOK)
 	if err == nil {
@@ -154,14 +154,14 @@ func TestDoAPI_ConnectionError(t *testing.T) {
 	}
 }
 
-func TestDoAPI_InvalidURL(t *testing.T) {
+func TestDoAPIInvalidURL(t *testing.T) {
 	_, err := DoAPI(t.Context(), http.DefaultClient, http.MethodGet, "://bad", nil, http.StatusOK)
 	if err == nil {
 		t.Fatal("expected error for invalid URL")
 	}
 }
 
-func TestDoAPI_ContextCanceled(t *testing.T) {
+func TestDoAPIContextCanceled(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(5 * time.Second)
 		w.WriteHeader(http.StatusOK)
@@ -177,7 +177,7 @@ func TestDoAPI_ContextCanceled(t *testing.T) {
 	}
 }
 
-func TestCheckSocket_Success(t *testing.T) {
+func TestCheckSocketSuccess(t *testing.T) {
 	sockPath, _ := listenUnix(t, "check")
 
 	if err := CheckSocket(sockPath); err != nil {
@@ -185,14 +185,14 @@ func TestCheckSocket_Success(t *testing.T) {
 	}
 }
 
-func TestCheckSocket_NotExist(t *testing.T) {
+func TestCheckSocketNotExist(t *testing.T) {
 	err := CheckSocket("/nonexistent/test.sock")
 	if err == nil {
 		t.Fatal("expected error for nonexistent socket")
 	}
 }
 
-func TestCheckSocket_NotSocket(t *testing.T) {
+func TestCheckSocketNotSocket(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "notsock")
 	if err != nil {
 		t.Fatalf("create temp: %v", err)
@@ -204,7 +204,7 @@ func TestCheckSocket_NotSocket(t *testing.T) {
 	}
 }
 
-func TestDoWithRetry_SucceedsAfterFailures(t *testing.T) {
+func TestDoWithRetrySucceedsAfterFailures(t *testing.T) {
 	tests := []struct {
 		name     string
 		failures int
@@ -238,7 +238,7 @@ func TestDoWithRetry_SucceedsAfterFailures(t *testing.T) {
 	}
 }
 
-func TestDoWithRetry_ExhaustedRetries(t *testing.T) {
+func TestDoWithRetryExhaustedRetries(t *testing.T) {
 	calls := 0
 	_, err := DoWithRetry(t.Context(), func() (string, error) {
 		calls++
@@ -252,7 +252,7 @@ func TestDoWithRetry_ExhaustedRetries(t *testing.T) {
 	}
 }
 
-func TestDoWithRetry_NonRetryableError_StopsImmediately(t *testing.T) {
+func TestDoWithRetryNonRetryableErrorStopsImmediately(t *testing.T) {
 	calls := 0
 	_, err := DoWithRetry(t.Context(), func() (string, error) {
 		calls++
@@ -269,7 +269,7 @@ func TestDoWithRetry_NonRetryableError_StopsImmediately(t *testing.T) {
 	}
 }
 
-func TestDoWithRetry_ContextCanceled_DuringBackoff(t *testing.T) {
+func TestDoWithRetryContextCanceledDuringBackoff(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(50*time.Millisecond, cancel)
 

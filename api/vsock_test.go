@@ -39,7 +39,7 @@ func TestReadHybridVsockReply(t *testing.T) {
 	}
 }
 
-func TestDialHybridVsock_ConnectHandshake(t *testing.T) {
+func TestDialHybridVsockConnectHandshake(t *testing.T) {
 	sockPath := shortSockPath(t, "vsock.uds")
 
 	ln, err := net.Listen("unix", sockPath)

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestTarFileMaybeSparse_FallsBackOnLargeMap(t *testing.T) {
+func TestTarFileMaybeSparseFallsBackOnLargeMap(t *testing.T) {
 	limitSparseMap(t, 4*1024)
 
 	path := filepath.Join(t.TempDir(), "memory-ranges")
@@ -32,7 +32,7 @@ func TestTarFileMaybeSparse_FallsBackOnLargeMap(t *testing.T) {
 	}
 }
 
-func TestTarFileMaybeSparse_FallbackRoundTrip(t *testing.T) {
+func TestTarFileMaybeSparseFallbackRoundTrip(t *testing.T) {
 	limitSparseMap(t, 4*1024)
 
 	path := filepath.Join(t.TempDir(), "memory-ranges")
@@ -50,7 +50,7 @@ func TestTarFileMaybeSparse_FallbackRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTarFileMaybeSparse_PreservesSparsePathForSmallMaps(t *testing.T) {
+func TestTarFileMaybeSparsePreservesSparsePathForSmallMaps(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "small-sparse")
 	f, err := os.Create(path)

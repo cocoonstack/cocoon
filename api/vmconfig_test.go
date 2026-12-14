@@ -271,7 +271,7 @@ func TestSanitizeVMName(t *testing.T) {
 	}
 }
 
-func TestSanitizeVMName_Truncation(t *testing.T) {
+func TestSanitizeVMNameTruncation(t *testing.T) {
 	long := "ghcr.io/" + strings.Repeat("a", 80) + ":latest"
 	got := sanitizeVMName(long)
 	if len(got) > 63 {

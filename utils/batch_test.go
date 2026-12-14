@@ -44,7 +44,7 @@ func TestForEach(t *testing.T) {
 	}
 }
 
-func TestForEach_EmptyIDs(t *testing.T) {
+func TestForEachEmptyIDs(t *testing.T) {
 	result := ForEach(t.Context(), nil, func(_ context.Context, _ string) error {
 		t.Error("should not be called")
 		return nil
@@ -58,14 +58,14 @@ func TestForEach_EmptyIDs(t *testing.T) {
 	}
 }
 
-func TestBatchResult_Err_NilForNoErrors(t *testing.T) {
+func TestBatchResultErrNilForNoErrors(t *testing.T) {
 	r := BatchResult[string]{Succeeded: []string{"a"}}
 	if r.Err() != nil {
 		t.Errorf("expected nil, got %v", r.Err())
 	}
 }
 
-func TestForEach_Concurrent(t *testing.T) {
+func TestForEachConcurrent(t *testing.T) {
 	var peak, cur, ready atomic.Int32
 	gate := make(chan struct{})
 
@@ -84,7 +84,7 @@ func TestForEach_Concurrent(t *testing.T) {
 	}
 }
 
-func TestForEach_WithConcurrencyLimit(t *testing.T) {
+func TestForEachWithConcurrencyLimit(t *testing.T) {
 	var peak, cur, ready atomic.Int32
 	gate := make(chan struct{})
 
@@ -107,7 +107,7 @@ func TestForEach_WithConcurrencyLimit(t *testing.T) {
 	}
 }
 
-func TestForEach_IntItems(t *testing.T) {
+func TestForEachIntItems(t *testing.T) {
 	result := ForEach(t.Context(), []int{1, 2, 3}, func(_ context.Context, n int) error {
 		if n == 2 {
 			return fmt.Errorf("bad number")
@@ -123,7 +123,7 @@ func TestForEach_IntItems(t *testing.T) {
 	}
 }
 
-func TestMap_AllSucceed(t *testing.T) {
+func TestMapAllSucceed(t *testing.T) {
 	results, err := Map(t.Context(), []int{1, 2, 3}, func(_ context.Context, _, n int) (string, error) {
 		return fmt.Sprintf("v%d", n), nil
 	})
@@ -135,7 +135,7 @@ func TestMap_AllSucceed(t *testing.T) {
 	}
 }
 
-func TestMap_FailFast(t *testing.T) {
+func TestMapFailFast(t *testing.T) {
 	results, err := Map(t.Context(), []int{1, 2, 3}, func(_ context.Context, _, n int) (string, error) {
 		if n == 2 {
 			return "", fmt.Errorf("fail on %d", n)
@@ -151,7 +151,7 @@ func TestMap_FailFast(t *testing.T) {
 	}
 }
 
-func TestMap_Empty(t *testing.T) {
+func TestMapEmpty(t *testing.T) {
 	results, err := Map(t.Context(), []int{}, func(_ context.Context, _, _ int) (string, error) {
 		t.Error("should not be called")
 		return "", nil
@@ -164,7 +164,7 @@ func TestMap_Empty(t *testing.T) {
 	}
 }
 
-func TestMap_PreservesOrder(t *testing.T) {
+func TestMapPreservesOrder(t *testing.T) {
 	results, err := Map(t.Context(), []int{10, 20, 30, 40, 50}, func(_ context.Context, _, n int) (int, error) {
 		time.Sleep(time.Duration(50-n) * time.Millisecond)
 		return n * 2, nil
@@ -177,7 +177,7 @@ func TestMap_PreservesOrder(t *testing.T) {
 	}
 }
 
-func TestMap_WithConcurrencyLimit(t *testing.T) {
+func TestMapWithConcurrencyLimit(t *testing.T) {
 	var peak, cur atomic.Int32
 
 	results, err := Map(t.Context(), []int{1, 2, 3, 4, 5}, func(_ context.Context, _, n int) (int, error) {
@@ -197,7 +197,7 @@ func TestMap_WithConcurrencyLimit(t *testing.T) {
 	}
 }
 
-func TestMap_IndexPassedCorrectly(t *testing.T) {
+func TestMapIndexPassedCorrectly(t *testing.T) {
 	items := []string{"a", "b", "c"}
 	results, err := Map(t.Context(), items, func(_ context.Context, idx int, item string) (string, error) {
 		return fmt.Sprintf("%d:%s", idx, item), nil

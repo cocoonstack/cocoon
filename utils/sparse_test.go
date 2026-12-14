@@ -4,6 +4,6 @@ import (
 	"testing"
 )
 
-func TestSparseCopy_FileCopy(t *testing.T) {
+func TestSparseCopyFileCopy(t *testing.T) {
 	testFileCopy(t, SparseCopy)
 }

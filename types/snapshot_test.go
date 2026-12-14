@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestSnapshotConfig_Validate(t *testing.T) {
+func TestSnapshotConfigValidate(t *testing.T) {
 	cases := []struct {
 		name    string
 		cfgName string

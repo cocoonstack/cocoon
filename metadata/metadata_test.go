@@ -11,7 +11,7 @@ import (
 	"unicode/utf16"
 )
 
-func TestUserData_NonRootPasswordSetOnlyByRuncmd(t *testing.T) {
+func TestUserDataNonRootPasswordSetOnlyByRuncmd(t *testing.T) {
 	cfg := &Config{Username: "admin", Password: "pw"}
 
 	out := render(t, userDataTmpl, cfg)
@@ -24,7 +24,7 @@ func TestUserData_NonRootPasswordSetOnlyByRuncmd(t *testing.T) {
 	}
 }
 
-func TestUserData_NoBootcmd(t *testing.T) {
+func TestUserDataNoBootcmd(t *testing.T) {
 	cfg := &Config{
 		Username: "root", Password: "test",
 		Networks: []NetworkInfo{
@@ -54,7 +54,7 @@ func TestUserData_NoBootcmd(t *testing.T) {
 	}
 }
 
-func TestUserData_MultiNICWriteFiles(t *testing.T) {
+func TestUserDataMultiNICWriteFiles(t *testing.T) {
 	cfg := &Config{
 		Networks: []NetworkInfo{
 			{IP: "10.0.0.2", Prefix: 24, Gateway: "10.0.0.1", MAC: "aa:bb:cc:dd:ee:f0"},
@@ -83,7 +83,7 @@ func TestUserData_MultiNICWriteFiles(t *testing.T) {
 	}
 }
 
-func TestNetworkConfig_SingleNIC(t *testing.T) {
+func TestNetworkConfigSingleNIC(t *testing.T) {
 	cfg := &Config{
 		Networks: []NetworkInfo{
 			{IP: "10.0.0.2", Prefix: 24, Gateway: "10.0.0.1", MAC: "aa:bb:cc:dd:ee:f0"},
@@ -110,7 +110,7 @@ func TestNetworkConfig_SingleNIC(t *testing.T) {
 	}
 }
 
-func TestNetworkConfig_MultiNIC(t *testing.T) {
+func TestNetworkConfigMultiNIC(t *testing.T) {
 	cfg := &Config{
 		Networks: []NetworkInfo{
 			{IP: "10.0.0.2", Prefix: 16, Gateway: "10.0.0.1", MAC: "aa:bb:cc:dd:ee:f0"},
@@ -148,7 +148,7 @@ func TestNetworkConfig_MultiNIC(t *testing.T) {
 	}
 }
 
-func TestNetworkConfig_GatewayAndDNSOptional(t *testing.T) {
+func TestNetworkConfigGatewayAndDNSOptional(t *testing.T) {
 	cfg := &Config{
 		Networks: []NetworkInfo{
 			{IP: "10.0.0.2", Prefix: 24, MAC: "aa:bb:cc:dd:ee:f0"},
@@ -173,7 +173,7 @@ func TestNetworkConfig_GatewayAndDNSOptional(t *testing.T) {
 	}
 }
 
-func TestGenerate_ProducesValidFAT12(t *testing.T) {
+func TestGenerateProducesValidFAT12(t *testing.T) {
 	cfg := &Config{
 		InstanceID: "test-id",
 		Hostname:   "test-vm",
@@ -209,7 +209,7 @@ func TestGenerate_ProducesValidFAT12(t *testing.T) {
 	}
 }
 
-func TestGenerate_NoNetworks(t *testing.T) {
+func TestGenerateNoNetworks(t *testing.T) {
 	cfg := &Config{
 		InstanceID: "test-id",
 		Hostname:   "test-vm",
@@ -230,7 +230,7 @@ func TestGenerate_NoNetworks(t *testing.T) {
 	}
 }
 
-func TestUserData_Mounts(t *testing.T) {
+func TestUserDataMounts(t *testing.T) {
 	cfg := &Config{
 		Mounts: []MountSpec{
 			{
@@ -253,14 +253,14 @@ func TestUserData_Mounts(t *testing.T) {
 	}
 }
 
-func TestUserData_NoMounts(t *testing.T) {
+func TestUserDataNoMounts(t *testing.T) {
 	cfg := &Config{Username: "root", Password: "x"}
 	if strings.Contains(render(t, userDataTmpl, cfg), "mounts:") {
 		t.Error("mounts: should not appear without Mounts")
 	}
 }
 
-func TestUserData_MountsYAMLEscape(t *testing.T) {
+func TestUserDataMountsYAMLEscape(t *testing.T) {
 	cfg := &Config{
 		Mounts: []MountSpec{
 			{Device: "/dev/x", MountPoint: "/mnt/it's-here", FSType: "ext4", Options: "defaults"},

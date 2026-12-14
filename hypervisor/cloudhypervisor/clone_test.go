@@ -18,7 +18,7 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func TestPatchCHConfig_PreservesUnknownFields(t *testing.T) {
+func TestPatchCHConfigPreservesUnknownFields(t *testing.T) {
 	result := patchAndRead(t, baseCHConfig(), basePatchOpts())
 
 	platform, ok := result["platform"].(map[string]any)
@@ -66,7 +66,7 @@ func TestPatchCHConfig_PreservesUnknownFields(t *testing.T) {
 	}
 }
 
-func TestPatchCHConfig_UpdatesDiskPaths(t *testing.T) {
+func TestPatchCHConfigUpdatesDiskPaths(t *testing.T) {
 	result := patchAndRead(t, baseCHConfig(), basePatchOpts())
 	disks := result["disks"].([]any)
 
@@ -85,7 +85,7 @@ func TestPatchCHConfig_UpdatesDiskPaths(t *testing.T) {
 	}
 }
 
-func TestPatchCHConfig_SerialConsole(t *testing.T) {
+func TestPatchCHConfigSerialConsole(t *testing.T) {
 	t.Run("direct_boot", func(t *testing.T) {
 		result := patchAndRead(t, baseCHConfig(), basePatchOpts())
 		serial := result["serial"].(map[string]any)
@@ -119,7 +119,7 @@ func TestPatchCHConfig_SerialConsole(t *testing.T) {
 	})
 }
 
-func TestPatchCHConfig_DiskCountMismatch(t *testing.T) {
+func TestPatchCHConfigDiskCountMismatch(t *testing.T) {
 	path := writeCHConfig(t, baseCHConfig())
 
 	opts := basePatchOpts()
@@ -134,7 +134,7 @@ func TestPatchCHConfig_DiskCountMismatch(t *testing.T) {
 	}
 }
 
-func TestPatchCHConfig_RetargetsNetTAPs(t *testing.T) {
+func TestPatchCHConfigRetargetsNetTAPs(t *testing.T) {
 	cfg := baseCHConfig()
 	cfg["net"] = []any{
 		map[string]any{"id": "_net2", "tap": "btSOURCE00-0", "mac": "96:39:e0:7e:03:6d", "num_queues": 2},
@@ -160,7 +160,7 @@ func TestPatchCHConfig_RetargetsNetTAPs(t *testing.T) {
 	}
 }
 
-func TestPatchCHConfig_QueueAffinity(t *testing.T) {
+func TestPatchCHConfigQueueAffinity(t *testing.T) {
 	tests := []struct {
 		name      string
 		queueCPUs []int
@@ -204,7 +204,7 @@ func TestPatchCHConfig_QueueAffinity(t *testing.T) {
 	}
 }
 
-func TestRetargetCloneStorage_OCI(t *testing.T) {
+func TestRetargetCloneStorageOCI(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Path: "/old/layer.erofs", RO: true, Serial: "layer0", Role: types.StorageRoleLayer},
 		{Path: "/old/cow.raw", RO: false, Serial: hypervisor.CowSerial, Role: types.StorageRoleCOW},
@@ -220,7 +220,7 @@ func TestRetargetCloneStorage_OCI(t *testing.T) {
 	}
 }
 
-func TestRetargetCloneStorage_NoCOW(t *testing.T) {
+func TestRetargetCloneStorageNoCOW(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Path: "/old/layer.erofs", RO: true, Serial: "layer0", Role: types.StorageRoleLayer},
 		{Path: "/old/data.raw", RO: false, Serial: "data1", Role: types.StorageRoleData},
