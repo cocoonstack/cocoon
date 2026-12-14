@@ -15,9 +15,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cgroup"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	cmddaemon "github.com/cocoonstack/cocoon/cmd/daemon"
 	cmdimages "github.com/cocoonstack/cocoon/cmd/images"
 	cmdmeta "github.com/cocoonstack/cocoon/cmd/meta"
@@ -36,7 +36,7 @@ func Execute(ctx context.Context) error {
 	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	err := newRootCmd().ExecuteContext(ctx)
-	cmdcore.CloseMetaStore(ctx)
+	api.CloseMetaStore(ctx)
 	return err
 }
 

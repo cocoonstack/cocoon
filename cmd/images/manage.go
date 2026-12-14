@@ -8,8 +8,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -19,7 +19,7 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	ctx, conf := h.Init(cmd)
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
+	backends, err := api.InitImageBackends(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -52,11 +52,11 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.images.rm")
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
+	backends, err := api.InitImageBackends(ctx, conf)
 	if err != nil {
 		return err
 	}
-	deleted, err := cmdcore.DeleteImages(ctx, backends, args)
+	deleted, err := api.DeleteImages(ctx, backends, args)
 	for _, ref := range deleted {
 		logger.Infof(ctx, "deleted: %s", ref)
 	}
@@ -71,13 +71,13 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	backends, err := cmdcore.InitImageBackends(ctx, conf)
+	backends, err := api.InitImageBackends(ctx, conf)
 	if err != nil {
 		return err
 	}
 
 	// Resolve owning backend first so cross-backend name collisions surface as ErrAmbiguous instead of iteration-order luck.
-	_, img, err := cmdcore.ResolveImageOwner(ctx, backends, args[0])
+	_, img, err := api.ResolveImageOwner(ctx, backends, args[0])
 	if err != nil {
 		return err
 	}

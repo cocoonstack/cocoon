@@ -8,7 +8,7 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
@@ -19,7 +19,7 @@ type staleCreateResult struct {
 
 func (h Handler) ReconcileStaleCreate(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	hyper, vm, err := cmdcore.FindVM(ctx, conf, args[0])
+	hyper, vm, err := api.FindVM(ctx, conf, args[0])
 	if errors.Is(err, hypervisor.ErrNotFound) {
 		return outputStaleCreate(ctx, cmd, args[0], staleCreateResult{Outcome: hypervisor.StaleCreateNotFound})
 	}

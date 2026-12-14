@@ -9,8 +9,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon-agent/client"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
@@ -28,7 +28,7 @@ func (h Handler) Exec(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if info.VsockSocket == "" {
-		return fmt.Errorf("exec: %w (recreate the VM to enable agent exec)", cmdcore.ErrVsockNotConfigured)
+		return fmt.Errorf("exec: %w (recreate the VM to enable agent exec)", api.ErrVsockNotConfigured)
 	}
 
 	envPairs := cliutil.FlagStrings(cmd, "env")
@@ -37,7 +37,7 @@ func (h Handler) Exec(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	conn, err := cmdcore.DialHybridVsock(ctx, info.VsockSocket, hypervisor.VsockAgentPort)
+	conn, err := api.DialHybridVsock(ctx, info.VsockSocket, hypervisor.VsockAgentPort)
 	if err != nil {
 		return fmt.Errorf("exec: dial agent: %w (cocoon-agent may still be starting; retry shortly)", err)
 	}

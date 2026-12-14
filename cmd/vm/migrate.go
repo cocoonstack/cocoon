@@ -6,8 +6,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/hypervisor"
 )
 
@@ -37,7 +37,7 @@ func (h Handler) MigrateReceive(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	req.FromDir, req.ID = cliutil.FlagStr(cmd, "from-dir"), cliutil.FlagStr(cmd, "id")
-	vm, err := cmdcore.ReceiveVM(ctx, conf, req)
+	vm, err := api.ReceiveVM(ctx, conf, req)
 	if err != nil {
 		return err
 	}

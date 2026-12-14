@@ -1,5 +1,5 @@
-// Package core holds the backend wiring and the verbs that the cocoon subcommands share; it does not import cobra, so a verb runs without a command line.
-package core
+// Package api holds the backend wiring and the verbs of cocoon; the CLI in cmd is one caller.
+package api
 
 import (
 	"context"

@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
@@ -18,11 +18,11 @@ type Handler struct {
 }
 
 func (h Handler) resolveRunningVM(ctx context.Context, conf *config.Config, op, ref string) (*types.VM, error) {
-	_, info, err := cmdcore.FindVM(ctx, conf, ref)
+	_, info, err := api.FindVM(ctx, conf, ref)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
-	if state, _ := cmdcore.ReconcileState(info); state != types.VMStateRunning {
+	if state, _ := api.ReconcileState(info); state != types.VMStateRunning {
 		return nil, fmt.Errorf("%s: %w", op, hypervisor.ErrNotRunning)
 	}
 	return info, nil

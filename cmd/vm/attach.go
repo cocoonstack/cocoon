@@ -6,8 +6,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/extend/vfio"
 	"github.com/cocoonstack/cocoon/hypervisor"
@@ -77,6 +77,6 @@ func (h Handler) DeviceDetach(cmd *cobra.Command, args []string) error {
 
 func (h Handler) resolveAttacher[A any](cmd *cobra.Command, args []string, op string, errUnsupported error) (context.Context, hypervisor.Hypervisor, A, error) {
 	ctx, conf := h.Init(cmd)
-	hyper, a, err := cmdcore.ResolveAttacher[A](ctx, conf, args[0], op, errUnsupported)
+	hyper, a, err := api.ResolveAttacher[A](ctx, conf, args[0], op, errUnsupported)
 	return ctx, hyper, a, err
 }

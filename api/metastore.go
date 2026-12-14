@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -148,7 +148,7 @@ func MetaStore(conf *config.Config) (meta.Store, error) {
 			return
 		}
 		if conf.MetaBackend == "" {
-			log.WithFunc("core.MetaStore").Info(ctx, "legacy json meta store in use; `cocoon meta convert` upgrades it to sqlite")
+			log.WithFunc("api.MetaStore").Info(ctx, "legacy json meta store in use; `cocoon meta convert` upgrades it to sqlite")
 		}
 		nss := MetaJSONNamespaces(conf)
 		for _, ns := range nss {
@@ -177,7 +177,7 @@ func CloseMetaStore(ctx context.Context) {
 		err = errors.Join(err, metaLease.Close())
 	}
 	if err != nil {
-		log.WithFunc("core.CloseMetaStore").Warnf(ctx, "close meta store: %v", err)
+		log.WithFunc("api.CloseMetaStore").Warnf(ctx, "close meta store: %v", err)
 	}
 }
 

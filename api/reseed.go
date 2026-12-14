@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -67,7 +67,7 @@ func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 func RefreshVM(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM) *types.VM {
 	info, err := hyper.Inspect(ctx, vm.ID)
 	if err != nil {
-		log.WithFunc("core.RefreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
+		log.WithFunc("api.RefreshVM").Warnf(ctx, "refresh VM %s: %v (output may be stale)", vm.ID, err)
 		return vm
 	}
 	return info
@@ -82,7 +82,7 @@ func reseedAfterResume(ctx context.Context, conf *config.Config, hyper hyperviso
 
 // detachReseed passes the resolved dirs and meta engine to the child, which has no config file.
 func detachReseed(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, vm *types.VM, regenMachineID bool) bool {
-	logger := log.WithFunc("core.detachReseed")
+	logger := log.WithFunc("api.detachReseed")
 	exe, err := os.Executable()
 	if err != nil {
 		return false
@@ -117,7 +117,7 @@ func openVMLog(ctx context.Context, hyper hypervisor.Hypervisor, vmID string) (*
 }
 
 func signalReseed(ctx context.Context, vm *types.VM, regenMachineID bool) bool {
-	logger := log.WithFunc("core.signalReseed")
+	logger := log.WithFunc("api.signalReseed")
 	if vm.Config.Windows {
 		logger.Debug(ctx, "skip reseed signal: Windows guest")
 		return false

@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/hypervisor/cloudhypervisor"
@@ -26,7 +26,7 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, storageConfigs, boot, err := cmdcore.ResolveCreateImage(ctx, conf, typ, vmCfg)
+	_, storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return err
 	}

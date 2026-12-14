@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -190,6 +190,6 @@ func rollbackNetwork(ctx context.Context, netProvider network.Network, vmID stri
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 	if delErr := netProvider.Delete(ctx, vmID); delErr != nil {
-		log.WithFunc("core.rollbackNetwork").Warnf(ctx, "rollback network for %s: %v", vmID, delErr)
+		log.WithFunc("api.rollbackNetwork").Warnf(ctx, "rollback network for %s: %v", vmID, delErr)
 	}
 }

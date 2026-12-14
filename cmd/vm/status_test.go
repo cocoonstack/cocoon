@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cgroup"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 	"github.com/cocoonstack/cocoon/cmd/cliutil/clitest"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
@@ -168,7 +168,7 @@ func TestApplyFilters(t *testing.T) {
 
 func TestVMEventCarriesStale(t *testing.T) {
 	vm := &types.VM{ID: "v1", State: types.VMStateStopped}
-	out, err := json.Marshal(vmEvent{Event: "MODIFIED", VM: cmdcore.VMView{VM: vm, Stale: true}})
+	out, err := json.Marshal(vmEvent{Event: "MODIFIED", VM: api.VMView{VM: vm, Stale: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestVMEventCarriesStale(t *testing.T) {
 			t.Errorf("json %s lacks %s", out, want)
 		}
 	}
-	if out, _ = json.Marshal(vmEvent{Event: "ADDED", VM: cmdcore.VMView{VM: vm}}); strings.Contains(string(out), "stale") {
+	if out, _ = json.Marshal(vmEvent{Event: "ADDED", VM: api.VMView{VM: vm}}); strings.Contains(string(out), "stale") {
 		t.Errorf("a live record must not carry a stale key: %s", out)
 	}
 }
@@ -229,7 +229,7 @@ func TestStatusEventSkipsATickWhoseListFailed(t *testing.T) {
 	h := failingListHypervisor(cancel)
 	var events []string
 	statusEventDiffLoop(ctx, []hypervisor.Hypervisor{h}, nil, nil, twoTicks(), eventEmitter{
-		emit: func(event string, snap vmSnapshot, _ cmdcore.VMView) { events = append(events, event+" "+snap.id) },
+		emit: func(event string, snap vmSnapshot, _ api.VMView) { events = append(events, event+" "+snap.id) },
 	})
 	if h.calls != 3 {
 		t.Fatalf("list calls = %d, want 3", h.calls)

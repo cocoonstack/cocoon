@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"cmp"
@@ -125,7 +125,7 @@ func runClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervi
 	unlock := sync.OnceFunc(cs.unlock)
 	defer unlock()
 
-	log.WithFunc("core.runClone").Infof(ctx, "cloning VM from %s ...", sourceLabel)
+	log.WithFunc("api.runClone").Infof(ctx, "cloning VM from %s ...", sourceLabel)
 	vm, cloneErr := do(cs.vmID, cs.vmCfg, cs.netSetup)
 	if cloneErr != nil {
 		rollbackNetwork(ctx, cs.netProvider, cs.vmID)

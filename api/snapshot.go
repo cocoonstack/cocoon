@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -57,7 +57,7 @@ func captureVM(ctx context.Context, conf *config.Config, vmRef, name, descriptio
 		return "", nil, err
 	}
 
-	log.WithFunc("core.captureVM").Infof(ctx, "%s VM %s ...", doing, vmRef)
+	log.WithFunc("api.captureVM").Infof(ctx, "%s VM %s ...", doing, vmRef)
 	// persist runs inside the pause window; a hibernated VMM dies only after it succeeds.
 	var snapID string
 	if err = capture(hyper, ctx, vm.ID, func(cfg *types.SnapshotConfig, srcDir string) (pErr error) {

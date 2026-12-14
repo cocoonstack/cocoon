@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -80,7 +80,7 @@ func restoreFromDir(ctx context.Context, conf *config.Config, req RestoreRequest
 		if !req.Force {
 			return nil, fmt.Errorf("snapshot envelope id %s does not belong to VM %s; pass --force to override", cfg.ID, req.VM)
 		}
-		log.WithFunc("core.restoreFromDir").Warnf(ctx, "snapshot envelope id %s does not belong to VM %s; --force in effect", cfg.ID, req.VM)
+		log.WithFunc("api.restoreFromDir").Warnf(ctx, "snapshot envelope id %s does not belong to VM %s; --force in effect", cfg.ID, req.VM)
 	}
 	vmCfg, err := restoreVMConfig(vm, cfg, req.RestoreMode)
 	if err != nil {
@@ -108,7 +108,7 @@ func restoreDirect(ctx context.Context, conf *config.Config, hyper hypervisor.Hy
 }
 
 func runRestore(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, vmRef, sourceLabel string, do restoreFn) (*types.VM, error) {
-	log.WithFunc("core.runRestore").Infof(ctx, "restoring VM %s from %s ...", vmRef, sourceLabel)
+	log.WithFunc("api.runRestore").Infof(ctx, "restoring VM %s from %s ...", vmRef, sourceLabel)
 	result, err := do()
 	if err != nil {
 		return nil, fmt.Errorf("restore: %w", err)

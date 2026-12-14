@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"cmp"
@@ -177,7 +177,7 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 
 // ensureImage pulls the digest-pinned base if missing; only warns so VerifyBaseFiles surfaces the real error for imported images.
 func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) {
-	logger := log.WithFunc("core.ensureImage")
+	logger := log.WithFunc("api.ensureImage")
 
 	lookupRef := cmp.Or(vmCfg.ImageDigest, vmCfg.Image)
 
@@ -220,7 +220,7 @@ func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *typ
 
 // persistSnapshotDir stores a finalized capture dir; srcDir is consumed on every path.
 func persistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg *types.SnapshotConfig, srcDir, name, description string) (string, error) {
-	logger := log.WithFunc("core.persistSnapshotDir")
+	logger := log.WithFunc("api.persistSnapshotDir")
 	cfg.Name = name
 	cfg.Description = description
 	if dc, ok := snapBackend.(snapshot.DirectCreator); ok {

@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/snapshot/localfile"
 	"github.com/cocoonstack/cocoon/version"
 )
@@ -22,7 +22,7 @@ func (h Handler) GC(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	o, err := cmdcore.NewGCOrchestrator(ctx, conf, localfile.WithGCPolicy(policy))
+	o, err := api.NewGCOrchestrator(ctx, conf, localfile.WithGCPolicy(policy))
 	if err != nil {
 		return err
 	}

@@ -13,8 +13,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -25,7 +25,7 @@ type Handler struct {
 
 func (h Handler) Save(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	snapID, snapBackend, err := cmdcore.SaveSnapshot(ctx, conf, args[0], cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description"))
+	snapID, snapBackend, err := api.SaveSnapshot(ctx, conf, args[0], cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description"))
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	ctx, conf := h.Init(cmd)
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
+	snapBackend, err := api.InitSnapshot(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 	vmRef := cliutil.FlagStr(cmd, "vm")
 	var filterIDs map[string]struct{}
 	if vmRef != "" {
-		_, vm, findErr := cmdcore.FindVM(ctx, conf, vmRef)
+		_, vm, findErr := api.FindVM(ctx, conf, vmRef)
 		if findErr != nil {
 			return findErr
 		}
@@ -91,7 +91,7 @@ func (h Handler) List(cmd *cobra.Command, _ []string) error {
 
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
+	snapBackend, err := api.InitSnapshot(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.export")
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
+	snapBackend, err := api.InitSnapshot(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 		return fmt.Errorf("export: %w", err)
 	}
 	defer stream.Close() //nolint:errcheck
-	defer cmdcore.CloseOnCancel(ctx, stream)()
+	defer api.CloseOnCancel(ctx, stream)()
 
 	if output == "-" {
 		if _, err = io.Copy(os.Stdout, stream); err != nil {
@@ -188,13 +188,13 @@ func (h Handler) Export(cmd *cobra.Command, args []string) (err error) {
 func (h Handler) Import(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.import")
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
+	snapBackend, err := api.InitSnapshot(ctx, conf)
 	if err != nil {
 		return err
 	}
 
 	name, description := cliutil.FlagStr(cmd, "name"), cliutil.FlagStr(cmd, "description")
-	if err = cmdcore.CheckSnapshotName(ctx, snapBackend, name); err != nil {
+	if err = api.CheckSnapshotName(ctx, snapBackend, name); err != nil {
 		return err
 	}
 
@@ -211,7 +211,7 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 		r = os.Stdin
 		logger.Info(ctx, "importing from stdin ...")
 	}
-	defer cmdcore.CloseOnCancel(ctx, r)()
+	defer api.CloseOnCancel(ctx, r)()
 
 	snapID, err := snapBackend.Import(ctx, r, name, description)
 	if err != nil {
@@ -225,7 +225,7 @@ func (h Handler) Import(cmd *cobra.Command, args []string) error {
 func (h Handler) RM(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.snapshot.rm")
-	snapBackend, err := cmdcore.InitSnapshot(ctx, conf)
+	snapBackend, err := api.InitSnapshot(ctx, conf)
 	if err != nil {
 		return err
 	}

@@ -6,14 +6,14 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 )
 
 func (h Handler) Hibernate(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	vmRef, name := args[0], cliutil.FlagStr(cmd, "name")
-	snapID, snapBackend, err := cmdcore.HibernateVM(ctx, conf, vmRef, name, cliutil.FlagStr(cmd, "description"))
+	snapID, snapBackend, err := api.HibernateVM(ctx, conf, vmRef, name, cliutil.FlagStr(cmd, "description"))
 	if err != nil {
 		return err
 	}

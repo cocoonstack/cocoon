@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -50,12 +50,12 @@ func vmConfigFromFlags(cmd *cobra.Command, image string) (*types.VMConfig, error
 }
 
 // cloneRequestFromFlags leaves FromDir, Snapshot and ID to the caller: only vm clone takes a SNAPSHOT, only vm migrate receive an ID.
-func cloneRequestFromFlags(cmd *cobra.Command) (cmdcore.CloneRequest, error) {
+func cloneRequestFromFlags(cmd *cobra.Command) (api.CloneRequest, error) {
 	dataDisks, err := parseDataDiskFlags(cliutil.FlagStrings(cmd, "data-disk"))
 	if err != nil {
-		return cmdcore.CloneRequest{}, err
+		return api.CloneRequest{}, err
 	}
-	req := cmdcore.CloneRequest{
+	req := api.CloneRequest{
 		Name:          cliutil.FlagStr(cmd, "name"),
 		QueueSize:     cliutil.FlagInt(cmd, "queue-size"),
 		DiskQueueSize: cliutil.FlagInt(cmd, "disk-queue-size"),

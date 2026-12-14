@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	cocoond "github.com/cocoonstack/cocoon/daemon"
 )
@@ -27,11 +27,11 @@ func (h Handler) Run(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	store, err := cmdcore.MetaStore(conf)
+	store, err := api.MetaStore(conf)
 	if err != nil {
 		return err
 	}
-	hypers, err := cmdcore.InitAllHypervisors(ctx, conf)
+	hypers, err := api.InitAllHypervisors(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func daemonConfig(cmd *cobra.Command, conf *config.Config) (cocoond.Config, erro
 // gcRunner builds the orchestrator per run so each sweep reads fresh state.
 func gcRunner(conf *config.Config) func(context.Context) error {
 	return func(ctx context.Context) error {
-		o, err := cmdcore.NewGCOrchestrator(ctx, conf)
+		o, err := api.NewGCOrchestrator(ctx, conf)
 		if err != nil {
 			return err
 		}

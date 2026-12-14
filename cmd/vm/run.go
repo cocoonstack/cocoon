@@ -8,8 +8,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
@@ -45,7 +45,7 @@ func (h Handler) Run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("start VM %s: %w", vm.ID, err)
 	}
 	if cliutil.WantJSON(cmd) {
-		return cliutil.OutputJSON(cmdcore.RefreshVM(ctx, hyper, vm))
+		return cliutil.OutputJSON(api.RefreshVM(ctx, hyper, vm))
 	}
 	for _, id := range started {
 		logger.Infof(ctx, "started: %s", id)
@@ -64,7 +64,7 @@ func (h Handler) Clone(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	req.FromDir, req.Snapshot = fromDir, snapRef
-	vm, hints, err := cmdcore.CloneVM(ctx, conf, req)
+	vm, hints, err := api.CloneVM(ctx, conf, req)
 	if vm == nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func (h Handler) Restore(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	vm, err := cmdcore.RestoreVM(ctx, conf, cmdcore.RestoreRequest{
+	vm, err := api.RestoreVM(ctx, conf, api.RestoreRequest{
 		VM:          args[0],
 		FromDir:     fromDir,
 		Snapshot:    snapRef,
@@ -104,7 +104,7 @@ func (h Handler) createVM(cmd *cobra.Command, image string) (context.Context, *t
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	vm, hyper, err := cmdcore.CreateVM(ctx, conf, cmdcore.CreateRequest{
+	vm, hyper, err := api.CreateVM(ctx, conf, api.CreateRequest{
 		Config:     vmCfg,
 		Hypervisor: hypervisorFromFlags(cmd, conf),
 		NICs:       cliutil.FlagInt(cmd, "nics"),

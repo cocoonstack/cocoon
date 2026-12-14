@@ -6,8 +6,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -21,7 +21,7 @@ func (h Handler) Resize(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	hyper, before, err := cmdcore.FindVM(ctx, conf, args[0])
+	hyper, before, err := api.FindVM(ctx, conf, args[0])
 	if err != nil {
 		return fmt.Errorf("vm resize: %w", err)
 	}

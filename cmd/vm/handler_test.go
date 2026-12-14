@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/hypervisor/cloudhypervisor"
@@ -17,8 +17,8 @@ func TestResolveRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	conf := &config.Config{RootDir: dir, RunDir: filepath.Join(dir, "run"), LogDir: filepath.Join(dir, "log")}
-	t.Cleanup(func() { cmdcore.CloseMetaStore(ctx) })
-	hyper, err := cmdcore.InitHypervisor(ctx, conf, config.HypervisorCloudHypervisor)
+	t.Cleanup(func() { api.CloseMetaStore(ctx) })
+	hyper, err := api.InitHypervisor(ctx, conf, config.HypervisorCloudHypervisor)
 	if err != nil {
 		t.Fatalf("init hypervisor: %v", err)
 	}

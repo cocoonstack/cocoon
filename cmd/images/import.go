@@ -13,7 +13,7 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/images/cloudimg"
 	"github.com/cocoonstack/cocoon/images/oci"
@@ -101,7 +101,7 @@ func (h Handler) importFromReader(ctx context.Context, conf *config.Config, name
 }
 
 func importCloudimg(ctx context.Context, conf *config.Config, name, downloadMsg string, do func(*cloudimg.CloudImg, progress.Tracker) error) error {
-	_, store, err := cmdcore.InitImageBackendsForPull(ctx, conf)
+	_, store, err := api.InitImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func importCloudimg(ctx context.Context, conf *config.Config, name, downloadMsg 
 }
 
 func importOCI(ctx context.Context, conf *config.Config, name string, pullMsg pullMsgFunc, do func(*oci.OCI, progress.Tracker) error) error {
-	store, _, err := cmdcore.InitImageBackendsForPull(ctx, conf)
+	store, _, err := api.InitImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package core
+package api
 
 import (
 	"context"
@@ -56,7 +56,7 @@ func collectBalloon(ctx context.Context, hyper hypervisor.Hypervisor, ref string
 	}
 	st, err := r.BalloonStatus(ctx, ref)
 	if err != nil {
-		log.WithFunc("core.collectBalloon").Warnf(ctx, "read balloon for %s: %v", ref, err)
+		log.WithFunc("api.collectBalloon").Warnf(ctx, "read balloon for %s: %v", ref, err)
 	}
 	return st
 }
@@ -64,7 +64,7 @@ func collectBalloon(ctx context.Context, hyper hypervisor.Hypervisor, ref string
 func collectRunningView(ctx context.Context, v hypervisor.RunningViewer, ref string) (*attachedDevices, *balloon.Status) {
 	view, err := v.RunningView(ctx, ref)
 	if err != nil {
-		log.WithFunc("core.collectRunningView").Warnf(ctx, "read running state for %s: %v", ref, err)
+		log.WithFunc("api.collectRunningView").Warnf(ctx, "read running state for %s: %v", ref, err)
 	}
 	if view == nil {
 		return nil, nil
@@ -78,7 +78,7 @@ func collectRunningView(ctx context.Context, v hypervisor.RunningViewer, ref str
 func collectAttachedDevices(ctx context.Context, hyper hypervisor.Hypervisor, ref string) *attachedDevices {
 	devs, err := hyper.DiskList(ctx, ref)
 	if err != nil {
-		log.WithFunc("core.collectAttachedDevices").Warnf(ctx, "list hot-attached disks for %s: %v", ref, err)
+		log.WithFunc("api.collectAttachedDevices").Warnf(ctx, "list hot-attached disks for %s: %v", ref, err)
 	}
 	if len(devs) == 0 {
 		return nil

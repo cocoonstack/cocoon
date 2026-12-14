@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -35,7 +35,7 @@ func TestCloneRequestFromFlagsReadsEveryFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cloneRequestFromFlags: %v", err)
 	}
-	want := cmdcore.CloneRequest{
+	want := api.CloneRequest{
 		Name: "c", QueueSize: 1024, DiskQueueSize: 256, Network: "net", Bridge: "br0", NICs: new(0), NoDirectIO: new(false),
 		DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "d"}}, RestoreMode: "copy",
 		CPUWeight: 10, CPUQuotaUs: 150000, CPUPeriodUs: 50000, CPUBurstUs: 20000, CPUSetCPUs: "0-3", Pull: true,

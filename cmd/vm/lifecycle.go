@@ -12,8 +12,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/console"
 	"github.com/cocoonstack/cocoon/hypervisor"
 )
@@ -36,7 +36,7 @@ func (h Handler) Stop(cmd *cobra.Command, args []string) error {
 func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	view, err := cmdcore.InspectVM(ctx, conf, args[0])
+	view, err := api.InspectVM(ctx, conf, args[0])
 	if err != nil {
 		return fmt.Errorf("inspect: %w", err)
 	}
@@ -46,7 +46,7 @@ func (h Handler) Inspect(cmd *cobra.Command, args []string) error {
 func (h Handler) Console(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	hyper, _, err := cmdcore.FindVM(ctx, conf, args[0])
+	hyper, _, err := api.FindVM(ctx, conf, args[0])
 	if err != nil {
 		return fmt.Errorf("console: %w", err)
 	}
@@ -57,7 +57,7 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("console: %w", err)
 	}
 	defer conn.Close() //nolint:errcheck
-	defer cmdcore.CloseOnCancel(ctx, conn)()
+	defer api.CloseOnCancel(ctx, conn)()
 
 	escapeStr := cliutil.FlagStr(cmd, "escape-char")
 	escapeChar, err := console.ParseEscapeChar(escapeStr)
@@ -99,7 +99,7 @@ func (h Handler) Console(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Logs(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	hyper, _, err := cmdcore.FindVM(ctx, conf, args[0])
+	hyper, _, err := api.FindVM(ctx, conf, args[0])
 	if err != nil {
 		return fmt.Errorf("logs: %w", err)
 	}
@@ -121,11 +121,11 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 
 func (h Handler) runRouted(cmd *cobra.Command, args []string, name, pastTense string, fn batchOp) error {
 	ctx, conf := h.Init(cmd)
-	hypers, err := cmdcore.InitAllHypervisors(ctx, conf)
+	hypers, err := api.InitAllHypervisors(ctx, conf)
 	if err != nil {
 		return err
 	}
-	routed, err := cmdcore.RouteRefs(ctx, hypers, args)
+	routed, err := api.RouteRefs(ctx, hypers, args)
 	if err != nil {
 		return err
 	}

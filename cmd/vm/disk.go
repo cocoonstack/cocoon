@@ -4,8 +4,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/types"
 )
@@ -41,8 +41,8 @@ func (h Handler) DiskAttach(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	out := diskResult{VM: args[0], Name: name, ID: id}
-	if cmdcore.IsFirecracker(hyper.Type()) {
-		out.Hints = []string{cmdcore.PCIRescanHint}
+	if api.IsFirecracker(hyper.Type()) {
+		out.Hints = []string{api.PCIRescanHint}
 	}
 	return outputOrLog(cmd, out, func() {
 		log.WithFunc("cmd.vm.disk.attach").Infof(ctx, "attached disk name=%s id=%s vm=%s", name, id, args[0])
@@ -60,7 +60,7 @@ func (h Handler) DiskDetach(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	out := diskResult{VM: args[0], Name: name}
-	if cmdcore.IsFirecracker(hyper.Type()) {
+	if api.IsFirecracker(hyper.Type()) {
 		out.Hints = []string{pciDiskRemoveHint}
 	}
 	return outputOrLog(cmd, out, func() {
@@ -71,7 +71,7 @@ func (h Handler) DiskDetach(cmd *cobra.Command, args []string) error {
 
 func (h Handler) diskAttachSnapshot(cmd *cobra.Command, args []string, fromSnapshot, fromDir string) error {
 	ctx, conf := h.Init(cmd)
-	name, id, format, err := cmdcore.AttachSnapshotDisk(ctx, conf, args[0], fromSnapshot, fromDir)
+	name, id, format, err := api.AttachSnapshotDisk(ctx, conf, args[0], fromSnapshot, fromDir)
 	if err != nil {
 		return err
 	}

@@ -9,8 +9,8 @@ import (
 	"github.com/projecteru2/core/log"
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
@@ -19,7 +19,7 @@ import (
 func (h Handler) Pull(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	logger := log.WithFunc("cmd.images.pull")
-	ociStore, cloudimgStore, err := cmdcore.InitImageBackendsForPull(ctx, conf)
+	ociStore, cloudimgStore, err := api.InitImageBackendsForPull(ctx, conf)
 	if err != nil {
 		return err
 	}

@@ -3,8 +3,8 @@ package vm
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
 )
 
 func (h Handler) Reseed(cmd *cobra.Command, args []string) error {
@@ -16,5 +16,5 @@ func (h Handler) Reseed(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	return cmdcore.ReseedVM(ctx, vm, regenMachineID)
+	return api.ReseedVM(ctx, vm, regenMachineID)
 }

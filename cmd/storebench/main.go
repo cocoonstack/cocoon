@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	cmdcore "github.com/cocoonstack/cocoon/cmd/core"
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/meta"
 	metajson "github.com/cocoonstack/cocoon/meta/json"
@@ -247,7 +247,7 @@ func openBackend(ctx context.Context, engine, dir string) (*hypervisor.Backend, 
 
 func openStore(ctx context.Context, engine, dir string) (meta.Store, error) {
 	ns := hypervisor.VMNamespaceName("bench")
-	codec := cmdcore.VMJSONTables()
+	codec := api.VMJSONTables()
 	if engine == "sqlite" {
 		decl := metasqlite.Namespace{Name: ns}
 		for _, sp := range codec.Specs {
