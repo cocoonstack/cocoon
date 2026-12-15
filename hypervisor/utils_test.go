@@ -287,8 +287,8 @@ func TestValidateResidentPaths(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("error %v does not contain %q", err, tt.wantErr)
+			if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error %v is not ErrInvalid with %q", err, tt.wantErr)
 			}
 		})
 	}

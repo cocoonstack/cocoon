@@ -223,7 +223,7 @@ func ValidateResidentPaths(sidecar, rec []*types.StorageConfig) error {
 		if snapshotResidentBasename(sc) == "" || sc.Path == rec[i].Path {
 			continue
 		}
-		return fmt.Errorf("disk[%d] is recorded at %s but this VM's is %s: Firecracker reopens the snapshot's own paths, so restore into the VM it was taken from or use vm clone", i, sc.Path, rec[i].Path)
+		return utils.Invalidf("disk[%d] is recorded at %s but this VM's is %s: Firecracker reopens the snapshot's own paths, so restore into the VM it was taken from or use vm clone", i, sc.Path, rec[i].Path)
 	}
 	return nil
 }

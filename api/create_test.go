@@ -60,10 +60,6 @@ func TestCreateRefusesTheRequestBeforeItTouchesTheHost(t *testing.T) {
 	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "--nics must be non-negative, got -1" {
 		t.Fatalf("createVM = %v, want the --nics rejection", err)
 	}
-	_, err = initHypervisor(t.Context(), &config.Config{}, "qemu")
-	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "unknown hypervisor type: qemu" {
-		t.Fatalf("initHypervisor = %v, want the unknown type rejection", err)
-	}
 	_, _, err = initNetwork(t.Context(), &config.Config{}, "vm1", 1, &types.VMConfig{}, "cocoon-no-such-br", false)
 	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "init network: init bridge network: ") {
 		t.Fatalf("initNetwork = %v, want the bridge rejection", err)

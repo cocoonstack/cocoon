@@ -22,7 +22,6 @@ import (
 	"github.com/cocoonstack/cocoon/network/cni"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/snapshot/localfile"
-	"github.com/cocoonstack/cocoon/utils"
 )
 
 var hypervisorFactories = []hypervisorFactory{
@@ -88,7 +87,7 @@ func initImageBackendsForPull(ctx context.Context, conf *config.Config) (*oci.OC
 func initHypervisor(ctx context.Context, conf *config.Config, typ config.HypervisorType) (hypervisor.Hypervisor, error) {
 	i := slices.IndexFunc(hypervisorFactories, func(f hypervisorFactory) bool { return f.typ == typ })
 	if i < 0 {
-		return nil, utils.Invalidf("unknown hypervisor type: %s", typ)
+		return nil, fmt.Errorf("unknown hypervisor type: %s", typ)
 	}
 	h, err := hypervisorFactories[i].ctor(ctx, conf)
 	if err != nil {

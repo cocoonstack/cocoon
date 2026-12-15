@@ -353,7 +353,7 @@ func checkSnapshotImage(sidecar []*types.StorageConfig, blobIDs map[string]struc
 	if slices.Equal(snapLayers, vmLayers) && maps.Equal(blobIDs, rec.ImageBlobIDs) {
 		return nil
 	}
-	return fmt.Errorf("snapshot image (layers %v, blobs %v) does not match vm %s (layers %v, blobs %v)",
+	return utils.Invalidf("snapshot image (layers %v, blobs %v) does not match vm %s (layers %v, blobs %v)",
 		snapLayers, slices.Sorted(maps.Keys(blobIDs)), rec.ID, vmLayers, slices.Sorted(maps.Keys(rec.ImageBlobIDs)))
 }
 

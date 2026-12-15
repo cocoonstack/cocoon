@@ -21,7 +21,7 @@ func fetchImage(ctx context.Context, imageRef string) (ref, digestHex string, la
 
 	parsedRef, parseErr := name.ParseReference(imageRef)
 	if parseErr != nil {
-		return "", "", nil, fmt.Errorf("invalid image reference %q: %w", imageRef, parseErr)
+		return "", "", nil, utils.Invalidf("invalid image reference %q: %w", imageRef, parseErr)
 	}
 	ref = parsedRef.String()
 

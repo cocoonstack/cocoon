@@ -166,8 +166,8 @@ func TestCheckSnapshotImage(t *testing.T) {
 				sidecar = append(sidecar, &types.StorageConfig{Path: p, RO: true, Role: types.StorageRoleLayer})
 			}
 			err := checkSnapshotImage(sidecar, tt.blobIDs, rec)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("checkSnapshotImage = %v, wantErr %v", err, tt.wantErr)
+			if errors.Is(err, utils.ErrInvalid) != tt.wantErr || (err != nil) != tt.wantErr {
+				t.Fatalf("checkSnapshotImage = %v, want ErrInvalid: %v", err, tt.wantErr)
 			}
 			if err != nil && (!strings.Contains(err.Error(), "target-vm") || !strings.Contains(err.Error(), "[aaa bbb]") || !strings.Contains(err.Error(), "[aaa bbb kkk]")) {
 				t.Errorf("error %q does not name both sides", err)

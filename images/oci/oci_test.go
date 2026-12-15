@@ -2,12 +2,21 @@ package oci
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/images"
 	metajson "github.com/cocoonstack/cocoon/meta/json"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
+
+func TestFetchImageRefusesAReferenceThatDoesNotParse(t *testing.T) {
+	_, _, _, err := fetchImage(t.Context(), "Bad::Ref")
+	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), `invalid image reference "Bad::Ref"`) {
+		t.Fatalf("fetchImage = %v, want ErrInvalid naming the reference", err)
+	}
+}
 
 func TestConfigMarksAnUnknownImage(t *testing.T) {
 	root := t.TempDir()
