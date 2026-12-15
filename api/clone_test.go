@@ -83,6 +83,7 @@ func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 		{name: "data disk on a firecracker mmio snapshot", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30}}}, want: "--data-disk on clone", wantIs: disk.ErrUnsupportedBackend},
 		{name: "a restore mode that does not exist", req: CloneRequest{RestoreMode: "lazy"}, want: "--restore-mode", wantIs: utils.ErrInvalid},
 		{name: "a data disk named twice", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "a"}, {Size: 1 << 30, Name: "a"}}}, want: `--data-disk: name "a" duplicated`, wantIs: utils.ErrInvalid},
+		{name: "a data disk name that leaves the run dir", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "x/../../other/data-db"}}}, want: `--data-disk: invalid name "x/../../other/data-db"`, wantIs: utils.ErrInvalid},
 		{name: "a name out of the pattern", req: CloneRequest{Name: "no spaces"}, want: `vm name "no spaces" is invalid`, wantIs: utils.ErrInvalid},
 	}
 	for _, tt := range tests {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -63,5 +64,19 @@ func TestCreateRefusesTheRequestBeforeItTouchesTheHost(t *testing.T) {
 	_, _, err = initNetwork(t.Context(), &config.Config{}, "vm1", 1, &types.VMConfig{}, "cocoon-no-such-br", false)
 	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "init network: init bridge network: ") {
 		t.Fatalf("initNetwork = %v, want the bridge rejection", err)
+	}
+}
+
+func TestCreateRefusesADataDiskNameThatLeavesTheRunDir(t *testing.T) {
+	conf := testConf(t)
+	_, err := CreateVM(t.Context(), conf, CreateRequest{Config: &types.VMConfig{
+		Name: "v", Image: "ubuntu:24.04", CPU: 1, Memory: 1 << 30, Storage: 10 << 30,
+		DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "x/../../other/data-db"}},
+	}})
+	if want := `--data-disk: invalid name "x/../../other/data-db"`; !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
+		t.Fatalf("CreateVM = %v, want ErrInvalid with %q", err, want)
+	}
+	if left, err := os.ReadDir(conf.RootDir); err != nil || len(left) != 0 {
+		t.Fatalf("the refused create left %v under the root (%v)", left, err)
 	}
 }
