@@ -139,7 +139,7 @@ func (ch *CloudHypervisor) FsAttach(ctx context.Context, vmRef string, spec fs.S
 	}
 	return ch.attachWith(ctx, vmRef, "vm.add-fs", makeBody, func(info *chVMInfoResponse) (string, error) {
 		if !info.Config.Memory.Shared {
-			return "", fmt.Errorf("fs attach requires the VM to be created with --shared-memory (current memory shared=off; cannot be flipped on a running VM)")
+			return "", utils.Invalidf("fs attach requires the VM to be created with --shared-memory (current memory shared=off; cannot be flipped on a running VM)")
 		}
 		if slices.ContainsFunc(info.Config.Fs, func(f chFs) bool { return f.Tag == spec.Tag }) {
 			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("fs tag %q already attached", spec.Tag))
@@ -171,10 +171,10 @@ func (ch *CloudHypervisor) DeviceAttach(ctx context.Context, vmRef string, spec 
 		// Stat is gated behind the running-VM check so stopped VMs surface the state error, not a host-path one.
 		st, statErr := os.Stat(path)
 		if statErr != nil {
-			return "", fmt.Errorf("pci path %s: %w", path, statErr)
+			return "", utils.Invalidf("pci path %s: %w", path, statErr)
 		}
 		if !st.IsDir() {
-			return "", fmt.Errorf("pci path %s: not a directory", path)
+			return "", utils.Invalidf("pci path %s: not a directory", path)
 		}
 		for _, ex := range info.Config.Devices {
 			if ex.Path == path {

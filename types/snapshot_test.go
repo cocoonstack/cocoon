@@ -1,8 +1,11 @@
 package types
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestSnapshotConfigValidate(t *testing.T) {
@@ -32,6 +35,9 @@ func TestSnapshotConfigValidate(t *testing.T) {
 			err := (&SnapshotConfig{Name: tt.cfgName}).Validate()
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Validate(%q): err=%v, wantErr=%v", tt.cfgName, err, tt.wantErr)
+			}
+			if tt.wantErr && !errors.Is(err, utils.ErrInvalid) {
+				t.Errorf("Validate(%q): got %v, want ErrInvalid", tt.cfgName, err)
 			}
 		})
 	}

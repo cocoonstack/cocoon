@@ -1,8 +1,11 @@
 package vfio
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestNormalizePath(t *testing.T) {
@@ -63,6 +66,9 @@ func assertNormalized(t *testing.T, got string, err error, want, wantErr string)
 		}
 		if !strings.Contains(err.Error(), wantErr) {
 			t.Fatalf("want error containing %q, got %v", wantErr, err)
+		}
+		if !errors.Is(err, utils.ErrInvalid) {
+			t.Fatalf("got %v, want ErrInvalid", err)
 		}
 		return
 	}

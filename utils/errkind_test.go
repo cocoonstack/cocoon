@@ -27,3 +27,21 @@ func TestWithKind(t *testing.T) {
 		t.Error("the kind was lost under %w and errors.Join")
 	}
 }
+
+func TestInvalidf(t *testing.T) {
+	inner := errors.New("inner")
+	err := Invalidf("a %d: %w", 1, inner)
+
+	if got, want := err.Error(), fmt.Errorf("a %d: %w", 1, inner).Error(); got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+	if !errors.Is(err, ErrInvalid) {
+		t.Error("errors.Is(err, ErrInvalid) = false, want true")
+	}
+	if !errors.Is(err, inner) {
+		t.Error("errors.Is(err, inner) = false, want true")
+	}
+	if errors.Is(fmt.Errorf("x"), ErrInvalid) {
+		t.Error("an untagged error matched ErrInvalid")
+	}
+}

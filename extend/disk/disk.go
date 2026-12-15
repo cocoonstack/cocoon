@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -31,10 +32,10 @@ type Spec struct {
 // Normalize enforces required fields.
 func (s *Spec) Normalize() error {
 	if s.Path == "" {
-		return fmt.Errorf("path is required")
+		return utils.Invalidf("path is required")
 	}
 	if !filepath.IsAbs(s.Path) {
-		return fmt.Errorf("path must be absolute, got %q", s.Path)
+		return utils.Invalidf("path must be absolute, got %q", s.Path)
 	}
 	return ValidateName(s.Name)
 }
@@ -81,10 +82,10 @@ type Lister interface {
 // ValidateName checks a disk name, which doubles as the guest serial and a file name component.
 func ValidateName(name string) error {
 	if name == "" {
-		return fmt.Errorf("name is required")
+		return utils.Invalidf("name is required")
 	}
 	if !types.ValidDataDiskName(name) {
-		return fmt.Errorf("name %q invalid: must match ^[a-z][a-z0-9_-]{0,19}$ without the cocoon- prefix", name)
+		return utils.Invalidf("name %q invalid: must match ^[a-z][a-z0-9_-]{0,19}$ without the cocoon- prefix", name)
 	}
 	return nil
 }

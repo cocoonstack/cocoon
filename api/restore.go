@@ -43,7 +43,7 @@ func RestoreVM(ctx context.Context, conf *config.Config, req RestoreRequest) (*t
 		return nil, fmt.Errorf("inspect snapshot: %w", err)
 	}
 	if _, ok := vm.SnapshotIDs[snapInfo.ID]; !ok {
-		return nil, fmt.Errorf("snapshot %s does not belong to VM %s", req.Snapshot, req.VM)
+		return nil, utils.Invalidf("snapshot %s does not belong to VM %s", req.Snapshot, req.VM)
 	}
 
 	vmCfg, err := restoreVMConfig(vm, snapInfo.SnapshotConfig, req.RestoreMode)
@@ -79,7 +79,7 @@ func restoreFromDir(ctx context.Context, conf *config.Config, req RestoreRequest
 	}
 	if _, owned := vm.SnapshotIDs[cfg.ID]; !owned {
 		if !req.Force {
-			return nil, fmt.Errorf("snapshot envelope id %s does not belong to VM %s; pass --force to override", cfg.ID, req.VM)
+			return nil, utils.Invalidf("snapshot envelope id %s does not belong to VM %s; pass --force to override", cfg.ID, req.VM)
 		}
 		log.WithFunc("api.restoreFromDir").Warnf(ctx, "snapshot envelope id %s does not belong to VM %s; --force in effect", cfg.ID, req.VM)
 	}

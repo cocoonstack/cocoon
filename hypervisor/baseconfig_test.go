@@ -1,12 +1,14 @@
 package hypervisor
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestResolveExternalVolume(t *testing.T) {
@@ -54,8 +56,8 @@ func TestResolveExternalVolume(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := conf.ResolveExternalVolume(tt.path)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+				if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want ErrInvalid containing %q", err, tt.wantErr)
 				}
 				return
 			}

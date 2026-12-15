@@ -1,6 +1,7 @@
 package hypervisor
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestHostCPUCountIgnoresAffinityMask(t *testing.T) {
@@ -289,6 +291,15 @@ func TestValidateResidentPaths(t *testing.T) {
 				t.Errorf("error %v does not contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestPrepareCloneDataDisksRefusesAnInheritedName(t *testing.T) {
+	b, _ := newMeteringTestBackend(t)
+	cfg := &types.VMConfig{DataDisks: []types.DataDiskSpec{{Name: "data1", Size: 1 << 30}}}
+	_, err := b.PrepareCloneDataDisks(t.Context(), "vm1", cfg, []*types.StorageConfig{{Serial: "data1"}})
+	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), `"data1" collides with a disk inherited from the snapshot`) {
+		t.Fatalf("err = %v, want ErrInvalid naming the collision", err)
 	}
 }
 

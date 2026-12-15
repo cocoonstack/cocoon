@@ -7,6 +7,7 @@ import (
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/extend/netresize"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // NetResizeVM sets a VM's NIC count and returns the change and the guest steps it needs.
@@ -18,7 +19,7 @@ func NetResizeVM(ctx context.Context, conf *config.Config, ref string, target in
 	// NetBackend persists, so the plumbing resolves at 0 NICs.
 	switch backend := vm.ResolvedNetBackend(); {
 	case backend == "":
-		return netresize.Result{}, nil, fmt.Errorf("vm net: no network backend on VM; cannot resize")
+		return netresize.Result{}, nil, utils.Invalidf("vm net: no network backend on VM; cannot resize")
 	case backend == types.BackendCNI && vm.ResolvedNetnsPath() == "":
 		return netresize.Result{}, nil, fmt.Errorf("vm net: cni backend but no netns; resize would target host netns")
 	}

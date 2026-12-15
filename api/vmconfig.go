@@ -59,7 +59,7 @@ func cloneVMConfig(snapCfg types.SnapshotConfig, req CloneRequest) (*types.VMCon
 // restoreVMConfig builds VMConfig for restore: guest resources from the snapshot; Name, Network, and cgroup knobs from the VM (host-side state survives restore).
 func restoreVMConfig(vm *types.VM, snapCfg types.SnapshotConfig, restoreMode string) (*types.VMConfig, error) {
 	if snapCfg.NICs != len(vm.NetworkConfigs) {
-		return nil, fmt.Errorf("nic count mismatch: vm has %d, snapshot has %d",
+		return nil, utils.Invalidf("nic count mismatch: vm has %d, snapshot has %d",
 			len(vm.NetworkConfigs), snapCfg.NICs)
 	}
 	cfg := snapCfg.Config
@@ -88,7 +88,7 @@ func validateRestoreMode(mode string) error {
 	case "", "copy", "ondemand", "mmap":
 		return nil
 	default:
-		return fmt.Errorf("--restore-mode must be copy, ondemand or mmap, got %q", mode)
+		return utils.Invalidf("--restore-mode must be copy, ondemand or mmap, got %q", mode)
 	}
 }
 
@@ -136,7 +136,7 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 			continue
 		}
 		if used[s.Name] {
-			return fmt.Errorf("--data-disk: name %q duplicated", s.Name)
+			return utils.Invalidf("--data-disk: name %q duplicated", s.Name)
 		}
 		used[s.Name] = true
 	}
@@ -158,7 +158,7 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 			specs[i].MountPoint = "/mnt/" + specs[i].Name
 		}
 		if specs[i].FSType == types.FSTypeNone && specs[i].MountPoint != "" {
-			return fmt.Errorf("--data-disk %s: fstype=none requires empty mount", specs[i].Name)
+			return utils.Invalidf("--data-disk %s: fstype=none requires empty mount", specs[i].Name)
 		}
 	}
 	return nil

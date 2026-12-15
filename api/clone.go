@@ -211,13 +211,13 @@ func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, target *int) (restoreNIC
 		return cfg.NICs, cfg.NICs, nil
 	}
 	if *target < 0 {
-		return 0, 0, fmt.Errorf("--nics must be non-negative, got %d", *target)
+		return 0, 0, utils.Invalidf("--nics must be non-negative, got %d", *target)
 	}
 	if !useFC {
 		return *target, *target, nil
 	}
 	if !cfg.PCI {
-		return 0, 0, fmt.Errorf("--nics override on clone needs a --pci snapshot on Firecracker (an MMIO snapshot restores its NIC set as is)")
+		return 0, 0, utils.WithKind(netresize.ErrUnsupportedBackend, fmt.Errorf("--nics override on clone needs a --pci snapshot on Firecracker (an MMIO snapshot restores its NIC set as is)"))
 	}
 	return cfg.NICs, *target, nil
 }

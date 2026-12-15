@@ -3,9 +3,10 @@ package types
 
 import (
 	"cmp"
-	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -55,10 +56,10 @@ type VMConfig struct {
 // Validate checks that VMConfig fields are within acceptable ranges.
 func (cfg *VMConfig) Validate() error {
 	if cfg.Name == "" {
-		return fmt.Errorf("vm name cannot be empty")
+		return utils.Invalidf("vm name cannot be empty")
 	}
 	if !validName.MatchString(cfg.Name) {
-		return fmt.Errorf("vm name %q is invalid: must match %s (max 63 chars)", cfg.Name, validName.String())
+		return utils.Invalidf("vm name %q is invalid: must match %s (max 63 chars)", cfg.Name, validName.String())
 	}
 	if err := cfg.ValidateSize(); err != nil {
 		return err
@@ -70,13 +71,13 @@ func (cfg *VMConfig) Validate() error {
 		return err
 	}
 	if cfg.Mergeable && (cfg.HugePages || cfg.SharedMemory) {
-		return fmt.Errorf("--mergeable needs plain private memory; drop --hugepages/--shared-memory")
+		return utils.Invalidf("--mergeable needs plain private memory; drop --hugepages/--shared-memory")
 	}
 	if cfg.User != "" && !validUsername.MatchString(cfg.User) {
-		return fmt.Errorf("--user %q is invalid: must be a lowercase Linux username (letters, digits, underscores, hyphens)", cfg.User)
+		return utils.Invalidf("--user %q is invalid: must be a lowercase Linux username (letters, digits, underscores, hyphens)", cfg.User)
 	}
 	if cfg.Password != "" && shellUnsafe.MatchString(cfg.Password) {
-		return fmt.Errorf("--password contains unsafe shell or YAML characters")
+		return utils.Invalidf("--password contains unsafe shell or YAML characters")
 	}
 	return nil
 }
@@ -84,13 +85,13 @@ func (cfg *VMConfig) Validate() error {
 // ValidateSize checks the vCPU, memory and COW disk floors.
 func (cfg *VMConfig) ValidateSize() error {
 	if cfg.CPU <= 0 {
-		return fmt.Errorf("--cpu must be at least 1, got %d", cfg.CPU)
+		return utils.Invalidf("--cpu must be at least 1, got %d", cfg.CPU)
 	}
 	if cfg.Memory < 512<<20 {
-		return fmt.Errorf("--memory must be at least 512M, got %d", cfg.Memory)
+		return utils.Invalidf("--memory must be at least 512M, got %d", cfg.Memory)
 	}
 	if cfg.Storage < 10<<30 {
-		return fmt.Errorf("--storage must be at least 10G, got %d", cfg.Storage)
+		return utils.Invalidf("--storage must be at least 10G, got %d", cfg.Storage)
 	}
 	return nil
 }
@@ -161,11 +162,11 @@ func (v *VM) firstNIC() NetworkConfig {
 func validateQueueSize(flag string, size int) error {
 	switch {
 	case size < 0:
-		return fmt.Errorf("%s must be non-negative, got %d", flag, size)
+		return utils.Invalidf("%s must be non-negative, got %d", flag, size)
 	case size == 0:
 		return nil
 	case size > maxQueueSize || size&(size-1) != 0:
-		return fmt.Errorf("%s must be a power of 2 no greater than %d, got %d", flag, maxQueueSize, size)
+		return utils.Invalidf("%s must be a power of 2 no greater than %d, got %d", flag, maxQueueSize, size)
 	}
 	return nil
 }

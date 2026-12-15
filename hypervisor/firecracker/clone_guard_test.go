@@ -1,9 +1,11 @@
 package firecracker
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestValidateCloneNetworkMTUs(t *testing.T) {
@@ -23,8 +25,8 @@ func TestValidateCloneNetworkMTUs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := validateCloneNetworkMTUs(tt.snapshotMTUs, tt.networks)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
+			if errors.Is(err, utils.ErrInvalid) != tt.wantErr || (err != nil) != tt.wantErr {
+				t.Errorf("error = %v, want ErrInvalid: %v", err, tt.wantErr)
 			}
 		})
 	}

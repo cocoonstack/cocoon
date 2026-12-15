@@ -230,11 +230,11 @@ func ValidateResidentPaths(sidecar, rec []*types.StorageConfig) error {
 
 func ValidateRestoreMACs(snapMACs []string, rec *VMRecord) error {
 	if snapMACs != nil && len(snapMACs) != len(rec.NetworkConfigs) {
-		return fmt.Errorf("snapshot has %d NICs, vm has %d; NIC identity must match for restore", len(snapMACs), len(rec.NetworkConfigs))
+		return utils.Invalidf("snapshot has %d NICs, vm has %d; NIC identity must match for restore", len(snapMACs), len(rec.NetworkConfigs))
 	}
 	for i, mac := range snapMACs {
 		if !strings.EqualFold(mac, rec.NetworkConfigs[i].MAC) {
-			return fmt.Errorf("nic %d MAC drifted since snapshot (%s -> %s, net resize?); recreate via clone instead", i, mac, rec.NetworkConfigs[i].MAC)
+			return utils.Invalidf("nic %d MAC drifted since snapshot (%s -> %s, net resize?); recreate via clone instead", i, mac, rec.NetworkConfigs[i].MAC)
 		}
 	}
 	return nil
@@ -394,7 +394,7 @@ func mergeDirInto(src, dst string) error {
 func validateHostCPU(cpu int) error {
 	maxCPU := HostCPUCount()
 	if cpu > maxCPU {
-		return fmt.Errorf("requested %d vCPUs exceeds host cores (%d)", cpu, maxCPU)
+		return utils.Invalidf("requested %d vCPUs exceeds host cores (%d)", cpu, maxCPU)
 	}
 	return nil
 }

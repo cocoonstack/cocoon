@@ -1,8 +1,9 @@
 package types
 
 import (
-	"fmt"
 	"time"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // SnapshotConfig carries the parameters for creating a snapshot.
@@ -21,7 +22,7 @@ type SnapshotConfig struct {
 // Validate checks SnapshotConfig caller-controlled fields.
 func (cfg *SnapshotConfig) Validate() error {
 	if cfg.Name != "" && !validSnapshotName.MatchString(cfg.Name) {
-		return fmt.Errorf("snapshot name %q is invalid: must match %s (max 63 chars)", cfg.Name, validSnapshotName.String())
+		return utils.Invalidf("snapshot name %q is invalid: must match %s (max 63 chars)", cfg.Name, validSnapshotName.String())
 	}
 	return nil
 }

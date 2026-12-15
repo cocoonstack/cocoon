@@ -1,8 +1,11 @@
 package types
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestValidate(t *testing.T) {
@@ -112,6 +115,11 @@ func TestValidate(t *testing.T) {
 			modify: func(c *VMConfig) { c.User = "deploy_user" },
 		},
 		{
+			name:    "mergeable with hugepages",
+			modify:  func(c *VMConfig) { c.Mergeable, c.HugePages = true, true },
+			wantErr: "--mergeable",
+		},
+		{
 			name:    "username with uppercase",
 			modify:  func(c *VMConfig) { c.User = "Admin" },
 			wantErr: "--user",
@@ -194,7 +202,11 @@ func TestValidate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := validConfig()
 			tt.modify(&cfg)
-			assertErrContains(t, cfg.Validate(), tt.wantErr)
+			err := cfg.Validate()
+			assertErrContains(t, err, tt.wantErr)
+			if tt.wantErr != "" && !errors.Is(err, utils.ErrInvalid) {
+				t.Errorf("got %v, want ErrInvalid", err)
+			}
 		})
 	}
 }

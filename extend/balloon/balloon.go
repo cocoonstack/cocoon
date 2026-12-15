@@ -4,11 +4,11 @@ package balloon
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // pageSize is the virtio-balloon unit; a target off it never settles.
@@ -28,13 +28,13 @@ func ParseSpec(s string) (Spec, error) {
 	if pct, ok := strings.CutSuffix(strings.TrimSpace(s), "%"); ok {
 		n, err := strconv.Atoi(pct)
 		if err != nil || n < 0 || n > 99 {
-			return Spec{}, fmt.Errorf("balloon size %q: percent must be an integer from 0 to 99", s)
+			return Spec{}, utils.Invalidf("balloon size %q: percent must be an integer from 0 to 99", s)
 		}
 		return Spec{Percent: n}, nil
 	}
 	n, err := types.ParseSize(s)
 	if err != nil {
-		return Spec{}, fmt.Errorf("balloon size %q: %w", s, err)
+		return Spec{}, utils.Invalidf("balloon size %q: %w", s, err)
 	}
 	return Spec{Size: n}, nil
 }
@@ -46,7 +46,7 @@ func (s Spec) Resolve(memory int64) (int64, error) {
 		size = memory * int64(s.Percent) / 100
 	}
 	if size < 0 || size >= memory {
-		return 0, fmt.Errorf("balloon size %d must be below guest memory %d", size, memory)
+		return 0, utils.Invalidf("balloon size %d must be below guest memory %d", size, memory)
 	}
 	return size &^ (pageSize - 1), nil
 }

@@ -192,7 +192,7 @@ func requirePCI(rec *hypervisor.VMRecord, errUnsupported error) error {
 
 func hotDiskID(name string) (string, error) {
 	if strings.Contains(name, "-") {
-		return "", fmt.Errorf("disk name %q: Firecracker drive ids allow only letters, digits and underscores", name)
+		return "", utils.Invalidf("disk name %q: Firecracker drive ids allow only letters, digits and underscores", name)
 	}
 	return hotDiskIDPrefix + name, nil
 }

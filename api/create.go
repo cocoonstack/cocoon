@@ -48,7 +48,7 @@ func ResolveCreateImage(ctx context.Context, conf *config.Config, typ config.Hyp
 
 func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, hypervisor.Hypervisor, error) {
 	if req.NICs < 0 {
-		return nil, nil, fmt.Errorf("--nics must be non-negative, got %d", req.NICs)
+		return nil, nil, utils.Invalidf("--nics must be non-negative, got %d", req.NICs)
 	}
 	vmCfg := req.Config
 	owner, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, req.Hypervisor, vmCfg)
@@ -116,21 +116,21 @@ func resolveCreateImage(ctx context.Context, conf *config.Config, typ config.Hyp
 func validateBackendFlags(typ config.HypervisorType, vmCfg *types.VMConfig) error {
 	if typ != config.HypervisorFirecracker {
 		if vmCfg.PCI {
-			return fmt.Errorf("--pci is Firecracker only: Cloud Hypervisor always uses virtio-pci")
+			return utils.Invalidf("--pci is Firecracker only: Cloud Hypervisor always uses virtio-pci")
 		}
 		return nil
 	}
 	switch {
 	case vmCfg.Windows:
-		return fmt.Errorf("--fc and --windows are mutually exclusive: Firecracker does not support Windows guests")
+		return utils.Invalidf("--fc and --windows are mutually exclusive: Firecracker does not support Windows guests")
 	case vmCfg.SharedMemory:
-		return fmt.Errorf("--fc and --shared-memory are mutually exclusive: Firecracker does not support vhost-user-fs hot-plug")
+		return utils.Invalidf("--fc and --shared-memory are mutually exclusive: Firecracker does not support vhost-user-fs hot-plug")
 	case vmCfg.HugePages:
-		return fmt.Errorf("--fc and --hugepages are mutually exclusive: Firecracker cannot restore hugetlbfs-backed snapshots")
+		return utils.Invalidf("--fc and --hugepages are mutually exclusive: Firecracker cannot restore hugetlbfs-backed snapshots")
 	case vmCfg.Mergeable:
-		return fmt.Errorf("--fc and --mergeable are mutually exclusive: Firecracker has no KSM madvise knob")
+		return utils.Invalidf("--fc and --mergeable are mutually exclusive: Firecracker has no KSM madvise knob")
 	case vmCfg.NoWatchdog:
-		return fmt.Errorf("--fc and --no-watchdog are mutually exclusive: Firecracker does not expose a virtio watchdog")
+		return utils.Invalidf("--fc and --no-watchdog are mutually exclusive: Firecracker does not expose a virtio watchdog")
 	}
 	return nil
 }
@@ -138,10 +138,10 @@ func validateBackendFlags(typ config.HypervisorType, vmCfg *types.VMConfig) erro
 func validateBootCompat(typ config.HypervisorType, vmCfg *types.VMConfig, bootCfg *types.BootConfig) error {
 	directBoot := hypervisor.IsDirectBoot(bootCfg)
 	if vmCfg.Windows && directBoot {
-		return fmt.Errorf("--windows requires cloudimg (UEFI boot), got OCI direct boot image")
+		return utils.Invalidf("--windows requires cloudimg (UEFI boot), got OCI direct boot image")
 	}
 	if typ == config.HypervisorFirecracker && !directBoot {
-		return fmt.Errorf("--fc requires OCI images (direct kernel boot): Firecracker does not support UEFI/cloudimg boot")
+		return utils.Invalidf("--fc requires OCI images (direct kernel boot): Firecracker does not support UEFI/cloudimg boot")
 	}
 	return nil
 }

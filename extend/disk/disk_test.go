@@ -1,6 +1,11 @@
 package disk
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
+)
 
 func TestSpecNormalize(t *testing.T) {
 	tests := []struct {
@@ -21,26 +26,34 @@ func TestSpecNormalize(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Normalize() = %v, wantErr %v", err, tt.wantErr)
 			}
+			if tt.wantErr && !errors.Is(err, utils.ErrInvalid) {
+				t.Errorf("Normalize() = %v, want ErrInvalid", err)
+			}
 		})
 	}
 }
 
 func TestSnapshotSourceNormalize(t *testing.T) {
 	tests := []struct {
-		name    string
-		src     SnapshotSource
-		wantErr bool
+		name        string
+		src         SnapshotSource
+		wantErr     bool
+		wantInvalid bool
 	}{
-		{"valid", SnapshotSource{Dir: "/snap", Name: "snap-abcd"}, false},
-		{"missing dir", SnapshotSource{Name: "snap-abcd"}, true},
-		{"missing name", SnapshotSource{Dir: "/snap"}, true},
-		{"path in name", SnapshotSource{Dir: "/snap", Name: "a/../b"}, true},
+		{"valid", SnapshotSource{Dir: "/snap", Name: "snap-abcd"}, false, false},
+		{"missing dir", SnapshotSource{Name: "snap-abcd"}, true, false},
+		{"missing dir with a valid disk name", SnapshotSource{Name: "data1"}, true, false},
+		{"missing name", SnapshotSource{Dir: "/snap"}, true, true},
+		{"path in name", SnapshotSource{Dir: "/snap", Name: "a/../b"}, true, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.src.Normalize()
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Normalize() = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := errors.Is(err, utils.ErrInvalid); got != tt.wantInvalid {
+				t.Errorf("Normalize() = %v, ErrInvalid is %v, want %v", err, got, tt.wantInvalid)
 			}
 		})
 	}

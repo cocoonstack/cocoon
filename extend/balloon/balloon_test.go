@@ -1,6 +1,11 @@
 package balloon
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
+)
 
 func TestParseSpecResolve(t *testing.T) {
 	const mem = int64(4 << 30)
@@ -32,11 +37,17 @@ func TestParseSpecResolve(t *testing.T) {
 				t.Fatalf("ParseSpec(%q) err = %v, want error %v", tt.in, err, tt.parseErr)
 			}
 			if tt.parseErr {
+				if !errors.Is(err, utils.ErrInvalid) {
+					t.Errorf("ParseSpec(%q) err = %v, want ErrInvalid", tt.in, err)
+				}
 				return
 			}
 			got, err := spec.Resolve(mem)
 			if (err != nil) != tt.sizeErr {
 				t.Fatalf("Resolve err = %v, want error %v", err, tt.sizeErr)
+			}
+			if tt.sizeErr && !errors.Is(err, utils.ErrInvalid) {
+				t.Errorf("Resolve err = %v, want ErrInvalid", err)
 			}
 			if !tt.sizeErr && got != tt.want {
 				t.Errorf("Resolve = %d, want %d", got, tt.want)

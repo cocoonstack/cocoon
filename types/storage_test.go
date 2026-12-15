@@ -1,8 +1,11 @@
 package types
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestValidDataDiskName(t *testing.T) {
@@ -155,6 +158,9 @@ func TestParseDataDiskSpec(t *testing.T) {
 				}
 			},
 		},
+		{name: "empty spec", input: "", wantErr: true},
+		{name: "part without equals", input: "size=20M,bogus", wantErr: true},
+		{name: "size unparsable", input: "size=bogus", wantErr: true},
 		{name: "missing size", input: "name=foo", wantErr: true},
 		{name: "size below minimum", input: "size=8M", wantErr: true},
 		{name: "reserved prefix", input: "size=20M,name=cocoon-foo", wantErr: true},
@@ -169,6 +175,9 @@ func TestParseDataDiskSpec(t *testing.T) {
 			spec, err := ParseDataDiskSpec(tt.input)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err=%v wantErr=%v", err, tt.wantErr)
+			}
+			if tt.wantErr && !errors.Is(err, utils.ErrInvalid) {
+				t.Fatalf("got %v, want ErrInvalid", err)
 			}
 			if err == nil && tt.check != nil {
 				tt.check(t, spec)
