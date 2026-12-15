@@ -11,7 +11,6 @@ import (
 )
 
 var (
-	// ErrNotFound is returned when a snapshot ref matches no record.
 	ErrNotFound = errors.New("snapshot not found")
 	ErrExists   = errors.New("snapshot already exists")
 	ErrInUse    = errors.New("snapshot in use")
@@ -32,12 +31,11 @@ type NameHolder interface {
 	NameOwner(ctx context.Context, name string) (id string, held bool, err error)
 }
 
-// CompressedExporter exports with compression (e.g. gzip).
 type CompressedExporter interface {
 	ExportCompressed(ctx context.Context, ref string) (io.ReadCloser, error)
 }
 
-// DirectoryExporter exports into a target dir with snapshot.json so rsync/NFS workflows skip the tar round-trip. Pairs with `vm clone --from-dir`.
+// DirectoryExporter exports into a target dir with snapshot.json for `vm clone --from-dir`, so rsync/NFS workflows skip the tar round-trip.
 type DirectoryExporter interface {
 	ExportToDir(ctx context.Context, ref, dir string) error
 }

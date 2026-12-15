@@ -11,8 +11,7 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("image not found")
-	// ErrAmbiguous reports an image ref that matches more than one backend.
+	ErrNotFound  = errors.New("image not found")
 	ErrAmbiguous = errors.New("image ref resolves to multiple backends")
 )
 

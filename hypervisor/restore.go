@@ -86,7 +86,6 @@ func (b *Backend) RestoreSequence(ctx context.Context, vmRef string, spec Restor
 	return b.restoreCore(ctx, vmID, rec, spec, apply)
 }
 
-// DirectRestoreSequence restores from a local snapshot directory.
 func (b *Backend) DirectRestoreSequence(ctx context.Context, vmRef string, spec RestoreSpec, srcDir string) (*types.VM, error) {
 	vmID, rec, unlock, err := b.prepareRestore(ctx, vmRef, spec.VMCfg)
 	if err != nil {
