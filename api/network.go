@@ -15,6 +15,7 @@ import (
 	"github.com/cocoonstack/cocoon/network"
 	bridgenet "github.com/cocoonstack/cocoon/network/bridge"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const rollbackTimeout = 30 * time.Second
@@ -130,7 +131,9 @@ func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int
 	var netProvider network.Network
 	var err error
 	if bridgeDev != "" {
-		netProvider, err = initBridge(conf, bridgeDev)
+		if netProvider, err = initBridge(conf, bridgeDev); err != nil {
+			err = utils.WithKind(utils.ErrInvalid, err)
+		}
 	} else {
 		netProvider, err = initCNI(conf)
 	}

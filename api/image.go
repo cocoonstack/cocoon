@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -152,10 +153,12 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 	var storageConfigs []*types.StorageConfig
 	var bootCfg *types.BootConfig
 	var backendErrs []string
+	notFound := true
 	for _, b := range backends {
 		confs, boot, err := b.Config(ctx, vmCfg)
 		if err != nil {
 			backendErrs = append(backendErrs, fmt.Sprintf("%s: %v", b.Type(), err))
+			notFound = notFound && errors.Is(err, imagebackend.ErrNotFound)
 			continue
 		}
 		if owner != nil {
@@ -167,7 +170,11 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 		bootCfg = boot
 	}
 	if owner == nil {
-		return nil, nil, nil, fmt.Errorf("image %q not resolved: %s", vmCfg.Image, strings.Join(backendErrs, "; "))
+		err := fmt.Errorf("image %q not resolved: %s", vmCfg.Image, strings.Join(backendErrs, "; "))
+		if notFound {
+			err = utils.WithKind(imagebackend.ErrNotFound, err)
+		}
+		return nil, nil, nil, err
 	}
 	return owner, storageConfigs, bootCfg, nil
 }

@@ -98,7 +98,7 @@ func TestHotDiskID(t *testing.T) {
 	if err != nil || id != "cocoon_disk_scratch_1" || hotDiskName(id) != "scratch_1" {
 		t.Fatalf("hotDiskID = %q, %v; round trip %q", id, err, hotDiskName(id))
 	}
-	if _, err := hotDiskID("my-disk"); err == nil {
+	if _, err := hotDiskID("my-disk"); !errors.Is(err, utils.ErrInvalid) {
 		t.Fatal("a hyphenated name must be rejected: Firecracker ids allow only [A-Za-z0-9_]")
 	}
 	if hotDiskName("drive_3") != "" || hotDiskName("cocoon_disk_") != "" {
@@ -108,8 +108,8 @@ func TestHotDiskID(t *testing.T) {
 
 func TestDiskDetachRejectsAnInvalidNameBeforeLocking(t *testing.T) {
 	for _, name := range []string{"", "Bad/Name", "my-disk"} {
-		if err := (&Firecracker{}).DiskDetach(t.Context(), "vm1", name); err == nil {
-			t.Errorf("DiskDetach(%q) = nil, want a name rejection", name)
+		if err := (&Firecracker{}).DiskDetach(t.Context(), "vm1", name); !errors.Is(err, utils.ErrInvalid) {
+			t.Errorf("DiskDetach(%q) = %v, want a name rejection", name, err)
 		}
 	}
 }

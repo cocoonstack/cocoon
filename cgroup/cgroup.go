@@ -86,19 +86,19 @@ func ResolveKnobs(cfg *types.Config) Knobs {
 // Validate checks resolved knob values against the kernel's accepted ranges.
 func (k Knobs) Validate() error {
 	if k.Weight < minWeight || k.Weight > maxWeight {
-		return fmt.Errorf("--cpu-weight must be %d..%d, got %d", minWeight, maxWeight, k.Weight)
+		return utils.Invalidf("--cpu-weight must be %d..%d, got %d", minWeight, maxWeight, k.Weight)
 	}
 	if k.PeriodUs < minPeriodUs || k.PeriodUs > maxPeriodUs {
-		return fmt.Errorf("--cpu-period-us must be %d..%d, got %d", minPeriodUs, maxPeriodUs, k.PeriodUs)
+		return utils.Invalidf("--cpu-period-us must be %d..%d, got %d", minPeriodUs, maxPeriodUs, k.PeriodUs)
 	}
 	if k.QuotaUs < minQuotaUs {
-		return fmt.Errorf("--cpu-quota-us must be at least %d, got %d", minQuotaUs, k.QuotaUs)
+		return utils.Invalidf("--cpu-quota-us must be at least %d, got %d", minQuotaUs, k.QuotaUs)
 	}
 	if k.BurstUs < 0 || k.BurstUs > k.QuotaUs {
-		return fmt.Errorf("--cpu-burst-us must be -1 (no burst) or 0..quota (%d), got %d", k.QuotaUs, k.BurstUs)
+		return utils.Invalidf("--cpu-burst-us must be -1 (no burst) or 0..quota (%d), got %d", k.QuotaUs, k.BurstUs)
 	}
 	if _, err := ParseCPUList(k.CPUSet); err != nil && k.CPUSet != AutoCPUSet {
-		return fmt.Errorf("--cpuset-cpus: %w", err)
+		return utils.Invalidf("--cpuset-cpus: %w", err)
 	}
 	return nil
 }

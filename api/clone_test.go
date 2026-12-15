@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/extend/netresize"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestSnapshotBackendFollowsTheRecordedType(t *testing.T) {
@@ -41,36 +43,48 @@ func TestCloneNICPlan(t *testing.T) {
 		target     *int
 		wantInit   int
 		wantResize int
-		wantErr    bool
+		wantIs     error
 	}{
 		{name: "inherit", useFC: true, cfg: pci, wantInit: 1, wantResize: 1},
 		{name: "cloud hypervisor swaps during restore", cfg: mmio, target: new(3), wantInit: 3, wantResize: 3},
 		{name: "firecracker pci restores then resizes", useFC: true, cfg: pci, target: new(3), wantInit: 1, wantResize: 3},
-		{name: "firecracker mmio rejected", useFC: true, cfg: mmio, target: new(3), wantErr: true},
-		{name: "negative rejected", useFC: true, cfg: pci, target: new(-1), wantErr: true},
+		{name: "firecracker mmio rejected", useFC: true, cfg: mmio, target: new(3), wantIs: netresize.ErrUnsupportedBackend},
+		{name: "negative rejected", useFC: true, cfg: pci, target: new(-1), wantIs: utils.ErrInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			initNICs, resize, err := cloneNICPlan(tt.useFC, tt.cfg, tt.target)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			if !errors.Is(err, tt.wantIs) {
+				t.Fatalf("err = %v, want errors.Is %v", err, tt.wantIs)
 			}
-			if !tt.wantErr && (initNICs != tt.wantInit || resize != tt.wantResize) {
+			if tt.wantIs == nil && (initNICs != tt.wantInit || resize != tt.wantResize) {
 				t.Fatalf("plan = (%d, %d), want (%d, %d)", initNICs, resize, tt.wantInit, tt.wantResize)
 			}
 		})
 	}
 }
 
+func TestCloneRefusesAnIDThatIsNotAGeneratedOne(t *testing.T) {
+	_, _, err := CloneVM(t.Context(), &config.Config{}, CloneRequest{Snapshot: "s", ID: ".."})
+	if want := `--id must have the shape of a generated VM ID, got ".."`; !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
+		t.Fatalf("CloneVM = %v, want ErrInvalid with %q", err, want)
+	}
+}
+
 func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 	mmio := types.SnapshotConfig{CPU: 1, Memory: 512 << 20, Storage: 10 << 30, NICs: 1}
 	tests := []struct {
-		name string
-		req  CloneRequest
-		want string
+		name   string
+		req    CloneRequest
+		want   string
+		wantIs error
 	}{
-		{name: "nics on a firecracker mmio snapshot", req: CloneRequest{NICs: new(2)}, want: "--nics override"},
-		{name: "data disk on a firecracker mmio snapshot", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30}}}, want: "--data-disk on clone"},
+		{name: "nics on a firecracker mmio snapshot", req: CloneRequest{NICs: new(2)}, want: "--nics override", wantIs: netresize.ErrUnsupportedBackend},
+		{name: "data disk on a firecracker mmio snapshot", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30}}}, want: "--data-disk on clone", wantIs: disk.ErrUnsupportedBackend},
+		{name: "a restore mode that does not exist", req: CloneRequest{RestoreMode: "lazy"}, want: "--restore-mode", wantIs: utils.ErrInvalid},
+		{name: "a data disk named twice", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "a"}, {Size: 1 << 30, Name: "a"}}}, want: `--data-disk: name "a" duplicated`, wantIs: utils.ErrInvalid},
+		{name: "a data disk name that leaves the run dir", req: CloneRequest{DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "x/../../other/data-db"}}}, want: `--data-disk: invalid name "x/../../other/data-db"`, wantIs: utils.ErrInvalid},
+		{name: "a name out of the pattern", req: CloneRequest{Name: "no spaces"}, want: `vm name "no spaces" is invalid`, wantIs: utils.ErrInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,8 +92,8 @@ func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 
 			_, err := prepareClone(t.Context(), &config.Config{}, hyper, mmio, tt.req)
 
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want a %q rejection", err, tt.want)
+			if !errors.Is(err, tt.wantIs) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want errors.Is %v with %q", err, tt.wantIs, tt.want)
 			}
 			if hyper.locked {
 				t.Error("prepareClone took the reservation lock before rejecting the request")

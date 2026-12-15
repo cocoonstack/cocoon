@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestFailRestoreSparesStoppedOrigin(t *testing.T) {
@@ -403,7 +404,7 @@ func TestRestoreRejectsDifferentImageBeforeStagingOrKill(t *testing.T) {
 						if !errors.Is(err, preflightErr) {
 							t.Fatalf("restore = %v, want preflight error", err)
 						}
-					} else if err == nil || !strings.Contains(err.Error(), "snapshot base image differs") {
+					} else if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "snapshot base image differs") {
 						t.Fatalf("restore = %v, want base-image refusal", err)
 					}
 					after := recordOf(t, b, id)

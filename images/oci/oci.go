@@ -67,7 +67,7 @@ func (o *OCI) Config(ctx context.Context, vm *types.VMConfig) (configs []*types.
 	err = o.Store.View(ctx, func(idx *imageIndex) error {
 		_, entry, ok := images.LookupOne(idx.Images, vm.Image)
 		if !ok {
-			return fmt.Errorf("image %q not found for VM %s", vm.Image, vm.Name)
+			return utils.WithKind(images.ErrNotFound, fmt.Errorf("image %q not found for VM %s", vm.Image, vm.Name))
 		}
 		for j, layer := range entry.Layers {
 			blobPath := o.conf.BlobPath(layer.Digest.Hex())

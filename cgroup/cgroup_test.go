@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestResolveKnobs(t *testing.T) {
@@ -53,8 +54,12 @@ func TestKnobsValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := tt.k.Validate(); (err != nil) != tt.wantErr {
+			err := tt.k.Validate()
+			if (err != nil) != tt.wantErr {
 				t.Errorf("Validate() = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr && !errors.Is(err, utils.ErrInvalid) {
+				t.Errorf("Validate() = %v, want ErrInvalid", err)
 			}
 		})
 	}

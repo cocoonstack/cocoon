@@ -15,8 +15,11 @@ import (
 	"time"
 
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/extend/fs"
+	"github.com/cocoonstack/cocoon/extend/netresize"
+	"github.com/cocoonstack/cocoon/extend/vfio"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	metasqlite "github.com/cocoonstack/cocoon/meta/sqlite"
 	"github.com/cocoonstack/cocoon/meta/tombstone"
@@ -84,6 +87,57 @@ func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
 	}
 }
 
+func TestRefusalsOfTheRequestAreInvalid(t *testing.T) {
+	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1073741824,"shared":false},"balloon":{"size":0}}}`)
+	ctx := t.Context()
+	tests := []struct {
+		name string
+		call func() error
+		want string
+	}{
+		{"fs attach to a VM without shared memory", func() error {
+			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "data", Socket: "/run/data.sock"})
+			return err
+		}, "fs attach requires the VM to be created with --shared-memory"},
+		{"an fs spec without a socket", func() error {
+			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "data"})
+			return err
+		}, "socket is required"},
+		{"a relative disk path", func() error {
+			_, err := ch.DiskAttach(ctx, id, disk.Spec{Path: "data.raw", Name: "data1"})
+			return err
+		}, "path must be absolute"},
+		{"a disk path that is not there", func() error {
+			_, err := ch.DiskAttach(ctx, id, disk.Spec{Path: "/no/such/disk.raw", Name: "data1"})
+			return err
+		}, "disk path: "},
+		{"a disk name out of the pattern on detach", func() error { return ch.DiskDetach(ctx, id, "Bad/Name") }, `name "Bad/Name" invalid`},
+		{"a pci address that is no address", func() error {
+			_, err := ch.DeviceAttach(ctx, id, vfio.Spec{PCI: "gpu"})
+			return err
+		}, "expect BDF"},
+		{"a pci address without a device", func() error {
+			_, err := ch.DeviceAttach(ctx, id, vfio.Spec{PCI: "ff:1f.7"})
+			return err
+		}, "pci path /sys/bus/pci/devices/0000:ff:1f.7: "},
+		{"a negative NIC count", func() error {
+			_, err := ch.NetResize(ctx, id, netresize.Spec{Target: -1}, nil)
+			return err
+		}, "--nics must be non-negative, got -1"},
+		{"a balloon target of all the guest memory", func() error {
+			_, err := ch.BalloonResize(ctx, id, balloon.Spec{Size: 1 << 30})
+			return err
+		}, "balloon size 1073741824 must be below guest memory 1073741824"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want ErrInvalid with %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestCheckSnapshotImage(t *testing.T) {
 	rec := &hypervisor.VMRecord{
 		ID: "target-vm",
@@ -112,8 +166,8 @@ func TestCheckSnapshotImage(t *testing.T) {
 				sidecar = append(sidecar, &types.StorageConfig{Path: p, RO: true, Role: types.StorageRoleLayer})
 			}
 			err := checkSnapshotImage(sidecar, tt.blobIDs, rec)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("checkSnapshotImage = %v, wantErr %v", err, tt.wantErr)
+			if errors.Is(err, utils.ErrInvalid) != tt.wantErr || (err != nil) != tt.wantErr {
+				t.Fatalf("checkSnapshotImage = %v, want ErrInvalid: %v", err, tt.wantErr)
 			}
 			if err != nil && (!strings.Contains(err.Error(), "target-vm") || !strings.Contains(err.Error(), "[aaa bbb]") || !strings.Contains(err.Error(), "[aaa bbb kkk]")) {
 				t.Errorf("error %q does not name both sides", err)

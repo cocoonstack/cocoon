@@ -1,12 +1,14 @@
 package api
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestRestoreModeIsCheckedAndKept(t *testing.T) {
@@ -31,6 +33,9 @@ func TestRestoreModeIsCheckedAndKept(t *testing.T) {
 				t.Fatalf("clone err = %v, restore err = %v, wantErr %v", cloneErr, restoreErr, tt.wantErr)
 			}
 			if tt.wantErr {
+				if !errors.Is(cloneErr, utils.ErrInvalid) || !errors.Is(restoreErr, utils.ErrInvalid) {
+					t.Fatalf("clone err = %v, restore err = %v, want ErrInvalid", cloneErr, restoreErr)
+				}
 				return
 			}
 			if clone.RestoreMode != tt.mode || restore.RestoreMode != tt.mode {
@@ -76,8 +81,12 @@ func TestRestoreVMConfigRejectsKnobsUnfitForSnapshotCPU(t *testing.T) {
 	}}
 	snapCfg := types.SnapshotConfig{CPU: 1, Memory: 1 << 30, Storage: 10 << 30}
 
-	if _, err := restoreVMConfig(vm, snapCfg, ""); err == nil {
-		t.Fatal("want error: kept burst 150000 exceeds the 1-CPU derived quota 100000")
+	if _, err := restoreVMConfig(vm, snapCfg, ""); !errors.Is(err, utils.ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid: kept burst 150000 exceeds the 1-CPU derived quota 100000", err)
+	}
+	vm.NetworkConfigs = []*types.NetworkConfig{{}}
+	if _, err := restoreVMConfig(vm, snapCfg, ""); !errors.Is(err, utils.ErrInvalid) || err.Error() != "nic count mismatch: vm has 1, snapshot has 0" {
+		t.Fatalf("err = %v, want the NIC count rejection", err)
 	}
 }
 
@@ -230,8 +239,8 @@ func TestCompleteCreateConfig(t *testing.T) {
 			}
 			err := completeCreateConfig(&cfg)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want one naming %s", err, tt.wantErr)
+				if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want ErrInvalid naming %s", err, tt.wantErr)
 				}
 				return
 			}
@@ -312,8 +321,20 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 		specs := []types.DataDiskSpec{
 			{Size: 1 << 30, Name: "x", FSType: "none", MountPoint: "/mnt/x", MountPointSet: true},
 		}
-		if err := normalizeDataDiskSpecs(specs); err == nil {
-			t.Error("expected error for fstype=none with mount set")
+		if err := normalizeDataDiskSpecs(specs); !errors.Is(err, utils.ErrInvalid) {
+			t.Errorf("err = %v, want ErrInvalid for fstype=none with mount set", err)
+		}
+	})
+
+	t.Run("a spec that did not come through the flag parser is checked", func(t *testing.T) {
+		for want, spec := range map[string]types.DataDiskSpec{
+			`--data-disk: invalid name "x/../../other/data-db"`:   {Size: 1 << 30, Name: "x/../../other/data-db"},
+			"--data-disk: size 0 below the 16777216-byte minimum": {Name: "x"},
+			`--data-disk: unsupported fstype "xfs"`:               {Size: 1 << 30, Name: "x", FSType: "xfs"},
+		} {
+			if err := normalizeDataDiskSpecs([]types.DataDiskSpec{spec}); !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
+				t.Errorf("err = %v, want ErrInvalid with %q", err, want)
+			}
 		}
 	})
 

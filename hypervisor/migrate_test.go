@@ -370,8 +370,8 @@ func TestMigrateAbortOfAStoppedVMDeletesTheSeries(t *testing.T) {
 func TestSeriesDirRejectsPathsOutOfTheRunDir(t *testing.T) {
 	rec := &VMRecord{RunDir: "/run/vm"}
 	for _, series := range []string{"", "..", "../x", "a/b", "/abs"} {
-		if _, err := seriesDir(rec, series); err == nil {
-			t.Errorf("series %q accepted", series)
+		if _, err := seriesDir(rec, series); !errors.Is(err, utils.ErrInvalid) {
+			t.Errorf("series %q: err = %v, want ErrInvalid", series, err)
 		}
 	}
 	got, err := seriesDir(rec, "123")

@@ -60,13 +60,13 @@ func (c *CloudImg) ImportFromReader(ctx context.Context, name string, tracker pr
 
 func (c *CloudImg) Config(ctx context.Context, vm *types.VMConfig) (configs []*types.StorageConfig, boot *types.BootConfig, err error) {
 	err = c.Store.View(ctx, func(idx *imageIndex) error {
+		_, entry, ok := images.LookupOne(idx.Images, vm.Image)
+		if !ok {
+			return utils.WithKind(images.ErrNotFound, fmt.Errorf("image %q not found for VM %s", vm.Image, vm.Name))
+		}
 		firmwarePath := images.FirmwarePath(c.conf.RootDir)
 		if !utils.ValidFile(firmwarePath) {
 			return fmt.Errorf("firmware not found: %s", firmwarePath)
-		}
-		_, entry, ok := images.LookupOne(idx.Images, vm.Image)
-		if !ok {
-			return fmt.Errorf("image %q not found for VM %s", vm.Image, vm.Name)
 		}
 		blobPath := c.conf.BlobPath(entry.ContentSum.Hex())
 		if !utils.ValidFile(blobPath) {

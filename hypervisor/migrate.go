@@ -255,7 +255,7 @@ func RequireFinalSeries(srcDir string) error {
 
 func seriesDir(rec *VMRecord, series string) (string, error) {
 	if !filepath.IsLocal(series) || strings.ContainsRune(series, filepath.Separator) {
-		return "", fmt.Errorf("invalid series id %q", series)
+		return "", utils.Invalidf("invalid series id %q", series)
 	}
 	return filepath.Join(rec.RunDir, seriesDirPrefix+series), nil
 }

@@ -57,6 +57,9 @@ type cloneSetup struct {
 
 // CloneVM creates and resumes a VM from a snapshot and returns the guest steps its hot-plugged devices need; when the NIC resize after the clone fails, it returns the clone with the error.
 func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types.VM, []string, error) {
+	if err := validateCloneID(req.ID); err != nil {
+		return nil, nil, err
+	}
 	if req.FromDir != "" {
 		return cloneFromDir(ctx, conf, req)
 	}
@@ -206,18 +209,25 @@ func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM,
 	return refreshVM(ctx, hyper, vm), hints, nil
 }
 
+func validateCloneID(id string) error {
+	if id != "" && !utils.ValidID(id) {
+		return utils.Invalidf("--id must have the shape of a generated VM ID, got %q", id)
+	}
+	return nil
+}
+
 func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, target *int) (restoreNICs, holdNICs int, err error) {
 	if target == nil {
 		return cfg.NICs, cfg.NICs, nil
 	}
 	if *target < 0 {
-		return 0, 0, fmt.Errorf("--nics must be non-negative, got %d", *target)
+		return 0, 0, utils.Invalidf("--nics must be non-negative, got %d", *target)
 	}
 	if !useFC {
 		return *target, *target, nil
 	}
 	if !cfg.PCI {
-		return 0, 0, fmt.Errorf("--nics override on clone needs a --pci snapshot on Firecracker (an MMIO snapshot restores its NIC set as is)")
+		return 0, 0, utils.WithKind(netresize.ErrUnsupportedBackend, fmt.Errorf("--nics override on clone needs a --pci snapshot on Firecracker (an MMIO snapshot restores its NIC set as is)"))
 	}
 	return cfg.NICs, *target, nil
 }

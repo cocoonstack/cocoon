@@ -9,6 +9,7 @@ import (
 	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
@@ -16,6 +17,28 @@ func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
 	_, _, err := resolveImageOwner(t.Context(), backends, "ghost")
 	if want := `image "ghost": not found in any backend`; !errors.Is(err, imagebackend.ErrNotFound) || err.Error() != want {
 		t.Fatalf("resolveImageOwner = %v, want ErrNotFound with %q", err, want)
+	}
+}
+
+func TestResolveImageMarksAnImageNoBackendHolds(t *testing.T) {
+	missing := utils.WithKind(imagebackend.ErrNotFound, errors.New("no ghost"))
+	tests := []struct {
+		name     string
+		cloudimg error
+		wantIs   bool
+		want     string
+	}{
+		{"every backend misses it", missing, true, `image "ghost" not resolved: oci: no ghost; cloudimg: no ghost`},
+		{"one backend fails otherwise", errors.New("blob invalid"), false, `image "ghost" not resolved: oci: no ghost; cloudimg: blob invalid`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backends := []imagebackend.Images{&fakeImageBackend{typ: "oci", configErr: missing}, &fakeImageBackend{typ: "cloudimg", configErr: tt.cloudimg}}
+			_, _, _, err := resolveImage(t.Context(), backends, &types.VMConfig{Image: "ghost"})
+			if errors.Is(err, imagebackend.ErrNotFound) != tt.wantIs || err.Error() != tt.want {
+				t.Fatalf("resolveImage = %v, want ErrNotFound %v with %q", err, tt.wantIs, tt.want)
+			}
+		})
 	}
 }
 
@@ -133,6 +156,7 @@ type fakeImageBackend struct {
 	pullRefs     []string
 	pullForce    []bool
 	deleteErr    error
+	configErr    error
 }
 
 func (f *fakeImageBackend) Type() string { return f.typ }
@@ -145,6 +169,10 @@ func (f *fakeImageBackend) Pull(_ context.Context, ref string, force bool, _ pro
 
 func (f *fakeImageBackend) Delete(_ context.Context, refs []string) ([]string, error) {
 	return refs, f.deleteErr
+}
+
+func (f *fakeImageBackend) Config(context.Context, *types.VMConfig) ([]*types.StorageConfig, *types.BootConfig, error) {
+	return nil, nil, f.configErr
 }
 
 func (f *fakeImageBackend) Inspect(_ context.Context, ref string) (*types.Image, error) {

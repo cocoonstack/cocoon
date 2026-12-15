@@ -1,7 +1,6 @@
 package hypervisor
 
 import (
-	"fmt"
 	"path/filepath"
 	"time"
 
@@ -94,14 +93,14 @@ func (c *BaseConfig) RootDirPath() string { return c.RootDir }
 func (c *BaseConfig) ResolveExternalVolume(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("disk path: %w", err)
+		return "", utils.Invalidf("disk path: %w", err)
 	}
 	for _, dir := range []string{c.RootDir, c.Config.RunDir, c.Config.LogDir} {
 		if r, evalErr := filepath.EvalSymlinks(dir); evalErr == nil {
 			dir = r
 		}
 		if isUnderDir(resolved, dir) {
-			return "", fmt.Errorf("external volume path %s is inside a cocoon-managed directory", path)
+			return "", utils.Invalidf("external volume path %s is inside a cocoon-managed directory", path)
 		}
 	}
 	return resolved, nil

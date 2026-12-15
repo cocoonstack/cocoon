@@ -4,10 +4,11 @@ package vfio
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // SysfsPCIPrefix is the canonical host path for a PCI device.
@@ -34,10 +35,10 @@ type Spec struct {
 // NormalizedPath validates the spec and returns the canonical sysfs path; existence is checked at attach time.
 func (s *Spec) NormalizedPath() (string, error) {
 	if s.PCI == "" {
-		return "", fmt.Errorf("pci is required")
+		return "", utils.Invalidf("pci is required")
 	}
 	if s.ID != "" && (strings.HasPrefix(s.ID, "cocoon-") || !validIDRe.MatchString(s.ID)) {
-		return "", fmt.Errorf("id %q invalid: must match [A-Za-z0-9][A-Za-z0-9_.-]{0,63} and not start with cocoon-", s.ID)
+		return "", utils.Invalidf("id %q invalid: must match [A-Za-z0-9][A-Za-z0-9_.-]{0,63} and not start with cocoon-", s.ID)
 	}
 	return normalizePath(s.PCI)
 }
@@ -58,16 +59,16 @@ type Attacher interface {
 func normalizePath(input string) (string, error) {
 	in := strings.TrimSpace(input)
 	if in == "" {
-		return "", fmt.Errorf("empty pci path")
+		return "", utils.Invalidf("empty pci path")
 	}
 	if strings.HasPrefix(in, "/") {
 		bdf, ok := strings.CutPrefix(filepath.Clean(in), SysfsPCIPrefix)
 		if !ok {
-			return "", fmt.Errorf("pci %q invalid: absolute path must be under %s", input, SysfsPCIPrefix)
+			return "", utils.Invalidf("pci %q invalid: absolute path must be under %s", input, SysfsPCIPrefix)
 		}
 		bdf = strings.ToLower(bdf)
 		if !bdfFullRe.MatchString(bdf) {
-			return "", fmt.Errorf("pci %q invalid: sysfs BDF suffix must match 0000:xx:yy.z", input)
+			return "", utils.Invalidf("pci %q invalid: sysfs BDF suffix must match 0000:xx:yy.z", input)
 		}
 		return SysfsPCIPrefix + bdf, nil
 	}
@@ -78,5 +79,5 @@ func normalizePath(input string) (string, error) {
 	case bdfShortRe.MatchString(low):
 		return SysfsPCIPrefix + "0000:" + low, nil
 	}
-	return "", fmt.Errorf("pci %q invalid: expect BDF (01:00.0 / 0000:01:00.0) or sysfs path", input)
+	return "", utils.Invalidf("pci %q invalid: expect BDF (01:00.0 / 0000:01:00.0) or sysfs path", input)
 }

@@ -1,8 +1,11 @@
 package fs
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestSpecNormalize(t *testing.T) {
@@ -21,6 +24,7 @@ func TestSpecNormalize(t *testing.T) {
 		{name: "tag with slash", spec: Spec{Socket: "/tmp/x.sock", Tag: "a/b"}, wantErr: "tag"},
 		{name: "tag too long", spec: Spec{Socket: "/tmp/x.sock", Tag: strings.Repeat("a", 37)}, wantErr: "tag"},
 		{name: "negative queues", spec: Spec{Socket: "/tmp/x.sock", Tag: "share", NumQueues: -1}, wantErr: "non-negative"},
+		{name: "negative queue size", spec: Spec{Socket: "/tmp/x.sock", Tag: "share", QueueSize: -1}, wantErr: "queue-size"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,6 +35,9 @@ func TestSpecNormalize(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("want error containing %q, got %v", tt.wantErr, err)
+				}
+				if !errors.Is(err, utils.ErrInvalid) {
+					t.Fatalf("got %v, want ErrInvalid", err)
 				}
 				return
 			}

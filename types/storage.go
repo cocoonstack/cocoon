@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/docker/go-units"
+
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 const (
@@ -107,12 +109,12 @@ func ValidDataDiskName(s string) bool {
 func ParseDataDiskSpec(s string) (DataDiskSpec, error) {
 	var spec DataDiskSpec
 	if s == "" {
-		return spec, fmt.Errorf("empty spec")
+		return spec, utils.Invalidf("empty spec")
 	}
 	for part := range strings.SplitSeq(s, ",") {
 		rawKey, rawVal, ok := strings.Cut(part, "=")
 		if !ok {
-			return spec, fmt.Errorf("%q is not key=value", part)
+			return spec, utils.Invalidf("%q is not key=value", part)
 		}
 		key := strings.TrimSpace(rawKey)
 		val := strings.TrimSpace(rawVal)
@@ -120,20 +122,20 @@ func ParseDataDiskSpec(s string) (DataDiskSpec, error) {
 		case "size":
 			n, err := ParseSize(val)
 			if err != nil {
-				return spec, fmt.Errorf("invalid size %q: %w", val, err)
+				return spec, utils.Invalidf("invalid size %q: %w", val, err)
 			}
 			if n < MinDataDiskSize {
-				return spec, fmt.Errorf("size %s below the %s minimum", val, units.BytesSize(float64(MinDataDiskSize)))
+				return spec, utils.Invalidf("size %s below the %s minimum", val, units.BytesSize(float64(MinDataDiskSize)))
 			}
 			spec.Size = n
 		case "name":
 			if !ValidDataDiskName(val) {
-				return spec, fmt.Errorf("invalid name %q (must match [a-z][a-z0-9_-]{0,19}, no cocoon- prefix)", val)
+				return spec, utils.Invalidf("invalid name %q (must match [a-z][a-z0-9_-]{0,19}, no cocoon- prefix)", val)
 			}
 			spec.Name = val
 		case "fstype":
 			if !validDataDiskFSType(val) {
-				return spec, fmt.Errorf("unsupported fstype %q (ext4 or none)", val)
+				return spec, utils.Invalidf("unsupported fstype %q (ext4 or none)", val)
 			}
 			spec.FSType = val
 		case "mount":
@@ -146,11 +148,11 @@ func ParseDataDiskSpec(s string) (DataDiskSpec, error) {
 			}
 			spec.DirectIO = dio
 		default:
-			return spec, fmt.Errorf("unknown key %q", key)
+			return spec, utils.Invalidf("unknown key %q", key)
 		}
 	}
 	if spec.Size == 0 {
-		return spec, fmt.Errorf("size= required")
+		return spec, utils.Invalidf("size= required")
 	}
 	return spec, nil
 }
@@ -165,7 +167,7 @@ func ParseDirectIO(val string) (*bool, error) {
 	case "auto":
 		return nil, nil
 	}
-	return nil, fmt.Errorf("directio must be on/off/auto, got %q", val)
+	return nil, utils.Invalidf("directio must be on/off/auto, got %q", val)
 }
 
 func validDataDiskFSType(t string) bool {

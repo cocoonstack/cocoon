@@ -4,10 +4,10 @@ package netresize
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 // ErrUnsupportedBackend signals the resolved hypervisor cannot resize NICs.
@@ -20,7 +20,7 @@ type Spec struct {
 
 func (s *Spec) Normalize() error {
 	if s.Target < 0 {
-		return fmt.Errorf("--nics must be non-negative, got %d", s.Target)
+		return utils.Invalidf("--nics must be non-negative, got %d", s.Target)
 	}
 	return nil
 }

@@ -39,7 +39,7 @@ func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*typ
 	if cfg.CPU == 1 && slices.ContainsFunc(rec.NetworkConfigs, func(nc *types.NetworkConfig) bool {
 		return nc != nil && nc.NumQueues > network.NetNumQueues(1)
 	}) {
-		return nil, fmt.Errorf("vm %s has a multi-queue NIC, which needs 2 vCPUs or more", id)
+		return nil, utils.Invalidf("vm %s has a multi-queue NIC, which needs 2 vCPUs or more", id)
 	}
 	if cfg.Storage > old.Storage {
 		if err = growCOW(ctx, DiskPathByRole(rec.StorageConfigs, types.StorageRoleCOW), cfg.Storage); err != nil {
@@ -83,7 +83,7 @@ func (b *Backend) requireStopped(ctx context.Context, rec *VMRecord) error {
 
 func validateResize(old, cfg *types.VMConfig) error {
 	if cfg.Storage < old.Storage {
-		return fmt.Errorf("--storage %d is below the current %d; a disk only grows", cfg.Storage, old.Storage)
+		return utils.Invalidf("--storage %d is below the current %d; a disk only grows", cfg.Storage, old.Storage)
 	}
 	if err := cfg.ValidateSize(); err != nil {
 		return err

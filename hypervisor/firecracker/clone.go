@@ -426,11 +426,11 @@ func validateCloneNetworkMTUs(snapshotMTUs []int, networkConfigs []*types.Networ
 		return nil
 	}
 	if len(snapshotMTUs) != len(networkConfigs) {
-		return fmt.Errorf("snapshot records %d NIC MTUs, target network has %d NICs", len(snapshotMTUs), len(networkConfigs))
+		return utils.Invalidf("snapshot records %d NIC MTUs, target network has %d NICs", len(snapshotMTUs), len(networkConfigs))
 	}
 	for i, nc := range networkConfigs {
 		if snapshotMTUs[i] != nc.MTU {
-			return fmt.Errorf("nic %d MTU mismatch: snapshot has %d, target network has %d", i, snapshotMTUs[i], nc.MTU)
+			return utils.Invalidf("nic %d MTU mismatch: snapshot has %d, target network has %d", i, snapshotMTUs[i], nc.MTU)
 		}
 	}
 	return nil

@@ -22,7 +22,7 @@ import (
 func (b *Backend) PrepareCloneDataDisks(ctx context.Context, vmID string, vmCfg *types.VMConfig, existing []*types.StorageConfig) ([]*types.StorageConfig, error) {
 	for _, spec := range vmCfg.DataDisks {
 		if slices.ContainsFunc(existing, func(sc *types.StorageConfig) bool { return sc.Serial == spec.Name }) {
-			return nil, fmt.Errorf("--data-disk name %q collides with a disk inherited from the snapshot", spec.Name)
+			return nil, utils.Invalidf("--data-disk name %q collides with a disk inherited from the snapshot", spec.Name)
 		}
 	}
 	return PrepareDataDisks(ctx, b.Conf.VMRunDir(vmID), vmCfg.DataDisks)
