@@ -57,6 +57,9 @@ type cloneSetup struct {
 
 // CloneVM creates and resumes a VM from a snapshot and returns the guest steps its hot-plugged devices need; when the NIC resize after the clone fails, it returns the clone with the error.
 func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types.VM, []string, error) {
+	if err := validateCloneID(req.ID); err != nil {
+		return nil, nil, err
+	}
 	if req.FromDir != "" {
 		return cloneFromDir(ctx, conf, req)
 	}
@@ -204,6 +207,13 @@ func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM,
 		hints = slices.Compact(append(hints, fcNetHints(res)...))
 	}
 	return refreshVM(ctx, hyper, vm), hints, nil
+}
+
+func validateCloneID(id string) error {
+	if id != "" && !utils.ValidID(id) {
+		return utils.Invalidf("--id must have the shape of a generated VM ID, got %q", id)
+	}
+	return nil
 }
 
 func cloneNICPlan(useFC bool, cfg types.SnapshotConfig, target *int) (restoreNICs, holdNICs int, err error) {

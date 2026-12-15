@@ -326,6 +326,18 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 		}
 	})
 
+	t.Run("a spec that did not come through the flag parser is checked", func(t *testing.T) {
+		for want, spec := range map[string]types.DataDiskSpec{
+			`--data-disk: invalid name "x/../../other/data-db"`:   {Size: 1 << 30, Name: "x/../../other/data-db"},
+			"--data-disk: size 0 below the 16777216-byte minimum": {Name: "x"},
+			`--data-disk: unsupported fstype "xfs"`:               {Size: 1 << 30, Name: "x", FSType: "xfs"},
+		} {
+			if err := normalizeDataDiskSpecs([]types.DataDiskSpec{spec}); !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
+				t.Errorf("err = %v, want ErrInvalid with %q", err, want)
+			}
+		}
+	})
+
 	t.Run("explicit empty mount kept", func(t *testing.T) {
 		specs := []types.DataDiskSpec{
 			{Size: 1 << 30, Name: "x", MountPointSet: true, MountPoint: ""},

@@ -132,8 +132,14 @@ func sanitizeVMName(image string) string {
 func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 	used := make(map[string]bool)
 	for _, s := range specs {
+		if s.Size < types.MinDataDiskSize {
+			return utils.Invalidf("--data-disk: size %d below the %d-byte minimum", s.Size, types.MinDataDiskSize)
+		}
 		if s.Name == "" {
 			continue
+		}
+		if !types.ValidDataDiskName(s.Name) {
+			return utils.Invalidf("--data-disk: invalid name %q", s.Name)
 		}
 		if used[s.Name] {
 			return utils.Invalidf("--data-disk: name %q duplicated", s.Name)
@@ -143,6 +149,9 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 	autoIdx := 1
 	for i := range specs {
 		specs[i].FSType = cmp.Or(specs[i].FSType, types.FSTypeExt4)
+		if specs[i].FSType != types.FSTypeExt4 && specs[i].FSType != types.FSTypeNone {
+			return utils.Invalidf("--data-disk: unsupported fstype %q", specs[i].FSType)
+		}
 		if specs[i].Name == "" {
 			for {
 				candidate := fmt.Sprintf("data%d", autoIdx)

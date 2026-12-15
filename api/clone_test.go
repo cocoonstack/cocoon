@@ -64,6 +64,13 @@ func TestCloneNICPlan(t *testing.T) {
 	}
 }
 
+func TestCloneRefusesAnIDThatIsNotAGeneratedOne(t *testing.T) {
+	_, _, err := CloneVM(t.Context(), &config.Config{}, CloneRequest{Snapshot: "s", ID: ".."})
+	if want := `--id must have the shape of a generated VM ID, got ".."`; !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
+		t.Fatalf("CloneVM = %v, want ErrInvalid with %q", err, want)
+	}
+}
+
 func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 	mmio := types.SnapshotConfig{CPU: 1, Memory: 512 << 20, Storage: 10 << 30, NICs: 1}
 	tests := []struct {

@@ -12,8 +12,8 @@ import (
 
 // ReceiveVM creates a VM from a transferred migration series and leaves its guest paused.
 func ReceiveVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types.VM, error) {
-	if req.ID != "" && !utils.ValidID(req.ID) {
-		return nil, utils.Invalidf("--id must have the shape of a generated VM ID, got %q", req.ID)
+	if err := validateCloneID(req.ID); err != nil {
+		return nil, err
 	}
 	cfg, hyper, err := openSnapshotDir(ctx, conf, req.FromDir)
 	if err != nil {
