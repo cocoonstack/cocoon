@@ -77,10 +77,7 @@ func (b *Backend) LaunchVMProcess(ctx context.Context, spec LaunchSpec) (pid int
 	pidPath := b.PIDFilePath(spec.Rec.RunDir)
 	sockPath := SocketPath(spec.Rec.RunDir)
 	defer func() {
-		if err == nil {
-			return
-		}
-		if started {
+		if err != nil && started {
 			_ = spec.Cmd.Process.Kill()
 			<-reaped
 			_ = os.Remove(pidPath)

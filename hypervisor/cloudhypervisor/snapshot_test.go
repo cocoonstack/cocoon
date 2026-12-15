@@ -68,8 +68,7 @@ func TestSnapshotPauseRefusesANICCountOffItsRecord(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	hc := &http.Client{Transport: handlerTransport{mux}}
-	rec := &hypervisor.VMRecord{}
-	rec.NetworkConfigs = []*types.NetworkConfig{{}, {}}
+	rec := &hypervisor.VMRecord{NetworkConfigs: []*types.NetworkConfig{{}, {}}}
 
 	err := (&CloudHypervisor{}).snapshotSpec(t.Context()).Pause(rec, hc)
 
