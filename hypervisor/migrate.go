@@ -130,11 +130,9 @@ func (b *Backend) captureBaseline(ctx context.Context, rec *VMRecord, spec Migra
 	}
 	series := strings.TrimPrefix(filepath.Base(dir), seriesDirPrefix)
 	return b.captureRound(ctx, rec, spec, dir, roundSteps{
-		series: series,
-		before: func(hc *http.Client) error { return spec.EndSeries(rec, hc) },
-		inPause: func() error {
-			return CopyWritableDisks(ctx, dir, rec)
-		},
+		series:  series,
+		before:  func(hc *http.Client) error { return spec.EndSeries(rec, hc) },
+		inPause: func() error { return CopyWritableDisks(ctx, dir, rec) },
 		afterPause: func() error {
 			if err := saveCaptureMeta(rec, spec.SnapshotSpec, dir); err != nil {
 				return err

@@ -14,7 +14,6 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-// StopSpec is the per-call input to Stop.
 type StopSpec struct {
 	// Force terminates the VMM without asking the guest to shut down: FC guests without i8042 never answer CtrlAltDel.
 	Force bool
@@ -50,17 +49,6 @@ func (b *Backend) StopOneLocked(ctx context.Context, id string, shutdown Process
 	return err
 }
 
-// StopAll stops each ref, each flipping its own state under its VM's ops lock.
-func (b *Backend) StopAll(ctx context.Context, refs []string, shutdown ProcessHook) ([]string, error) {
-	ids, err := b.resolveRefs(ctx, refs)
-	if err != nil {
-		return nil, err
-	}
-	return b.forEachVM(ctx, ids, "Stop", func(ctx context.Context, id string) error {
-		return b.stopOneSequence(ctx, id, shutdown)
-	})
-}
-
 // DeleteAll removes VMs by ref; each VM's stop+probe+delete runs under its ops lock (#103), so stopLocked must not re-take it.
 func (b *Backend) DeleteAll(ctx context.Context, refs []string, force bool, stopLocked VMOp) ([]string, error) {
 	ids, err := b.resolveRefs(ctx, refs)
@@ -86,7 +74,14 @@ func (b *Backend) DeleteAll(ctx context.Context, refs []string, force bool, stop
 }
 
 func (b *Backend) Stop(ctx context.Context, refs []string, spec StopSpec) ([]string, error) {
-	return b.StopAll(ctx, refs, b.stopHook(spec))
+	ids, err := b.resolveRefs(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
+	shutdown := b.stopHook(spec)
+	return b.forEachVM(ctx, ids, "Stop", func(ctx context.Context, id string) error {
+		return b.stopOneSequence(ctx, id, shutdown)
+	})
 }
 
 // Delete requires force=true for running VMs and blocks while a live clone holds a shared lease on the VM.

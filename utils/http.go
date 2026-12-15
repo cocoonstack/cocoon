@@ -137,7 +137,6 @@ func IsURL(ref string) bool {
 	return strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://")
 }
 
-// isRetryable returns true for transient errors (connection failures, 5xx, 429).
 func isRetryable(err error) bool {
 	if ae, ok := errors.AsType[*APIError](err); ok {
 		return ae.Code >= 500 || ae.Code == http.StatusTooManyRequests

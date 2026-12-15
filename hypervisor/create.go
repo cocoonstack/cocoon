@@ -99,7 +99,6 @@ func (b *Backend) CreateSequence(ctx context.Context, id string, spec CreateSpec
 	return info, nil
 }
 
-// finalizeCreate persists the populated VM record (replacing the placeholder) and emits metering vm.storage.start.
 func (b *Backend) finalizeCreate(ctx context.Context, id string, info *types.VM, bootCfg *types.BootConfig, blobIDs map[string]struct{}) error {
 	if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
 		r.VM, r.BootConfig, r.ImageBlobIDs = *info, bootCfg, blobIDs

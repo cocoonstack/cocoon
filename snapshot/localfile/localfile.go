@@ -64,7 +64,6 @@ type LocalFile struct {
 	pinBlobs BlobPinner
 }
 
-// New builds a LocalFile snapshot backend.
 func New(conf *config.Config, rec metering.Recorder, store meta.Store, opts ...Option) (*LocalFile, error) {
 	cfg := NewConfig(conf)
 	if err := cfg.EnsureDirs(); err != nil {
