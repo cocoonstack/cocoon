@@ -31,19 +31,20 @@ func TestConvertRefusesARunningDaemon(t *testing.T) {
 	if ok, err := daemon.TryLock(t.Context()); err != nil || !ok {
 		t.Fatalf("hold daemon lock: ok=%v err=%v", ok, err)
 	}
-	err := Run(t.Context(), spec, "sqlite")
-	if err == nil || !strings.Contains(err.Error(), "hold the meta store") {
-		t.Fatalf("want refusal while a daemon holds only its instance lock, got %v", err)
-	}
-	if !utils.FileExists(spec.JSON[0].FilePath) || utils.FileExists(spec.DBPath) {
-		t.Fatal("the refused convert touched the stores")
-	}
-	if err := daemon.Unlock(t.Context()); err != nil {
+	refusedThenRuns(t, spec, func() error { return daemon.Unlock(t.Context()) })
+}
+
+func TestConvertRefusesAnOpenStore(t *testing.T) {
+	spec := testSpec(t, "vms")
+	seedJSON(t, spec, "vms")
+	if err := os.MkdirAll(spec.MetaRoot, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := Run(t.Context(), spec, "sqlite"); err != nil {
-		t.Fatalf("convert after the daemon stopped: %v", err)
+	lease, err := flock.AcquireShared(t.Context(), filepath.Join(spec.MetaRoot, metasqlite.StoreLockName))
+	if err != nil {
+		t.Fatalf("hold the store lease: %v", err)
 	}
+	refusedThenRuns(t, spec, lease.Close)
 }
 
 func TestRoundTrip(t *testing.T) {
@@ -395,6 +396,23 @@ func TestConvertRerunsAfterCrashedTargetInit(t *testing.T) {
 	store := openSQLite(t, spec)
 	if got := scanAll(t, store, "vms"); len(got) != 4 || got["records/id1"] != `{"v":1}` {
 		t.Fatalf("content after rerun: %v", got)
+	}
+}
+
+func refusedThenRuns(t *testing.T, spec Spec, release func() error) {
+	t.Helper()
+	err := Run(t.Context(), spec, "sqlite")
+	if err == nil || !strings.Contains(err.Error(), "hold the meta store") {
+		t.Fatalf("want refusal while another process holds the store, got %v", err)
+	}
+	if !utils.FileExists(spec.JSON[0].FilePath) || utils.FileExists(spec.DBPath) {
+		t.Fatal("the refused convert touched the stores")
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(t.Context(), spec, "sqlite"); err != nil {
+		t.Fatalf("convert after the holder left: %v", err)
 	}
 }
 
