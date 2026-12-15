@@ -44,6 +44,15 @@ func InspectImage(ctx context.Context, conf *config.Config, ref string) (*types.
 	return img, err
 }
 
+// ImageByID returns the image whose full ID (sha256:<hex>) is id; a reference or an ID prefix names none.
+func ImageByID(ctx context.Context, conf *config.Config, id string) (*types.Image, error) {
+	backends, err := initImageBackends(ctx, conf)
+	if err != nil {
+		return nil, err
+	}
+	return imageByID(ctx, backends, id)
+}
+
 // DeleteImages deletes each ref from the one backend that holds it; next to an error it returns the refs deleted before it.
 func DeleteImages(ctx context.Context, conf *config.Config, refs []string) ([]string, error) {
 	backends, err := initImageBackends(ctx, conf)
@@ -132,6 +141,14 @@ func deleteImages(ctx context.Context, backends []imagebackend.Images, refs []st
 	return deleted, nil
 }
 
+func imageByID(ctx context.Context, backends []imagebackend.Images, id string) (*types.Image, error) {
+	_, img, err := resolveImageOwner(ctx, backends, id)
+	if err == nil && img.ID != id {
+		return nil, imageNotFound(id)
+	}
+	return img, err
+}
+
 func resolveImageOwner(ctx context.Context, backends []imagebackend.Images, ref string) (imagebackend.Images, *types.Image, error) {
 	var resolved *types.Image
 	owner, err := resolveOwner(
@@ -142,10 +159,14 @@ func resolveImageOwner(ctx context.Context, backends []imagebackend.Images, ref 
 			}
 			return img != nil, err
 		},
-		utils.WithKind(imagebackend.ErrNotFound, fmt.Errorf("image %q: not found in any backend", ref)),
+		imageNotFound(ref),
 		fmt.Errorf("image %s: %w", ref, imagebackend.ErrAmbiguous),
 	)
 	return owner, resolved, err
+}
+
+func imageNotFound(ref string) error {
+	return utils.WithKind(imagebackend.ErrNotFound, fmt.Errorf("image %q: not found in any backend", ref))
 }
 
 func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) (imagebackend.Images, []*types.StorageConfig, *types.BootConfig, error) {

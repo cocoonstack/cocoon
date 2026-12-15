@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/meta"
 	metasqlite "github.com/cocoonstack/cocoon/meta/sqlite"
@@ -214,7 +215,7 @@ func TestFailingRollForwardDoesNotWakeItsOwnDaemon(t *testing.T) {
 	}
 	f := &committingSupervisor{fakeSupervisor: newFake().put(runningRec("vm1", 1)), store: store, ns: ns}
 	f.tombstoned["vm1"] = struct{}{}
-	if err := New(Config{RootDir: dir, ReconcileInterval: time.Hour}, store, []Supervisor{f}).Run(ctx); err != nil {
+	if err := New(Config{Conf: &config.Config{RootDir: dir}, ReconcileInterval: time.Hour}, store, []Supervisor{f}).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.passes.Load(); got != 1 {
@@ -438,7 +439,7 @@ func (s *committingSupervisor) RecoverTombstone(ctx context.Context, id string) 
 
 func newTestDaemon(t *testing.T, f *fakeSupervisor) *Daemon {
 	t.Helper()
-	return New(Config{RootDir: t.TempDir()}, nil, []Supervisor{f})
+	return New(Config{Conf: &config.Config{RootDir: t.TempDir()}}, nil, []Supervisor{f})
 }
 
 func runningRec(id string, gen uint64) *hypervisor.VMRecord {

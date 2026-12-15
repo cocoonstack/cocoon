@@ -2,8 +2,12 @@ package oci
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/google/go-containerregistry/pkg/registry"
 
 	"github.com/cocoonstack/cocoon/images"
 	metajson "github.com/cocoonstack/cocoon/meta/json"
@@ -15,6 +19,27 @@ func TestFetchImageRefusesAReferenceThatDoesNotParse(t *testing.T) {
 	_, _, _, err := fetchImage(t.Context(), "Bad::Ref")
 	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), `invalid image reference "Bad::Ref"`) {
 		t.Fatalf("fetchImage = %v, want ErrInvalid naming the reference", err)
+	}
+}
+
+func TestFetchImageMarksAnImageTheRegistryDoesNotHave(t *testing.T) {
+	tests := []struct {
+		name    string
+		handler http.Handler
+		want    bool
+	}{
+		{"a tag the registry does not have", registry.New(), true},
+		{"a registry that refuses", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(tt.handler)
+			t.Cleanup(server.Close)
+			_, _, _, err := fetchImage(t.Context(), strings.TrimPrefix(server.URL, "http://")+"/vessel/ubuntu:missing")
+			if err == nil || errors.Is(err, images.ErrNotFound) != tt.want {
+				t.Fatalf("fetchImage = %v, want an error that is ErrNotFound: %v", err, tt.want)
+			}
+		})
 	}
 }
 

@@ -16,12 +16,17 @@ const (
 	pciDiskRemoveHint = "echo 1 > /sys/block/<vdX>/device/../remove"
 )
 
+type VMWithHints struct {
+	*types.VM
+	Hints []string `json:"hints,omitempty"`
+}
+
 func IsFirecracker(typ string) bool {
 	return typ == string(config.HypervisorFirecracker)
 }
 
-// ResizeHints has no command for Windows: growing C: takes the manual steps in docs/windows.md.
-func ResizeHints(before, after *types.VM) []string {
+// resizeHints has no command for Windows: growing C: takes the manual steps in docs/windows.md.
+func resizeHints(before, after *types.VM) []string {
 	if after.Config.Windows || after.Config.ImageType != types.ImageTypeCloudImg || after.Config.Storage <= before.Config.Storage {
 		return nil
 	}

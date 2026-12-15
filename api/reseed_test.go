@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -173,6 +174,7 @@ func TestReseedVMWaitsForTheGuest(t *testing.T) {
 }
 
 func TestDetachReseedAppendsChildStderrToVMLog(t *testing.T) {
+	startOutsideScope(t)
 	logPath := filepath.Join(t.TempDir(), "hypervisor.log")
 	if err := os.WriteFile(logPath, []byte("vmm line\n"), 0o600); err != nil {
 		t.Fatalf("seed log: %v", err)
@@ -196,6 +198,7 @@ func TestDetachReseedAppendsChildStderrToVMLog(t *testing.T) {
 }
 
 func TestDetachReseedStartsWithoutAnOpenableLog(t *testing.T) {
+	startOutsideScope(t)
 	conf := &config.Config{RootDir: t.TempDir()}
 	tests := []struct {
 		name  string
@@ -221,4 +224,11 @@ type reseedLogHypervisor struct {
 
 func (h reseedLogHypervisor) LogPath(context.Context, string) (string, error) {
 	return h.path, h.err
+}
+
+// startOutsideScope starts the reseed child without the VM's cgroup scope, which a test host does not have.
+func startOutsideScope(t *testing.T) {
+	saved := startInScope
+	startInScope = func(c *exec.Cmd, _, _ string) error { return c.Start() }
+	t.Cleanup(func() { startInScope = saved })
 }

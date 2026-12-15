@@ -14,13 +14,13 @@ import (
 )
 
 type RestoreRequest struct {
-	VM string
+	VM string `json:"-"`
 	// FromDir is an exported snapshot directory, used instead of the local Snapshot when set.
-	FromDir  string
-	Snapshot string
+	FromDir  string `json:"-"`
+	Snapshot string `json:"snapshot"`
 	// Force accepts a FromDir snapshot that does not belong to VM.
-	Force       bool
-	RestoreMode string
+	Force       bool   `json:"-"`
+	RestoreMode string `json:"restore_mode"`
 }
 
 type restoreFn func() (*types.VM, error)

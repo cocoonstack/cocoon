@@ -1,6 +1,6 @@
 # Daemon
 
-`cocoon daemon` is an optional resident supervisor for VMs the CLI created. Every
+`cocoon daemon` is an optional resident supervisor for the VMs cocoon creates. Every
 CLI verb keeps working with no daemon running; when one is running it adopts the
 live VMM processes, notices exits as they happen, and converges metadata and host
 networking instead of waiting for the next command to heal them.
@@ -24,6 +24,8 @@ cocoon daemon --reconcile-interval 2s  # tighter full-pass floor
 cocoon daemon --gc-interval 1h         # also sweep periodically (off by default)
 cocoon daemon --no-api                 # supervision only, no socket
 cocoon daemon --api-socket /run/cocoond.sock --api-socket-mode 0600
+cocoon daemon --write-api              # also serve creates, changes and removals
+cocoon daemon --shutdown-timeout 2m    # wait longer for requests in flight
 ```
 
 One instance per root directory: a second one fails fast on
@@ -41,12 +43,17 @@ ExecStart=/usr/local/bin/cocoon daemon
 Restart=always
 RestartSec=1
 KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=90
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-Shutdown is clean: VMs keep running, and the next start re-adopts them.
+Shutdown is clean: VMs keep running, and the next start re-adopts them. On
+SIGTERM the daemon waits up to `--shutdown-timeout` (60s) for the API requests in
+flight. A unit needs `KillMode=mixed`, so that the signal does not also reach the
+tools those requests run, and a `TimeoutStopSec` above that wait.
 
 ### Metering ledger
 
@@ -139,18 +146,23 @@ For an exit the watcher saw, `stopped_at` is the moment it became readable. For
 one discovered by a scan — during daemon downtime, say — it is detection time:
 the daemon does not claim an exit time it cannot know.
 
-## Read-only API
+## API
 
 The daemon serves HTTP/JSON over `<run-dir>/cocoond.sock` (`0660`, in a directory
 the daemon creates `0750` when absent — filesystem permissions are the authorization boundary).
 `--api-socket` moves the socket, `--api-socket-mode` sets its permission bits
 (octal with a leading `0`: `660` without it is read as decimal);
 tighten the mode rather than widen it, since nothing else authenticates.
+`--write-api` adds the [writes](#writes); anyone who can connect to the socket
+can then do what root can, because requests name host paths.
 
 ```bash
 curl --unix-socket /var/lib/cocoon/run/cocoond.sock http://localhost/v1/vms
 curl --unix-socket /var/lib/cocoon/run/cocoond.sock -N http://localhost/v1/events
 ```
+
+`{vm}` in a path is a full VM ID or an exact VM name, and `{id}` a full ID; ID
+prefixes, which the CLI takes, are not accepted.
 
 - `GET /healthz` — 200 while the loop is running and its last pass is recent;
   503 when a backend could not be scanned at all or the loop has stalled (no
@@ -158,8 +170,17 @@ curl --unix-socket /var/lib/cocoon/run/cocoond.sock -N http://localhost/v1/event
   the daemon might help, and also until the first pass finishes. VMs the pass
   could not converge are reported as a `degraded` count instead — a single VM
   nobody can converge must not put a working daemon into a restart loop.
+- `GET /v1/info` — `{version, revision, write_api}`.
 - `GET /v1/vms` — every supervised VM: persisted state, transition triple, current
-  liveness, watched pid.
+  liveness, watched pid. `?view=full` reads the store at request time and answers
+  `{"vms": [...]}` with the items `cocoon vm list -o json` prints.
+- `GET /v1/vms/{vm}` — what `cocoon vm inspect` prints.
+- `GET /v1/snapshots` (filters `?vm=`, `?name=`) — `{"snapshots": [...]}` with the
+  items `cocoon snapshot list -o json` prints.
+- `GET /v1/snapshots/{id}` — what `cocoon snapshot inspect` prints.
+- `GET /v1/images` (filter `?ref=`) — `{"images": [...]}` with the items
+  `cocoon image list -o json` prints.
+- `GET /v1/images/{id}` — what `cocoon image inspect` prints.
 - `GET /v1/events` — SSE. Opens with a `sync` snapshot, then streams `change`
   events whose `type` is `ADDED`, `MODIFIED` or `DELETED`.
 
@@ -169,3 +190,59 @@ VM's `transition_generation` against the last one you handled — a generation y
 have not seen whose state is `stopped` and whose reason is `unexpected-exit` is a
 crash you missed. A `MODIFIED` can repeat a generation: `live` and the
 quiesce-pending flag change without bumping it.
+
+### Writes
+
+Each write does what the CLI verb beside it does:
+
+| Request | Verb |
+|---|---|
+| `POST /v1/vms` | `vm create` |
+| `DELETE /v1/vms/{vm}` | `vm rm` |
+| `POST /v1/vms/{vm}/{verb}` | `vm {verb}`, one of `start`, `stop`, `resize`, `balloon`, `net`, `hibernate`, `restore`, `reconcile-stale-create` |
+| `POST /v1/vms/{vm}/fs`, `DELETE /v1/vms/{vm}/fs/{tag}` | `vm fs attach`, `vm fs detach` |
+| `POST /v1/vms/{vm}/disks`, `DELETE /v1/vms/{vm}/disks/{name}` | `vm disk attach`, `vm disk detach` |
+| `POST /v1/vms/{vm}/devices`, `DELETE /v1/vms/{vm}/devices/{id}` | `vm device attach`, `vm device detach` |
+| `POST /v1/vms/{vm}/snapshots` | `snapshot save` |
+| `DELETE /v1/snapshots/{id}` | `snapshot rm` |
+| `POST /v1/snapshots/{id}/clone` | `vm clone` |
+| `POST /v1/images`, `DELETE /v1/images/{id}` | `image pull`, `image rm` |
+
+The body is JSON. Its fields are the verb's flags with `_` for `-`, memory and
+disk sizes in bytes, and a field left out takes the flag's default; the
+positional argument is `image` for a create, `snapshot` (an ID) for a restore and
+`ref` for a pull. The exceptions are:
+
+- `start` on a create also starts the VM, as `vm run` does;
+- `hypervisor` on a create, in place of `--fc`, is `cloud-hypervisor` or
+  `firecracker`; left out, it is the configured backend;
+- `data_disks` is a list of `{name, size, fstype, mount_point, direct_io}`;
+- `direct_io`, on a data disk and a disk attach, is true, false or null for auto;
+- `from_snapshot` is a snapshot ID, and `--from-dir` has no field;
+- a stop takes `timeout_seconds`;
+- a balloon takes `target`, a string with the SIZE of `vm balloon`, such as
+  `"50%"` or `"2G"`;
+- `force` of `vm rm` is a query parameter, `?force=true`.
+
+An unknown field is refused. Creating a VM, a clone or a snapshot, hibernate
+included, requires a `name`.
+
+A write that creates or attaches something answers 201, a `DELETE` 204, and any
+other, `net` and a pull included, 200. The answer is the JSON the verb prints
+under `-o json`, except that start and stop answer the VM and a pull the one
+image.
+
+A pull takes registry credentials and proxy settings from the daemon's
+environment.
+
+### Errors and retries
+
+An error answers `{"error": "<message>"}`. 400 also covers an operation the VM's
+backend does not support, and 409 every conflict with the current state: a name
+taken, something already attached, a state that does not allow the operation. A
+busy meta store answers 503 with `Retry-After`, a full one 507.
+
+A request runs to completion even when its client disconnects. After a lost
+answer, read the resource before retrying: a repeated restore applies the
+snapshot again and discards what the guest did since. Creating again under a
+taken name answers 409.

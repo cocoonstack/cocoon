@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -32,6 +33,9 @@ func completeCreateConfig(cfg *types.VMConfig) error {
 // cloneVMConfig builds a clone's VMConfig; cgroup knobs come from req alone, never the snapshot.
 func cloneVMConfig(snapCfg types.SnapshotConfig, req CloneRequest) (*types.VMConfig, error) {
 	if err := validateRestoreMode(req.RestoreMode); err != nil {
+		return nil, err
+	}
+	if err := validateNetworkChoice(req.Network, req.Bridge); err != nil {
 		return nil, err
 	}
 	if err := normalizeDataDiskSpecs(req.DataDisks); err != nil {
@@ -163,11 +167,15 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 				}
 			}
 		}
-		if !specs[i].MountPointSet && specs[i].FSType != types.FSTypeNone {
-			specs[i].MountPoint = "/mnt/" + specs[i].Name
+		if specs[i].MountPoint == nil && specs[i].FSType != types.FSTypeNone {
+			specs[i].MountPoint = new("/mnt/" + specs[i].Name)
 		}
-		if specs[i].FSType == types.FSTypeNone && specs[i].MountPoint != "" {
+		switch mp := specs[i].ResolvedMountPoint(); {
+		case mp == "":
+		case specs[i].FSType == types.FSTypeNone:
 			return utils.Invalidf("--data-disk %s: fstype=none requires empty mount", specs[i].Name)
+		case !filepath.IsAbs(mp) || strings.ContainsAny(mp, "\x00\n"):
+			return utils.Invalidf("--data-disk %s: invalid mount %q", specs[i].Name, mp)
 		}
 	}
 	return nil

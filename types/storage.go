@@ -45,14 +45,22 @@ type StorageConfig struct {
 	DirectIO   *bool  `json:"direct_io,omitzero"`
 }
 
-// DataDiskSpec is the user-facing description of an extra data disk parsed from --data-disk. Transient — never persisted.
+// DataDiskSpec is the user-facing description of an extra data disk. Transient — never persisted.
 type DataDiskSpec struct {
-	Name          string
-	Size          int64
-	FSType        string
-	MountPoint    string
-	MountPointSet bool // distinguishes mount=<empty> (set) from omitted
-	DirectIO      *bool
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	FSType string `json:"fstype"`
+	// MountPoint is nil when mount= is left out, which mounts at /mnt/<name>; an empty one leaves the disk unmounted.
+	MountPoint *string `json:"mount_point"`
+	DirectIO   *bool   `json:"direct_io"`
+}
+
+// ResolvedMountPoint is the mount point, empty for a disk left unmounted.
+func (s DataDiskSpec) ResolvedMountPoint() string {
+	if s.MountPoint == nil {
+		return ""
+	}
+	return *s.MountPoint
 }
 
 // ValidateStorageConfigs enforces StorageConfig invariants at every load/finalize boundary.
@@ -139,8 +147,7 @@ func ParseDataDiskSpec(s string) (DataDiskSpec, error) {
 			}
 			spec.FSType = val
 		case "mount":
-			spec.MountPoint = val
-			spec.MountPointSet = true
+			spec.MountPoint = new(val)
 		case "directio":
 			dio, err := ParseDirectIO(val)
 			if err != nil {

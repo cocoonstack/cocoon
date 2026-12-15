@@ -14,6 +14,11 @@ import (
 
 type VMListFunc func(context.Context) ([]*types.VM, error)
 
+type StaleCreateResult struct {
+	ID      string                        `json:"id,omitempty"`
+	Outcome hypervisor.StaleCreateOutcome `json:"outcome"`
+}
+
 type batchFn func(hypervisor.Hypervisor, context.Context, []string) ([]string, error)
 
 func StartVMs(ctx context.Context, conf *config.Config, refs []string) ([]string, error) {
@@ -37,7 +42,7 @@ func RunningVM(ctx context.Context, conf *config.Config, op, ref string) (*types
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
-	if state, _ := ReconcileState(info); state != types.VMStateRunning {
+	if state, _ := reconcileState(info); state != types.VMStateRunning {
 		return nil, fmt.Errorf("%s: %w", op, hypervisor.ErrNotRunning)
 	}
 	return info, nil
@@ -68,19 +73,19 @@ func VMLogPath(ctx context.Context, conf *config.Config, ref string) (string, er
 }
 
 // ReconcileStaleCreate settles a VM left in Creating; an unknown ref reports StaleCreateNotFound.
-func ReconcileStaleCreate(ctx context.Context, conf *config.Config, ref string) (string, hypervisor.StaleCreateOutcome, error) {
+func ReconcileStaleCreate(ctx context.Context, conf *config.Config, ref string) (StaleCreateResult, error) {
 	hyper, vm, err := findVM(ctx, conf, ref)
 	if errors.Is(err, hypervisor.ErrNotFound) {
-		return "", hypervisor.StaleCreateNotFound, nil
+		return StaleCreateResult{Outcome: hypervisor.StaleCreateNotFound}, nil
 	}
 	if err != nil {
-		return "", "", err
+		return StaleCreateResult{}, err
 	}
 	outcome, err := hyper.ReconcileStaleCreate(ctx, vm.ID)
 	if err != nil {
-		return "", "", fmt.Errorf("reconcile stale create: %w", err)
+		return StaleCreateResult{}, fmt.Errorf("reconcile stale create: %w", err)
 	}
-	return vm.ID, outcome, nil
+	return StaleCreateResult{ID: vm.ID, Outcome: outcome}, nil
 }
 
 func VMLister(ctx context.Context, conf *config.Config) (VMListFunc, error) {
@@ -114,8 +119,8 @@ func MetaEvents(ctx context.Context, conf *config.Config) <-chan struct{} {
 	return ch
 }
 
-// ReconcileState reports vm's state and whether a Running record's VMM is gone; a stale record's runtime paths are cleared.
-func ReconcileState(vm *types.VM) (types.VMState, bool) {
+// reconcileState reports vm's state and whether a Running record's VMM is gone; a stale record's runtime paths are cleared.
+func reconcileState(vm *types.VM) (types.VMState, bool) {
 	if vm.State == types.VMStateRunning && !utils.IsProcessAlive(vm.PID) {
 		vm.PID, vm.SocketPath, vm.VsockSocket, vm.ConsolePath = 0, "", "", ""
 		return types.VMStateStopped, true

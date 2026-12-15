@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -10,6 +11,46 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
+
+func TestCreateRequestVMConfigKeepsEveryField(t *testing.T) {
+	req := CreateRequest{
+		Image: "img", Name: "v", CPU: 3, Memory: 2 << 30, Storage: 20 << 30, QueueSize: 1024, DiskQueueSize: 256,
+		CPUWeight: 10, CPUQuotaUs: 150000, CPUPeriodUs: 50000, CPUBurstUs: 20000, CPUSetCPUs: "0-3",
+		Network: "net", User: "u", Password: "p",
+		NoDirectIO: true, NoWatchdog: true, NoBalloon: true, Windows: true, SharedMemory: true, HugePages: true, Mergeable: true, PCI: true,
+		DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "d"}},
+	}
+	want := types.VMConfig{
+		Name: "v", CPU: 3, Memory: 2 << 30, Storage: 20 << 30, QueueSize: 1024, DiskQueueSize: 256, Image: "img", Network: "net",
+		NoDirectIO: true, NoWatchdog: true, NoBalloon: true, Windows: true, SharedMemory: true, HugePages: true, Mergeable: true, PCI: true,
+		CPUWeight: 10, CPUQuotaUs: 150000, CPUPeriodUs: 50000, CPUBurstUs: 20000, CPUSetCPUs: "0-3", User: "u", Password: "p",
+		DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "d"}},
+	}
+	if got := req.VMConfig(); !reflect.DeepEqual(*got, want) {
+		t.Errorf("VMConfig = %+v, want %+v", *got, want)
+	}
+}
+
+func TestCreateUsesTheConfiguredHypervisorUnlessTheRequestNamesOne(t *testing.T) {
+	conf := &config.Config{UseFirecracker: true}
+	tests := []struct {
+		name string
+		typ  config.HypervisorType
+		want string
+	}{
+		{"the configured one", "", "--fc and --windows are mutually exclusive"},
+		{"the request's", config.HypervisorCloudHypervisor, "--pci is Firecracker only"},
+		{"an unknown one", "qemu", `unknown hypervisor "qemu"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := createVM(t.Context(), conf, CreateRequest{Hypervisor: tt.typ, Image: "img", Name: "v", CPU: 1, Memory: 1 << 30, Storage: 10 << 30, Windows: true, PCI: true})
+			if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("createVM = %v, want ErrInvalid with %q", err, tt.want)
+			}
+		})
+	}
+}
 
 func TestValidateBackendFlagsRejectsPCIOnCloudHypervisor(t *testing.T) {
 	vmCfg := &types.VMConfig{PCI: true}
@@ -61,6 +102,10 @@ func TestCreateRefusesTheRequestBeforeItTouchesTheHost(t *testing.T) {
 	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "--nics must be non-negative, got -1" {
 		t.Fatalf("createVM = %v, want the --nics rejection", err)
 	}
+	_, _, err = createVM(t.Context(), &config.Config{}, CreateRequest{Network: "net", Bridge: "br0"})
+	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "--network and --bridge are mutually exclusive" {
+		t.Fatalf("createVM = %v, want the --network/--bridge rejection", err)
+	}
 	_, _, err = initNetwork(t.Context(), &config.Config{}, "vm1", 1, &types.VMConfig{}, "cocoon-no-such-br", false)
 	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "init network: init bridge network: ") {
 		t.Fatalf("initNetwork = %v, want the bridge rejection", err)
@@ -69,10 +114,10 @@ func TestCreateRefusesTheRequestBeforeItTouchesTheHost(t *testing.T) {
 
 func TestCreateRefusesADataDiskNameThatLeavesTheRunDir(t *testing.T) {
 	conf := testConf(t)
-	_, err := CreateVM(t.Context(), conf, CreateRequest{Config: &types.VMConfig{
+	_, err := CreateVM(t.Context(), conf, CreateRequest{
 		Name: "v", Image: "ubuntu:24.04", CPU: 1, Memory: 1 << 30, Storage: 10 << 30,
 		DataDisks: []types.DataDiskSpec{{Size: 1 << 30, Name: "x/../../other/data-db"}},
-	}})
+	})
 	if want := `--data-disk: invalid name "x/../../other/data-db"`; !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
 		t.Fatalf("CreateVM = %v, want ErrInvalid with %q", err, want)
 	}

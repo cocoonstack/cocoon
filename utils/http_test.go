@@ -51,6 +51,33 @@ func TestNewSocketHTTPClientDialsSocket(t *testing.T) {
 	}
 }
 
+func TestSocketHTTPClientClosesItsConnectionAfterTheCall(t *testing.T) {
+	sockPath, ln := listenUnix(t, "close")
+	closed := make(chan struct{})
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 4096)
+		_, _ = conn.Read(buf)
+		_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if _, err := conn.Read(buf); errors.Is(err, io.EOF) {
+			close(closed)
+		}
+	}()
+	if _, err := DoAPI(t.Context(), NewSocketHTTPClient(sockPath), http.MethodGet, "http://localhost/api/v1/vm.info", nil, http.StatusOK); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client kept its connection to the VMM open after the call")
+	}
+}
+
 func TestNewSocketHTTPClientBadSocket(t *testing.T) {
 	hc := NewSocketHTTPClient("/nonexistent/socket.sock")
 	resp, err := hc.Get("http://localhost/ping")

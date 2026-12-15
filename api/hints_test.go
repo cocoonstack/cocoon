@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -23,9 +24,23 @@ func TestResizeHints(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ResizeHints(tt.before, tt.after); !slices.Equal(got, tt.want) {
-				t.Errorf("ResizeHints = %q, want %q", got, tt.want)
+			if got := resizeHints(tt.before, tt.after); !slices.Equal(got, tt.want) {
+				t.Errorf("resizeHints = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestVMWithHintsKeepsVMFieldsAndHints(t *testing.T) {
+	out, err := json.Marshal(VMWithHints{VM: &types.VM{ID: "vm1"}, Hints: []string{pciRescanHint}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["id"] != "vm1" || got["hints"] == nil {
+		t.Fatalf("JSON = %s, want the VM fields at top level plus hints", out)
 	}
 }

@@ -9,18 +9,11 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	"github.com/cocoonstack/cocoon/config"
-	"github.com/cocoonstack/cocoon/types"
 )
-
-type vmWithHints struct {
-	*types.VM
-	Hints []string `json:"hints,omitempty"`
-}
 
 func (h Handler) Create(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	req, err := createRequestFromFlags(cmd, conf, args[0])
+	req, err := createRequestFromFlags(cmd, args[0])
 	if err != nil {
 		return err
 	}
@@ -34,7 +27,7 @@ func (h Handler) Create(cmd *cobra.Command, args []string) error {
 
 func (h Handler) Run(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	req, err := createRequestFromFlags(cmd, conf, args[0])
+	req, err := createRequestFromFlags(cmd, args[0])
 	if err != nil {
 		return err
 	}
@@ -55,16 +48,16 @@ func (h Handler) Clone(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	req.FromDir, req.Snapshot = fromDir, snapRef
-	vm, hints, err := api.CloneVM(ctx, conf, req)
-	if vm == nil {
+	res, err := api.CloneVM(ctx, conf, req)
+	if res.VM == nil {
 		return err
 	}
 	if cliutil.WantJSON(cmd) {
-		return cmp.Or(cliutil.OutputJSON(vmWithHints{VM: vm, Hints: hints}), err)
+		return cmp.Or(cliutil.OutputJSON(res), err)
 	}
-	log.WithFunc("cmd.vm.clone").Infof(ctx, "VM cloned: %s (name: %s)", vm.ID, vm.Config.Name)
-	printGuestHints(hints)
-	printPostCloneHints(vm)
+	log.WithFunc("cmd.vm.clone").Infof(ctx, "VM cloned: %s (name: %s)", res.ID, res.Config.Name)
+	printGuestHints(res.Hints)
+	printPostCloneHints(res.VM)
 	return err
 }
 
@@ -84,26 +77,6 @@ func (h Handler) Restore(cmd *cobra.Command, args []string) error {
 	return outputOrLog(cmd, vm, err, func() {
 		log.WithFunc("cmd.vm.restore").Infof(ctx, "VM %s restored (state: %s)", vm.ID, vm.State)
 	})
-}
-
-func createRequestFromFlags(cmd *cobra.Command, conf *config.Config, image string) (api.CreateRequest, error) {
-	vmCfg, err := vmConfigFromFlags(cmd, image)
-	if err != nil {
-		return api.CreateRequest{}, err
-	}
-	return api.CreateRequest{
-		Config:     vmCfg,
-		Hypervisor: hypervisorFromFlags(cmd, conf),
-		NICs:       cliutil.FlagInt(cmd, "nics"),
-		Bridge:     cliutil.FlagStr(cmd, "bridge"),
-	}, nil
-}
-
-func hypervisorFromFlags(cmd *cobra.Command, conf *config.Config) config.HypervisorType {
-	if cliutil.FlagBool(cmd, "fc") {
-		return config.HypervisorFirecracker
-	}
-	return conf.Hypervisor()
 }
 
 func snapshotSource(cmd *cobra.Command, args []string, baseArgs int) (fromDir, snapRef string, err error) {

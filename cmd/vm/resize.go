@@ -20,16 +20,12 @@ func (h Handler) Resize(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	before, vm, err := api.ResizeVM(ctx, conf, args[0], spec)
-	if err != nil {
-		return err
-	}
-	hints := api.ResizeHints(before, vm)
-	return outputOrLog(cmd, vmWithHints{VM: vm, Hints: hints}, nil, func() {
+	return outputOrLog(cmd, vm, err, func() {
 		logger.Infof(ctx, "resized vm=%s cpu=%d memory=%s storage=%s; the next vm start cold-boots at this size",
 			args[0], vm.Config.CPU, cliutil.FormatSize(vm.Config.Memory), cliutil.FormatSize(vm.Config.Storage))
 		switch {
-		case len(hints) > 0:
-			logger.Warnf(ctx, "%s boots a cloud image: grow the partition and filesystem inside the guest, e.g. %s", args[0], hints[0])
+		case len(vm.Hints) > 0:
+			logger.Warnf(ctx, "%s boots a cloud image: grow the partition and filesystem inside the guest, e.g. %s", args[0], vm.Hints[0])
 		case vm.Config.Windows && vm.Config.ImageType == types.ImageTypeCloudImg && vm.Config.Storage > before.Config.Storage:
 			logger.Warnf(ctx, "%s boots a Windows image: C: takes the new space only after the Recovery partition behind it is gone; the steps are in docs/windows.md, Growing the Disk", args[0])
 		}

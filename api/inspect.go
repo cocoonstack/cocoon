@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/projecteru2/core/log"
 
@@ -29,6 +30,30 @@ type VMView struct {
 	Balloon         *balloon.Status  `json:"balloon,omitzero"`
 }
 
+// ResolveVMID returns the ID of the VM that ref names by full ID or exact name; an ID prefix names none.
+func ResolveVMID(ctx context.Context, conf *config.Config, ref string) (string, error) {
+	_, vm, err := findVM(ctx, conf, ref)
+	if err != nil {
+		return "", err
+	}
+	if vm.ID != ref && vm.Config.Name != ref {
+		return "", fmt.Errorf("vm %s: %w", ref, hypervisor.ErrNotFound)
+	}
+	return vm.ID, nil
+}
+
+// VMViews returns vms as vm list prints them: oldest first, a running record whose VMM is gone read as stopped and stale.
+func VMViews(vms []*types.VM) []VMView {
+	slices.SortFunc(vms, func(a, b *types.VM) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	views := make([]VMView, len(vms))
+	for i, vm := range vms {
+		var stale bool
+		vm.State, stale = reconcileState(vm)
+		views[i] = VMView{VM: vm, Stale: stale}
+	}
+	return views
+}
+
 // InspectVM adds the hot-attached devices and the balloon of a running VM to its record.
 func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, error) {
 	hyper, info, err := findVM(ctx, conf, ref)
@@ -36,7 +61,7 @@ func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, e
 		return nil, fmt.Errorf("inspect: %w", err)
 	}
 	var stale bool
-	info.State, stale = ReconcileState(info)
+	info.State, stale = reconcileState(info)
 
 	out := &VMView{VM: info, Stale: stale}
 	if info.State == types.VMStateRunning {

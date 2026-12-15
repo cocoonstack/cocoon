@@ -163,7 +163,7 @@ func (fc *Firecracker) launchProcessWithLeases(ctx context.Context, rec *hypervi
 		return 0, nil, err
 	}
 
-	leaseControl, relayErr := fc.startConsoleRelay(rec.RunDir, master, pid, leaseFiles)
+	leaseControl, relayErr := fc.startConsoleRelay(rec, master, pid, leaseFiles)
 	_ = master.Close()
 	switch {
 	case relayErr == nil:
@@ -181,8 +181,8 @@ func (fc *Firecracker) launchProcessWithLeases(ctx context.Context, rec *hypervi
 }
 
 // startConsoleRelay forks a relay that holds the PTY master, serves console.sock, and exits when fcPID dies.
-func (fc *Firecracker) startConsoleRelay(runDir string, master *os.File, fcPID int, leaseFiles []*os.File) (*cloneLeaseControl, error) {
-	consoleSock := hypervisor.ConsoleSockPath(runDir)
+func (fc *Firecracker) startConsoleRelay(rec *hypervisor.VMRecord, master *os.File, fcPID int, leaseFiles []*os.File) (*cloneLeaseControl, error) {
+	consoleSock := hypervisor.ConsoleSockPath(rec.RunDir)
 
 	listener, err := net.Listen("unix", consoleSock)
 	if err != nil {
@@ -197,10 +197,6 @@ func (fc *Firecracker) startConsoleRelay(runDir string, master *os.File, fcPID i
 	}
 	defer listenerFile.Close() //nolint:errcheck
 
-	self, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("os.Executable: %w", err)
-	}
 	var controlReader, controlWriter, readyReader, readyWriter *os.File
 	if len(leaseFiles) > 0 {
 		controlReader, controlWriter, err = os.Pipe()
@@ -216,7 +212,7 @@ func (fc *Firecracker) startConsoleRelay(runDir string, master *os.File, fcPID i
 	}
 
 	// Shell out because self-exec spawns a detached console-relay process that survives the parent.
-	relayCmd := exec.Command(self) //nolint:gosec
+	relayCmd := exec.Command(hypervisor.SelfExe) //nolint:gosec
 	relayCmd.Env = []string{
 		relayEnvKey + "=1",
 		relayPIDEnvKey + "=" + strconv.Itoa(fcPID),
@@ -226,14 +222,14 @@ func (fc *Firecracker) startConsoleRelay(runDir string, master *os.File, fcPID i
 	if controlReader != nil {
 		relayCmd.Env = append(
 			relayCmd.Env,
-			relaySocketEnvKey+"="+hypervisor.SocketPath(runDir),
+			relaySocketEnvKey+"="+hypervisor.SocketPath(rec.RunDir),
 		)
 		relayCmd.ExtraFiles = append(relayCmd.ExtraFiles, controlReader, readyWriter)
 	}
 	relayCmd.ExtraFiles = append(relayCmd.ExtraFiles, leaseFiles...)
 	relayCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
-	if startErr := relayCmd.Start(); startErr != nil {
+	if startErr := hypervisor.StartInScope(relayCmd, fc.Conf.CgroupParentDir(), rec.ID); startErr != nil {
 		_ = controlReader.Close()
 		_ = controlWriter.Close()
 		_ = readyReader.Close()

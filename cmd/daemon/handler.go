@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"path/filepath"
 
@@ -51,6 +50,10 @@ func daemonConfig(cmd *cobra.Command, conf *config.Config) (cocoond.Config, erro
 		return cocoond.Config{}, fmt.Errorf("--gc-interval must be >= 0, got %s", gcInterval)
 	}
 	sockMode, _ := cmd.Flags().GetUint32("api-socket-mode")
+	shutdownTimeout, _ := cmd.Flags().GetDuration("shutdown-timeout")
+	if shutdownTimeout <= 0 {
+		return cocoond.Config{}, fmt.Errorf("--shutdown-timeout must be > 0, got %s", shutdownTimeout)
+	}
 
 	addr := cmp.Or(cliutil.FlagStr(cmd, "api-socket"), filepath.Join(conf.RunDir, apiSockName))
 	if cliutil.FlagBool(cmd, "no-api") {
@@ -58,18 +61,12 @@ func daemonConfig(cmd *cobra.Command, conf *config.Config) (cocoond.Config, erro
 	}
 
 	return cocoond.Config{
-		RootDir:           conf.RootDir,
+		Conf:              conf,
 		ReconcileInterval: interval,
 		GCInterval:        gcInterval,
-		GC:                gcRunner(conf),
 		APIAddr:           addr,
 		APISockMode:       sockMode,
+		WriteAPI:          cliutil.FlagBool(cmd, "write-api"),
+		ShutdownTimeout:   shutdownTimeout,
 	}, nil
-}
-
-// gcRunner builds the orchestrator per run so each sweep reads fresh state.
-func gcRunner(conf *config.Config) func(context.Context) error {
-	return func(ctx context.Context) error {
-		return api.RunGC(ctx, conf)
-	}
 }

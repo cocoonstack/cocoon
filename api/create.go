@@ -1,8 +1,10 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/projecteru2/core/log"
 
@@ -13,13 +15,63 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-// CreateRequest carries the Config as requested; CreateVM completes its name and data disks in place.
+// CreateRequest carries the values of vm create, named as in the VM's config JSON; sizes are bytes.
 type CreateRequest struct {
-	Config     *types.VMConfig
-	Hypervisor config.HypervisorType
-	NICs       int
+	Image string `json:"image"`
+	// Hypervisor is the configured one when empty.
+	Hypervisor    config.HypervisorType `json:"hypervisor"`
+	Name          string                `json:"name"`
+	CPU           int                   `json:"cpu"`
+	Memory        int64                 `json:"memory"`
+	Storage       int64                 `json:"storage"`
+	NICs          int                   `json:"nics"`
+	QueueSize     int                   `json:"queue_size"`
+	DiskQueueSize int                   `json:"disk_queue_size"`
+	types.CgroupKnobs
+	Network string `json:"network"`
 	// Bridge puts the NICs on this bridge device instead of CNI.
-	Bridge string
+	Bridge       string               `json:"bridge"`
+	User         string               `json:"user"`
+	Password     string               `json:"password"`
+	NoDirectIO   bool                 `json:"no_direct_io"`
+	NoWatchdog   bool                 `json:"no_watchdog"`
+	NoBalloon    bool                 `json:"no_balloon"`
+	Windows      bool                 `json:"windows"`
+	SharedMemory bool                 `json:"shared_memory"`
+	HugePages    bool                 `json:"hugepages"`
+	Mergeable    bool                 `json:"mergeable"`
+	PCI          bool                 `json:"pci"`
+	DataDisks    []types.DataDiskSpec `json:"data_disks"`
+}
+
+// DefaultCreateRequest is the request a caller starts from to give each field it leaves out the CLI's default; CreateVM fills in none.
+func DefaultCreateRequest() CreateRequest {
+	return CreateRequest{CPU: 2, Memory: 1 << 30, Storage: 10 << 30, NICs: 1, User: "root", Password: "cocoon"}
+}
+
+func (r CreateRequest) VMConfig() *types.VMConfig {
+	return &types.VMConfig{
+		Name:          r.Name,
+		CPU:           r.CPU,
+		Memory:        r.Memory,
+		Storage:       r.Storage,
+		QueueSize:     r.QueueSize,
+		DiskQueueSize: r.DiskQueueSize,
+		Image:         r.Image,
+		Network:       r.Network,
+		NoDirectIO:    r.NoDirectIO,
+		NoWatchdog:    r.NoWatchdog,
+		NoBalloon:     r.NoBalloon,
+		Windows:       r.Windows,
+		SharedMemory:  r.SharedMemory,
+		HugePages:     r.HugePages,
+		Mergeable:     r.Mergeable,
+		PCI:           r.PCI,
+		CgroupKnobs:   r.CgroupKnobs,
+		User:          r.User,
+		Password:      r.Password,
+		DataDisks:     r.DataDisks,
+	}
 }
 
 func CreateVM(ctx context.Context, conf *config.Config, req CreateRequest) (*types.VM, error) {
@@ -50,12 +102,15 @@ func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*typ
 	if req.NICs < 0 {
 		return nil, nil, utils.Invalidf("--nics must be non-negative, got %d", req.NICs)
 	}
-	vmCfg := req.Config
-	owner, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, req.Hypervisor, vmCfg)
+	if err := validateNetworkChoice(req.Network, req.Bridge); err != nil {
+		return nil, nil, err
+	}
+	typ, vmCfg := cmp.Or(req.Hypervisor, conf.Hypervisor()), req.VMConfig()
+	owner, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	hyper, err := initHypervisor(ctx, conf, req.Hypervisor)
+	hyper, err := initHypervisor(ctx, conf, typ)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -74,7 +129,7 @@ func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*typ
 	}
 	defer unlock()
 
-	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, req.NICs, vmCfg, req.Bridge, req.Hypervisor == config.HypervisorFirecracker)
+	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, req.NICs, vmCfg, req.Bridge, typ == config.HypervisorFirecracker)
 	if err != nil {
 		rollbackReserve()
 		return nil, nil, err
@@ -114,6 +169,9 @@ func resolveCreateImage(ctx context.Context, conf *config.Config, typ config.Hyp
 }
 
 func validateBackendFlags(typ config.HypervisorType, vmCfg *types.VMConfig) error {
+	if !slices.ContainsFunc(hypervisorFactories, func(f hypervisorFactory) bool { return f.typ == typ }) {
+		return utils.Invalidf("unknown hypervisor %q", typ)
+	}
 	if typ != config.HypervisorFirecracker {
 		if vmCfg.PCI {
 			return utils.Invalidf("--pci is Firecracker only: Cloud Hypervisor always uses virtio-pci")

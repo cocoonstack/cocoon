@@ -53,7 +53,7 @@ func DownloadBlob(ctx context.Context, client Doer, url string, dst *os.File, pu
 		return streamBody(resp, dst, tracker)
 	case http.StatusPartialContent:
 	default:
-		return "", fmt.Errorf("http get %s: status %s", url, resp.Status)
+		return "", statusError(url, resp)
 	}
 	size, ok := parseContentRangeSize(resp.Header.Get("Content-Range"))
 	if !ok {
@@ -169,9 +169,18 @@ func downloadSerial(ctx context.Context, client Doer, url string, dst *os.File, 
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("http get %s: status %s", url, resp.Status)
+		return "", statusError(url, resp)
 	}
 	return streamBody(resp, dst, tracker)
+}
+
+// statusError marks a 404 with images.ErrNotFound: the URL names no image.
+func statusError(url string, resp *http.Response) error {
+	err := fmt.Errorf("http get %s: status %s", url, resp.Status)
+	if resp.StatusCode == http.StatusNotFound {
+		return utils.WithKind(images.ErrNotFound, err)
+	}
+	return err
 }
 
 func streamBody(resp *http.Response, dst *os.File, tracker progress.Tracker) (string, error) {

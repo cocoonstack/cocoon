@@ -63,6 +63,30 @@ func TestListSnapshotsKeepsOnlyTheVMsSnapshots(t *testing.T) {
 	}
 }
 
+func TestSnapshotByIDTakesOnlyAFullID(t *testing.T) {
+	ctx := t.Context()
+	conf := testConf(t)
+	snapBackend, err := initSnapshot(ctx, conf)
+	if err != nil {
+		t.Fatalf("init snapshot: %v", err)
+	}
+	srcDir := filepath.Join(conf.RootDir, "capture", utils.GenerateID())
+	writeFile(t, filepath.Join(srcDir, "config.json"), "{}")
+	cfg := &types.SnapshotConfig{ID: utils.GenerateID(), Hypervisor: string(config.HypervisorCloudHypervisor)}
+	id, err := persistSnapshotDir(ctx, snapBackend, cfg, srcDir, "named", "")
+	if err != nil {
+		t.Fatalf("save snapshot: %v", err)
+	}
+	if snap, err := SnapshotByID(ctx, conf, id); err != nil || snap.ID != id {
+		t.Fatalf("SnapshotByID(id) = %v, %v", snap, err)
+	}
+	for _, ref := range []string{"named", id[:8]} {
+		if _, err := SnapshotByID(ctx, conf, ref); !errors.Is(err, snapshot.ErrNotFound) {
+			t.Errorf("SnapshotByID(%q) = %v, want ErrNotFound", ref, err)
+		}
+	}
+}
+
 func TestSavedSnapshotReadsAfterACancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
 )
 
@@ -360,12 +361,13 @@ func detachCommand(short, key, usage string, run func(*cobra.Command, []string) 
 }
 
 func addVMFlags(cmd *cobra.Command) {
+	d := api.DefaultCreateRequest()
 	cmd.Flags().Bool("fc", false, "use Firecracker backend instead of Cloud Hypervisor (OCI images only)")
 	cmd.Flags().String("name", "", "VM name")
-	cmd.Flags().Int("cpu", 2, "boot CPUs")
+	cmd.Flags().Int("cpu", d.CPU, "boot CPUs")
 	cmd.Flags().String("memory", "1G", "memory size")
 	cmd.Flags().String("storage", "10G", "COW disk size")
-	cmd.Flags().Int("nics", 1, "number of network interfaces (0 = no network); OCI images up to v0.7.7 configure only the last NIC")
+	cmd.Flags().Int("nics", d.NICs, "number of network interfaces (0 = no network); OCI images up to v0.7.7 configure only the last NIC")
 	cmd.Flags().Int("queue-size", 0, "virtio-net ring depth per queue (0 = default 512; larger improves download throughput, smaller improves RPC latency; CH only, ignored by FC)")
 	cmd.Flags().Int("disk-queue-size", 0, "virtio-blk ring depth per device (0 = default 512; CH only, ignored by FC)")
 	cmd.Flags().Int("cpu-weight", 0, "cgroup cpu.weight, 1..10000 (0 = vCPU count)")
@@ -374,8 +376,8 @@ func addVMFlags(cmd *cobra.Command) {
 	cmd.Flags().String("network", "", "CNI conflist name (empty = default); mutually exclusive with --bridge")
 	cmd.Flags().String("bridge", "", "use TAP-on-bridge instead of CNI (value is bridge device, e.g. cni0); VM gets IP via DHCP from the bridge")
 	cmd.MarkFlagsMutuallyExclusive("network", "bridge")
-	cmd.Flags().String("user", "root", "guest username for cloud-init (cloudimg only)")
-	cmd.Flags().String("password", "cocoon", "guest password for cloud-init (cloudimg only)")
+	cmd.Flags().String("user", d.User, "guest username for cloud-init (cloudimg only)")
+	cmd.Flags().String("password", d.Password, "guest password for cloud-init (cloudimg only)")
 	cmd.Flags().Bool("no-direct-io", false, "disable O_DIRECT on writable disks (use page cache instead; CH only)")
 	cmd.Flags().Bool("no-watchdog", false, "omit the virtio watchdog device (CH only; use when the guest driver cannot safely handle reboot)")
 	cmd.Flags().Bool("no-balloon", false, "omit the virtio-balloon device so the guest keeps its whole memory (default balloons 25%)")

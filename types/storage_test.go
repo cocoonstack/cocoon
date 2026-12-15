@@ -1,7 +1,9 @@
 package types
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -114,8 +116,8 @@ func TestParseDataDiskSpec(t *testing.T) {
 				if s.Size != 1<<30 {
 					t.Errorf("size: got %d", s.Size)
 				}
-				if s.MountPointSet {
-					t.Error("MountPointSet must be false when mount= absent")
+				if s.MountPoint != nil {
+					t.Error("MountPoint must be nil when mount= absent")
 				}
 			},
 		},
@@ -123,7 +125,7 @@ func TestParseDataDiskSpec(t *testing.T) {
 			name:  "all fields",
 			input: "size=2G,name=db,fstype=ext4,mount=/mnt/db,directio=on",
 			check: func(t *testing.T, s DataDiskSpec) {
-				if s.Name != "db" || s.MountPoint != "/mnt/db" || !s.MountPointSet {
+				if s.Name != "db" || s.ResolvedMountPoint() != "/mnt/db" {
 					t.Errorf("got %+v", s)
 				}
 				if s.DirectIO == nil || !*s.DirectIO {
@@ -153,8 +155,8 @@ func TestParseDataDiskSpec(t *testing.T) {
 			name:  "explicit empty mount",
 			input: "size=20M,mount=",
 			check: func(t *testing.T, s DataDiskSpec) {
-				if s.MountPoint != "" || !s.MountPointSet {
-					t.Errorf("expected MountPointSet=true MountPoint=\"\", got %+v", s)
+				if s.MountPoint == nil || *s.MountPoint != "" {
+					t.Errorf("expected an empty MountPoint, got %+v", s)
 				}
 			},
 		},
@@ -183,5 +185,27 @@ func TestParseDataDiskSpec(t *testing.T) {
 				tt.check(t, spec)
 			}
 		})
+	}
+}
+
+func TestDataDiskSpecDecodesTheStorageConfigNames(t *testing.T) {
+	tests := []struct {
+		in   string
+		want DataDiskSpec
+	}{
+		{`{"size":1073741824}`, DataDiskSpec{Size: 1 << 30}},
+		{`{"name":"d","size":1,"fstype":"none","mount_point":"","direct_io":false}`, DataDiskSpec{Name: "d", Size: 1, FSType: "none", MountPoint: new(""), DirectIO: new(false)}},
+		{`{"size":1,"mount_point":"/data","direct_io":null}`, DataDiskSpec{Size: 1, MountPoint: new("/data")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			var got DataDiskSpec
+			if err := json.Unmarshal([]byte(tt.in), &got, json.RejectUnknownMembers(true)); err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("decode = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+	if err := json.Unmarshal([]byte(`{"size":1,"mount":"/data"}`), new(DataDiskSpec), json.RejectUnknownMembers(true)); err == nil {
+		t.Fatal("decoded the CLI key mount, want an unknown-member error")
 	}
 }

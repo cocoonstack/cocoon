@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -35,6 +36,9 @@ const (
 
 	// CloneLocksDirName holds FC clone locks outside any VM dir so a clone can lock a source whose dir is gone.
 	CloneLocksDirName = "clone-locks"
+
+	// SelfExe is the running build: a daemon outlives a swap of the file at its path, and the helpers it starts must speak its own protocol.
+	SelfExe = "/proc/self/exe"
 
 	restoreStagingName = ".restore-staging"
 	// GC never clears restoreDirtyName.
@@ -334,6 +338,17 @@ func WaitForSocket(ctx context.Context, socketPath string, pid int, timeout time
 		}
 		return false, nil
 	})
+}
+
+// StartInScope starts a helper of vmID in the VM's cgroup scope, outside the cgroup of whatever launched it, so a restart of that service does not end the helper.
+func StartInScope(cmd *exec.Cmd, cgroupParentDir, vmID string) error {
+	scope, err := os.Open(cgroup.ScopeDir(cgroupParentDir, vmID))
+	if err != nil {
+		return fmt.Errorf("open cgroup scope: %w", err)
+	}
+	defer scope.Close() //nolint:errcheck
+	setCmdCgroupFD(cmd, scope)
+	return cmd.Start()
 }
 
 func removeVMDirs(runDir, logDir string) error {

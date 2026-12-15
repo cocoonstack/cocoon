@@ -160,6 +160,13 @@ func TestCloneVMConfigKeepsOrReplacesTheSnapshotsValues(t *testing.T) {
 	}
 }
 
+func TestCloneVMConfigRefusesANetworkWithABridge(t *testing.T) {
+	_, err := cloneVMConfig(types.SnapshotConfig{}, CloneRequest{Network: "net", Bridge: "br0"})
+	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "--network and --bridge are mutually exclusive" {
+		t.Fatalf("cloneVMConfig = %v, want the --network/--bridge rejection", err)
+	}
+}
+
 func TestEnsureFirmwarePath(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -312,14 +319,14 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 		if err := normalizeDataDiskSpecs(specs); err != nil {
 			t.Fatal(err)
 		}
-		if specs[0].FSType != "ext4" || specs[0].MountPoint != "/mnt/x" {
+		if specs[0].FSType != "ext4" || specs[0].ResolvedMountPoint() != "/mnt/x" {
 			t.Errorf("got %+v", specs[0])
 		}
 	})
 
 	t.Run("fstype none requires empty mount", func(t *testing.T) {
 		specs := []types.DataDiskSpec{
-			{Size: 1 << 30, Name: "x", FSType: "none", MountPoint: "/mnt/x", MountPointSet: true},
+			{Size: 1 << 30, Name: "x", FSType: "none", MountPoint: new("/mnt/x")},
 		}
 		if err := normalizeDataDiskSpecs(specs); !errors.Is(err, utils.ErrInvalid) {
 			t.Errorf("err = %v, want ErrInvalid for fstype=none with mount set", err)
@@ -331,6 +338,8 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 			`--data-disk: invalid name "x/../../other/data-db"`:   {Size: 1 << 30, Name: "x/../../other/data-db"},
 			"--data-disk: size 0 below the 16777216-byte minimum": {Name: "x"},
 			`--data-disk: unsupported fstype "xfs"`:               {Size: 1 << 30, Name: "x", FSType: "xfs"},
+			`--data-disk x: invalid mount "data"`:                 {Size: 1 << 30, Name: "x", MountPoint: new("data")},
+			`--data-disk x: invalid mount "/a\nb"`:                {Size: 1 << 30, Name: "x", MountPoint: new("/a\nb")},
 		} {
 			if err := normalizeDataDiskSpecs([]types.DataDiskSpec{spec}); !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
 				t.Errorf("err = %v, want ErrInvalid with %q", err, want)
@@ -340,13 +349,13 @@ func TestNormalizeDataDiskSpecs(t *testing.T) {
 
 	t.Run("explicit empty mount kept", func(t *testing.T) {
 		specs := []types.DataDiskSpec{
-			{Size: 1 << 30, Name: "x", MountPointSet: true, MountPoint: ""},
+			{Size: 1 << 30, Name: "x", MountPoint: new("")},
 		}
 		if err := normalizeDataDiskSpecs(specs); err != nil {
 			t.Fatal(err)
 		}
-		if specs[0].MountPoint != "" {
-			t.Errorf("expected empty mount preserved, got %q", specs[0].MountPoint)
+		if specs[0].ResolvedMountPoint() != "" {
+			t.Errorf("expected empty mount preserved, got %q", specs[0].ResolvedMountPoint())
 		}
 	})
 

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/utils"
 )
@@ -88,6 +90,34 @@ func TestDownloadBlobRejectsNonImageBeforeWriting(t *testing.T) {
 			}
 			if st.Size() != 0 {
 				t.Errorf("rejected download wrote %d bytes, want 0", st.Size())
+			}
+		})
+	}
+}
+
+func TestDownloadBlobMarksAURLTheServerDoesNotHave(t *testing.T) {
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }
+	}
+	tests := []struct {
+		name    string
+		handler http.Handler
+		want    bool
+	}{
+		{"not found", status(http.StatusNotFound), true},
+		{"forbidden", status(http.StatusForbidden), false},
+		{"not found on the serial retry", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Range") != "" {
+				w.WriteHeader(http.StatusPartialContent)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := downloadErr(t, tt.handler, 1); err == nil || errors.Is(err, images.ErrNotFound) != tt.want {
+				t.Fatalf("DownloadBlob = %v, want an error that is ErrNotFound: %v", err, tt.want)
 			}
 		})
 	}
