@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,13 +19,16 @@ import (
 )
 
 const (
-	reseedEntropyBytes   = 32
-	reseedMaxAttempts    = 3
-	reseedRetryDelay     = 2 * time.Second
-	reseedAttemptTimeout = 4 * time.Second
+	reseedEntropyBytes  = 32
+	reseedRetryDelay    = 2 * time.Second
+	reseedDialTimeout   = time.Minute
+	reseedTimeout       = 5 * time.Minute
+	reseedInlineTimeout = 16 * time.Second
 )
 
-// ReseedVM retries only a failed dial: the agent re-listens shortly after resume.
+var dialVsock = DialHybridVsock
+
+// ReseedVM redials until the agent accepts, then waits for its reply; each wait has its own limit.
 func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 	if vm.VsockSocket == "" {
 		return fmt.Errorf("reseed: %w (recreate the VM to enable agent reseed)", ErrVsockNotConfigured)
@@ -34,34 +38,33 @@ func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 		return fmt.Errorf("reseed: generate entropy: %w", err)
 	}
 
-	var dialErr error
-	for attempt := 1; attempt <= reseedMaxAttempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		attemptCtx, cancel := context.WithTimeout(ctx, reseedAttemptTimeout)
-		conn, err := DialHybridVsock(attemptCtx, vm.VsockSocket, hypervisor.VsockAgentPort)
-		if err != nil {
-			cancel()
-			dialErr = err
-			if attempt < reseedMaxAttempts {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(reseedRetryDelay):
-				}
+	ctx, cancel := context.WithTimeout(ctx, reseedTimeout)
+	defer cancel()
+	dialCtx, cancelDial := context.WithTimeout(ctx, reseedDialTimeout)
+	defer cancelDial()
+	for {
+		conn, err := dialVsock(dialCtx, vm.VsockSocket, hypervisor.VsockAgentPort)
+		if err == nil {
+			err = client.Reseed(ctx, conn, entropy, regenMachineID)
+			conn.Close() //nolint:errcheck,gosec
+			if err != nil {
+				return fmt.Errorf("reseed: %w", err)
 			}
-			continue
+			return nil
 		}
-		err = client.Reseed(attemptCtx, conn, entropy, regenMachineID)
-		conn.Close() //nolint:errcheck,gosec
-		cancel()
-		if err != nil {
-			return fmt.Errorf("reseed: %w", err)
+		// A removed or closed socket means the VMM is gone, so no later dial reaches this guest.
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			return fmt.Errorf("reseed: dial agent: %w", err)
 		}
-		return nil
+		select {
+		case <-dialCtx.Done():
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			return fmt.Errorf("reseed: dial agent: %w", err)
+		case <-time.After(reseedRetryDelay):
+		}
 	}
-	return fmt.Errorf("reseed: dial agent: %w", dialErr)
 }
 
 // reseedAfterResume detaches by default: the post-resume vsock dial would otherwise sit on every clone/restore critical path.
@@ -117,6 +120,9 @@ func signalReseed(ctx context.Context, vm *types.VM, regenMachineID bool) bool {
 		logger.Warnf(ctx, "skip reseed for %s: no vsock; this clone keeps the snapshot's CRNG state — recreate the VM to enable the agent", vm.ID)
 		return false
 	}
+	// The clone or restore waits for this reseed, so it gets a short limit of its own.
+	ctx, cancel := context.WithTimeout(ctx, reseedInlineTimeout)
+	defer cancel()
 	if err := ReseedVM(ctx, vm, regenMachineID); err != nil {
 		logger.Warnf(ctx, "reseed signal failed (agent >= v0.1.6 required): %v; run 'cocoon vm reseed %s' after fixing", err, vm.ID)
 	}
