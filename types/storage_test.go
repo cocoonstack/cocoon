@@ -82,7 +82,7 @@ func TestValidateStorageConfigs(t *testing.T) {
 		{
 			name:    "mount must be absolute",
 			configs: []*StorageConfig{{Path: "/a", RO: false, Role: StorageRoleData, Serial: "d", FSType: "ext4", MountPoint: "relative/path"}},
-			wantErr: "absolute",
+			wantErr: "invalid mount_point",
 		},
 		{
 			name:    "DirectIO only on data",

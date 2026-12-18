@@ -93,13 +93,8 @@ func ValidateStorageConfigs(configs []*StorageConfig) error {
 		if sc.FSType == FSTypeNone && sc.MountPoint != "" {
 			return fmt.Errorf("data disk %s: fstype=none requires mount_point empty", sc.Serial)
 		}
-		if sc.MountPoint != "" {
-			if !filepath.IsAbs(sc.MountPoint) {
-				return fmt.Errorf("data disk %s: mount_point must be absolute, got %q", sc.Serial, sc.MountPoint)
-			}
-			if strings.ContainsAny(sc.MountPoint, "\x00\n") {
-				return fmt.Errorf("data disk %s: mount_point contains forbidden characters", sc.Serial)
-			}
+		if sc.MountPoint != "" && !ValidMountPoint(sc.MountPoint) {
+			return fmt.Errorf("data disk %s: invalid mount_point %q", sc.Serial, sc.MountPoint)
 		}
 		if !ValidDataDiskName(sc.Serial) {
 			return fmt.Errorf("data disk: serial %q does not match name rules", sc.Serial)
@@ -111,6 +106,10 @@ func ValidateStorageConfigs(configs []*StorageConfig) error {
 // ValidDataDiskName reports whether s is a legal data disk name; shared with untrusted sidecar loading.
 func ValidDataDiskName(s string) bool {
 	return dataDiskNameRe.MatchString(s) && !strings.HasPrefix(s, "cocoon-")
+}
+
+func ValidMountPoint(mp string) bool {
+	return filepath.IsAbs(mp) && !strings.ContainsAny(mp, "\x00\n")
 }
 
 // ParseDataDiskSpec parses one comma-separated key=value --data-disk value; size is required and floors at MinDataDiskSize.

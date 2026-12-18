@@ -3,7 +3,6 @@ package api
 import (
 	"cmp"
 	"fmt"
-	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -174,7 +173,7 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 		case mp == "":
 		case specs[i].FSType == types.FSTypeNone:
 			return utils.Invalidf("--data-disk %s: fstype=none requires empty mount", specs[i].Name)
-		case !filepath.IsAbs(mp) || strings.ContainsAny(mp, "\x00\n"):
+		case !types.ValidMountPoint(mp):
 			return utils.Invalidf("--data-disk %s: invalid mount %q", specs[i].Name, mp)
 		}
 	}
