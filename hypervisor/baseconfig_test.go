@@ -51,6 +51,7 @@ func TestResolveExternalVolume(t *testing.T) {
 		{name: "direct managed path refused", path: managed, wantErr: "cocoon-managed"},
 		{name: "symlink into managed dir refused", path: smuggled, wantErr: "cocoon-managed"},
 		{name: "missing path refused", path: filepath.Join(volDir, "absent.raw"), wantErr: "disk path"},
+		{name: "path through a file refused", path: filepath.Join(okVol, "x.raw"), wantErr: "disk path"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -68,5 +69,21 @@ func TestResolveExternalVolume(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestResolveExternalVolumeKeepsAHostErrorOutOfErrInvalid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode 000 directory")
+	}
+	locked := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	conf := NewBaseConfig(&config.Config{RootDir: t.TempDir()}, "cloudhypervisor", "cloud-hypervisor", "ch.pid")
+	_, err := conf.ResolveExternalVolume(filepath.Join(locked, "x.raw"))
+	if err == nil || errors.Is(err, utils.ErrInvalid) {
+		t.Fatalf("err = %v, want a host error outside ErrInvalid", err)
 	}
 }

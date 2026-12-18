@@ -1,7 +1,11 @@
 package hypervisor
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/cocoonstack/cocoon/config"
@@ -92,8 +96,11 @@ func (c *BaseConfig) RootDirPath() string { return c.RootDir }
 // ResolveExternalVolume returns path with symlinks resolved and refuses cocoon-managed roots, which vm rm and GC delete.
 func (c *BaseConfig) ResolveExternalVolume(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return "", utils.Invalidf("disk path: %w", err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("disk path: %w", err)
 	}
 	for _, dir := range []string{c.RootDir, c.Config.RunDir, c.Config.LogDir} {
 		if r, evalErr := filepath.EvalSymlinks(dir); evalErr == nil {
