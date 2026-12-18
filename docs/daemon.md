@@ -254,8 +254,9 @@ answer, read the resource before retrying: a repeated restore applies the
 snapshot again and discards what the guest did since. Creating again under a
 taken name answers 409.
 
-Two writes can answer an error after the VM exists. A create with `start`
-whose start fails leaves the VM created and not running. A clone that changes
-the snapshot's NIC count (Firecracker `--pci`) and fails the NIC resize leaves
-the clone running with the snapshot's NICs; `POST /v1/vms/{vm}/net` finishes the
-resize. Both messages name the VM.
+Two writes can answer an error after the VM exists: a create with `start`
+whose start fails, and a clone that changes the snapshot's NIC count
+(Firecracker `--pci`) and fails the NIC resize. Both messages name the VM. Read
+it with `GET /v1/vms/{vm}` before the next step: the start may have left the
+VMM running, and the resize may have changed some NICs.
+`POST /v1/vms/{vm}/start` and `POST /v1/vms/{vm}/net` finish each operation.
