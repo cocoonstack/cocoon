@@ -88,7 +88,7 @@ func TestEnsureImageForceWhenDigestPinned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: types.ImageTypeCloudImg}
-			ensureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg)
+			ensureImage(t.Context(), []imagebackend.Images{f}, tt.vmCfg, true)
 			if len(f.pullRefs) != 1 {
 				t.Fatalf("Pull invocations = %d, want 1", len(f.pullRefs))
 			}
@@ -119,7 +119,7 @@ func TestEnsureImagePullsOnlyGoodShape(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeImageBackend{typ: tt.imageType}
-			ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType})
+			ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{Image: tt.image, ImageType: tt.imageType}, true)
 			var want []string
 			if tt.wantPull {
 				want = []string{tt.image}
@@ -131,21 +131,23 @@ func TestEnsureImagePullsOnlyGoodShape(t *testing.T) {
 	}
 }
 
-func TestEnsureImageSkipsPullWhenDigestLocal(t *testing.T) {
+func TestEnsureImagePullsALocalDigestOnlyForMissingBlobs(t *testing.T) {
 	const digest = "sha256:adafd938488daa114be898848eb24b9b0afffc21ac18f8b11f3f0057644b11e1"
-	f := &fakeImageBackend{
-		typ: types.ImageTypeCloudImg,
-		inspectByRef: map[string]*types.Image{
-			digest: {ID: digest, Name: "win11", Type: types.ImageTypeCloudImg},
-		},
-	}
-	ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
-		Image:       "https://epoch.example/dl/simular/win11",
-		ImageDigest: digest,
-		ImageType:   types.ImageTypeCloudImg,
-	})
-	if len(f.pullRefs) != 0 {
-		t.Errorf("Pull called %d time(s), want 0", len(f.pullRefs))
+	for haveBlobs, wantPulls := range map[bool]int{true: 0, false: 1} {
+		f := &fakeImageBackend{
+			typ: types.ImageTypeCloudImg,
+			inspectByRef: map[string]*types.Image{
+				digest: {ID: digest, Name: "win11", Type: types.ImageTypeCloudImg},
+			},
+		}
+		ensureImage(t.Context(), []imagebackend.Images{f}, &types.VMConfig{
+			Image:       "https://epoch.example/dl/simular/win11",
+			ImageDigest: digest,
+			ImageType:   types.ImageTypeCloudImg,
+		}, haveBlobs)
+		if len(f.pullRefs) != wantPulls {
+			t.Errorf("haveBlobs=%v: Pull called %d time(s), want %d", haveBlobs, len(f.pullRefs), wantPulls)
+		}
 	}
 }
 

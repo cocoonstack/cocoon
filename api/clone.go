@@ -13,6 +13,7 @@ import (
 	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/extend/netresize"
 	"github.com/cocoonstack/cocoon/hypervisor"
+	imagebackend "github.com/cocoonstack/cocoon/images"
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
@@ -176,11 +177,15 @@ func prepareClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hyp
 	}
 
 	if req.Pull && vmCfg.Image != "" && vmCfg.ImageType != "" {
-		backends, initErr := initImageBackends(ctx, conf)
+		ociStore, cloudimgStore, initErr := initImageBackendsForPull(ctx, conf)
 		if initErr != nil {
 			return fail(fmt.Errorf("init image backends: %w", initErr))
 		}
-		ensureImage(ctx, backends, vmCfg)
+		haveBlobs := true
+		for hex := range cfg.ImageBlobIDs {
+			haveBlobs = haveBlobs && (ociStore.OwnsBlob(hex) || cloudimgStore.OwnsBlob(hex))
+		}
+		ensureImage(ctx, []imagebackend.Images{ociStore, cloudimgStore}, vmCfg, haveBlobs)
 	}
 
 	netProvider, netSetup, err := initNetwork(ctx, conf, vmID, nics, vmCfg, req.Bridge, useFC)

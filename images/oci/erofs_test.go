@@ -4,10 +4,12 @@ import (
 	"archive/tar"
 	"bytes"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -41,43 +43,21 @@ func TestErofsVersionAtLeast(t *testing.T) {
 }
 
 func TestBlobHex(t *testing.T) {
-	const want = "b1910ad92b38c2711e188378a0c3e41bc91a32e857795511a1d06b2a1581375c"
+	const want = "b82dc082f9332531e48fda7714aafcbe4981994b09f8e672a2211b114200a101"
 	if got := blobHex("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"); got != want {
 		t.Fatalf("blobHex() = %s, want %s", got, want)
 	}
 }
 
 func TestRunErofsConversionWhiteouts(t *testing.T) {
-	if _, err := exec.LookPath("dump.erofs"); err != nil {
-		t.Skip("dump.erofs not installed")
-	}
-	if err := checkErofsVersion(t.Context()); err != nil {
-		t.Skipf("mkfs.erofs unusable: %v", err)
-	}
-
-	var layer bytes.Buffer
-	tw := tar.NewWriter(&layer)
-	for _, hdr := range []*tar.Header{
-		{Name: "a/", Typeflag: tar.TypeDir, Mode: 0o755},
-		{Name: "a/.wh.x", Typeflag: tar.TypeReg, Mode: 0o644},
-		{Name: ".wh.b", Typeflag: tar.TypeReg, Mode: 0o644},
-		{Name: "c/", Typeflag: tar.TypeDir, Mode: 0o755},
-		{Name: "c/.wh..wh..opq", Typeflag: tar.TypeReg, Mode: 0o644},
-		{Name: "c/keep", Typeflag: tar.TypeReg, Mode: 0o644},
-	} {
-		if err := tw.WriteHeader(hdr); err != nil {
-			t.Fatalf("write tar header %s: %v", hdr.Name, err)
-		}
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatalf("close tar: %v", err)
-	}
-
-	dir := t.TempDir()
-	image := filepath.Join(dir, "layer.erofs")
-	if _, _, err := runErofsConversion(t.Context(), &layer, dir, "layer", "00000000-0000-5000-8000-000000000000", image); err != nil {
-		t.Fatalf("runErofsConversion: %v", err)
-	}
+	image := convertTestLayer(t,
+		&tar.Header{Name: "a/", Typeflag: tar.TypeDir, Mode: 0o755},
+		&tar.Header{Name: "a/.wh.x", Typeflag: tar.TypeReg, Mode: 0o644},
+		&tar.Header{Name: ".wh.b", Typeflag: tar.TypeReg, Mode: 0o644},
+		&tar.Header{Name: "c/", Typeflag: tar.TypeDir, Mode: 0o755},
+		&tar.Header{Name: "c/.wh..wh..opq", Typeflag: tar.TypeReg, Mode: 0o644},
+		&tar.Header{Name: "c/keep", Typeflag: tar.TypeReg, Mode: 0o644},
+	)
 
 	tests := []struct {
 		path string
@@ -93,6 +73,63 @@ func TestRunErofsConversionWhiteouts(t *testing.T) {
 			t.Errorf("%s entries = %v, want %v", tt.path, got, tt.want)
 		}
 	}
+}
+
+func TestRunErofsConversionKeepsFileTimes(t *testing.T) {
+	dirTime, fileTime := time.Unix(1700000000, 0), time.Unix(1600000000, 0)
+	image := convertTestLayer(t,
+		&tar.Header{Name: "d/", Typeflag: tar.TypeDir, Mode: 0o755, ModTime: dirTime},
+		&tar.Header{Name: "d/f", Typeflag: tar.TypeReg, Mode: 0o644, ModTime: fileTime},
+	)
+	for path, want := range map[string]time.Time{"/": time.Unix(0, 0), "/d": dirTime, "/d/f": fileTime} {
+		if got, wantStamp := erofsModTime(t, image, path), want.UTC().Format("2006-01-02 15:04:05.000000000"); got != wantStamp {
+			t.Errorf("%s mtime = %s, want %s", path, got, wantStamp)
+		}
+	}
+}
+
+func convertTestLayer(t *testing.T, hdrs ...*tar.Header) string {
+	t.Helper()
+	if _, err := exec.LookPath("dump.erofs"); err != nil {
+		t.Skip("dump.erofs not installed")
+	}
+	if err := checkErofsVersion(t.Context()); err != nil {
+		t.Skipf("mkfs.erofs unusable: %v", err)
+	}
+
+	var layer bytes.Buffer
+	tw := tar.NewWriter(&layer)
+	for _, hdr := range hdrs {
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("write tar header %s: %v", hdr.Name, err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("close tar: %v", err)
+	}
+
+	dir := t.TempDir()
+	image := filepath.Join(dir, "layer.erofs")
+	if _, _, err := runErofsConversion(t.Context(), &layer, dir, "layer", "00000000-0000-5000-8000-000000000000", image); err != nil {
+		t.Fatalf("runErofsConversion: %v", err)
+	}
+	return image
+}
+
+func erofsModTime(t *testing.T, image, path string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "dump.erofs", "--path="+path, image)
+	cmd.Env = append(os.Environ(), "TZ=UTC")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("dump.erofs %s: %v (output: %s)", path, err, out)
+	}
+	_, after, ok := strings.Cut(string(out), "Timestamp: ")
+	if !ok {
+		t.Fatalf("dump.erofs %s: no timestamp in %q", path, out)
+	}
+	stamp, _, _ := strings.Cut(after, "\n")
+	return strings.TrimSpace(stamp)
 }
 
 func listErofsDir(t *testing.T, image, path string) map[string]string {
