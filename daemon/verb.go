@@ -60,23 +60,8 @@ type verbs struct {
 	conf *config.Config
 }
 
-func readVerb(fn verbFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		out, err := fn(r.Context(), r)
-		respond(w, http.StatusOK, out, err)
-	}
-}
-
-// writeVerb runs fn on a context that neither the client's disconnect nor the daemon's shutdown cancels, so a client that leaves sets off no rollback.
-func writeVerb(status int, fn verbFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		out, err := fn(context.WithoutCancel(r.Context()), r)
-		respond(w, status, out, err)
-	}
-}
-
 // onVM makes fn a verb on {vm}: it decodes the body into B and passes the VM's full ID, refusing a ref that is only an ID prefix.
-func onVM[B any](v verbs, fn vmVerbFunc[B]) verbFunc {
+func (v verbs) onVM[B any](fn vmVerbFunc[B]) verbFunc {
 	return func(ctx context.Context, r *http.Request) (any, error) {
 		var body B
 		if err := decode(r, &body); err != nil {
@@ -91,7 +76,7 @@ func onVM[B any](v verbs, fn vmVerbFunc[B]) verbFunc {
 }
 
 // deleteByID makes del a verb on {id}; byID refuses a ref that is not a full ID.
-func deleteByID[T any](v verbs, byID func(ctx context.Context, conf *config.Config, id string) (T, error), del func(ctx context.Context, conf *config.Config, refs []string) ([]string, error)) verbFunc {
+func (v verbs) deleteByID[T any](byID func(ctx context.Context, conf *config.Config, id string) (T, error), del func(ctx context.Context, conf *config.Config, refs []string) ([]string, error)) verbFunc {
 	return func(ctx context.Context, r *http.Request) (any, error) {
 		if err := decode(r, &struct{}{}); err != nil {
 			return nil, err
@@ -102,6 +87,21 @@ func deleteByID[T any](v verbs, byID func(ctx context.Context, conf *config.Conf
 		}
 		_, err := del(ctx, v.conf, []string{id})
 		return nil, err
+	}
+}
+
+func readVerb(fn verbFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		out, err := fn(r.Context(), r)
+		respond(w, http.StatusOK, out, err)
+	}
+}
+
+// writeVerb runs fn on a context that neither the client's disconnect nor the daemon's shutdown cancels, so a client that leaves sets off no rollback.
+func writeVerb(status int, fn verbFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		out, err := fn(context.WithoutCancel(r.Context()), r)
+		respond(w, status, out, err)
 	}
 }
 
