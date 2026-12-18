@@ -56,6 +56,10 @@ type verbFunc func(ctx context.Context, r *http.Request) (any, error)
 
 type vmVerbFunc[B any] func(ctx context.Context, r *http.Request, id string, body B) (any, error)
 
+type byIDFunc[T any] func(ctx context.Context, conf *config.Config, id string) (T, error)
+
+type removeFunc func(ctx context.Context, conf *config.Config, refs []string) ([]string, error)
+
 type verbs struct {
 	conf *config.Config
 }
@@ -76,7 +80,7 @@ func (v verbs) onVM[B any](fn vmVerbFunc[B]) verbFunc {
 }
 
 // deleteByID makes del a verb on {id}; byID refuses a ref that is not a full ID.
-func (v verbs) deleteByID[T any](byID func(ctx context.Context, conf *config.Config, id string) (T, error), del func(ctx context.Context, conf *config.Config, refs []string) ([]string, error)) verbFunc {
+func (v verbs) deleteByID[T any](byID byIDFunc[T], del removeFunc) verbFunc {
 	return func(ctx context.Context, r *http.Request) (any, error) {
 		if err := decode(r, &struct{}{}); err != nil {
 			return nil, err

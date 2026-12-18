@@ -20,6 +20,8 @@ type snapshotsResponse struct {
 	Snapshots []*types.Snapshot `json:"snapshots"`
 }
 
+type captureFunc func(ctx context.Context, conf *config.Config, vmRef, name, description string) (string, error)
+
 func (v verbs) listSnapshots(ctx context.Context, r *http.Request) (any, error) {
 	vmRef, name := r.URL.Query().Get("vm"), r.URL.Query().Get("name")
 	if vmRef != "" {
@@ -57,7 +59,7 @@ func (v verbs) cloneVM(ctx context.Context, r *http.Request) (any, error) {
 	return api.CloneVM(ctx, v.conf, req)
 }
 
-func (v verbs) capture(fn func(ctx context.Context, conf *config.Config, vmRef, name, description string) (string, error)) vmVerbFunc[snapshotBody] {
+func (v verbs) capture(fn captureFunc) vmVerbFunc[snapshotBody] {
 	return func(ctx context.Context, _ *http.Request, id string, body snapshotBody) (any, error) {
 		if body.Name == "" {
 			return nil, utils.Invalidf("name is required")
