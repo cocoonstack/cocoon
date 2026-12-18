@@ -179,8 +179,8 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 	return owner, storageConfigs, bootCfg, nil
 }
 
-// ensureImage pulls the digest-pinned base if missing; only warns so VerifyBaseFiles surfaces the real error for imported images.
-func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig) {
+// ensureImage pulls the digest-pinned base if it or its blobs are missing; only warns so VerifyBaseFiles surfaces the real error for imported images.
+func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *types.VMConfig, haveBlobs bool) {
 	logger := log.WithFunc("api.ensureImage")
 
 	lookupRef := cmp.Or(vmCfg.ImageDigest, vmCfg.Image)
@@ -193,7 +193,7 @@ func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *typ
 		if inspectErr != nil {
 			logger.Warnf(ctx, "inspect image %s: %v — will attempt pull", lookupRef, inspectErr)
 		}
-		if img != nil {
+		if img != nil && haveBlobs {
 			return
 		}
 		// Pull by digest when available — the tag may point at a different manifest than at snapshot time.
@@ -202,7 +202,7 @@ func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *typ
 			logger.Warnf(ctx, "skipping auto-pull of %s: %v — pre-pull manually if missing", pullRef, shapeErr)
 			return
 		}
-		logger.Infof(ctx, "base image not found locally, pulling %s ...", pullRef)
+		logger.Infof(ctx, "base image or its blobs not found locally, pulling %s ...", pullRef)
 		// Pinned digest with no local hit: force past cloudimg's URL-keyed cache.
 		needForce := vmCfg.ImageDigest != ""
 		if pullErr := b.Pull(ctx, pullRef, needForce, progress.Nop); pullErr != nil {
