@@ -32,13 +32,12 @@ type NIC struct {
 	MAC   string `json:"mac"`
 }
 
-// Result reports the before/after count, NICs touched, and non-fatal Warnings.
+// Result reports the before/after count and the NICs touched.
 type Result struct {
-	Before   int      `json:"before"`
-	After    int      `json:"after"`
-	Added    []NIC    `json:"added,omitempty"`
-	Removed  []NIC    `json:"removed,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	Before  int   `json:"before"`
+	After   int   `json:"after"`
+	Added   []NIC `json:"added,omitempty"`
+	Removed []NIC `json:"removed,omitempty"`
 }
 
 // Plumbing is the host-side network ops NetResize delegates to; network.Network satisfies it.

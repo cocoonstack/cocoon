@@ -135,18 +135,12 @@ func (b *Backend) netResizeRemove(ctx context.Context, vmID string, rec *VMRecor
 		} else if err := dev.RemoveNIC(ctx, devID); err != nil {
 			return res, fmt.Errorf("remove nic %d (%s): %w", i, devID, err)
 		}
-		plumbingErr := plumbing.Remove(ctx, vmID, i)
+		if err := plumbing.Remove(ctx, vmID, i); err != nil {
+			return res, fmt.Errorf("remove nic %d host plumbing (device removed, record kept; rerun vm net): %w", i, err)
+		}
 		if err := b.truncateNetworkConfigs(ctx, vmID, i); err != nil {
-			if plumbingErr != nil {
-				logger.Warnf(ctx, "host plumbing leak for vm %s nic %d (%s): %v", vmID, i, devID, plumbingErr)
-			}
 			logger.Errorf(ctx, err, "persistence diverged from the VMM for vm %s nic %d (%s): live device removed, cocoon record retained", vmID, i, devID)
 			return res, fmt.Errorf("persist remove nic %d: %w", i, err)
-		}
-		if plumbingErr != nil {
-			msg := fmt.Sprintf("nic %d (%s) host plumbing leaked, cocoon vm rm or gc will reclaim: %v", i, devID, plumbingErr)
-			logger.Warn(ctx, msg)
-			res.Warnings = append(res.Warnings, msg)
 		}
 		res.Removed = append(res.Removed, netresize.NIC{Index: i, TAP: nc.TAP, MAC: nc.MAC})
 		res.After = i

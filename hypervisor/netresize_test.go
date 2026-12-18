@@ -97,6 +97,28 @@ func TestNetResizeRemoveResumesWithoutLiveDevice(t *testing.T) {
 	}
 }
 
+func TestNetResizeRemoveKeepsTheSlotWhenHostPlumbingFails(t *testing.T) {
+	b := newNetTestBackend(t)
+	ctx := t.Context()
+	seedNetVM(t, b, "vm8", &types.NetworkConfig{TAP: "tap-vm8-0"}, &types.NetworkConfig{TAP: "tap-vm8-1"}, &types.NetworkConfig{TAP: "tap-vm8-2"})
+	dev := &fakeNICDevices{live: []LiveNIC{{ID: "_net0", Index: 0}, {ID: "_net1", Index: 1}, {ID: "_net2", Index: 2}}}
+	plumbing := &stubPlumbing{removeErr: errors.New("cni del failed")}
+	if _, err := b.NetResizeWith(ctx, "vm8", recordOf(t, b, "vm8"), dev, plumbing, 1); err == nil {
+		t.Fatal("NetResizeWith = nil, want the host plumbing error")
+	}
+	if n := len(recordOf(t, b, "vm8").NetworkConfigs); n != 3 {
+		t.Fatalf("record carries %d NICs, want 3 so the retry finds the slot", n)
+	}
+	dev.live, plumbing.removeErr = dev.live[:2], nil
+	res, err := b.NetResizeWith(ctx, "vm8", recordOf(t, b, "vm8"), dev, plumbing, 1)
+	if err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if n := len(recordOf(t, b, "vm8").NetworkConfigs); res.After != 1 || n != 1 || !slices.Equal(plumbing.removed, []int{2, 2, 1}) {
+		t.Fatalf("res=%+v record=%d plumbing=%v, want the retry to finish slot 2 then remove slot 1", res, n, plumbing.removed)
+	}
+}
+
 func TestNetResizeWithShrinksBootNICs(t *testing.T) {
 	b := newNetTestBackend(t)
 	ctx := t.Context()
@@ -235,6 +257,7 @@ type stubPlumbing struct {
 	macs           []string
 	removed        []int
 	queues         []int
+	removeErr      error
 }
 
 func (p *stubPlumbing) Add(_ context.Context, vmID string, vmCfg *types.VMConfig, specs ...network.AddSpec) ([]*types.NetworkConfig, error) {
@@ -253,7 +276,7 @@ func (p *stubPlumbing) Add(_ context.Context, vmID string, vmCfg *types.VMConfig
 
 func (p *stubPlumbing) Remove(_ context.Context, _ string, index int) error {
 	p.removed = append(p.removed, index)
-	return nil
+	return p.removeErr
 }
 
 func newNetTestBackend(t *testing.T) *Backend {

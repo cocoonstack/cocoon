@@ -12,12 +12,8 @@ func (h Handler) NetResize(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 	res, err := api.NetResizeVM(ctx, conf, args[0], cliutil.FlagInt(cmd, "nics"))
 	return outputOrLog(cmd, res, err, func() {
-		logger := log.WithFunc("cmd.vm.net")
-		logger.Infof(ctx, "resized %s: before=%d after=%d added=%d removed=%d",
+		log.WithFunc("cmd.vm.net").Infof(ctx, "resized %s: before=%d after=%d added=%d removed=%d",
 			args[0], res.Before, res.After, len(res.Added), len(res.Removed))
-		for _, w := range res.Warnings {
-			logger.Warnf(ctx, "%s: %s", args[0], w)
-		}
 		printGuestHints(res.Hints)
 	})
 }
