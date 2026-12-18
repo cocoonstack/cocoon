@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/cocoonstack/cocoon/meta"
@@ -12,14 +13,36 @@ import (
 
 func TestRecoverRetriesAnAddThatFinishedAnInterruptedTeardown(t *testing.T) {
 	fake := &recoverNetwork{addErrs: []error{fmt.Errorf("teardown interrupted, retry: %w", meta.ErrConflict)}}
-	n := &netProviders{cni: fake, bridge: map[string]network.Network{}}
 	vm := &types.VM{ID: "vm1", NetworkConfigs: []*types.NetworkConfig{{TAP: "tap0", MAC: "02:00:00:00:00:01"}}}
 
-	if err := n.Recover(t.Context(), vm); err != nil {
+	if err := recoverOn(t.Context(), fake, vm); err != nil {
 		t.Fatalf("Recover = %v, want the start to converge in one attempt", err)
 	}
 	if fake.adds != 2 {
 		t.Fatalf("Add calls = %d, want a second Add after the one that finished the teardown", fake.adds)
+	}
+}
+
+func TestForVMReadsTheConflistsOfEachCall(t *testing.T) {
+	conf := testConf(t)
+	conf.CNIConfDir = filepath.Join(conf.RootDir, "net.d")
+	vm := &types.VM{ID: "vm1"}
+
+	before, err := networkSeam(conf).ForVM(vm)
+	if err != nil {
+		t.Fatalf("ForVM: %v", err)
+	}
+	if _, err := before.Add(t.Context(), vm.ID, &types.VMConfig{}); err == nil {
+		t.Fatal("Add with no conflist = nil, want network provider not configured")
+	}
+	writeFile(t, filepath.Join(conf.CNIConfDir, "10-net.conflist"), `{"cniVersion":"1.0.0","name":"net","plugins":[{"type":"bridge"}]}`)
+
+	after, err := networkSeam(conf).ForVM(vm)
+	if err != nil {
+		t.Fatalf("ForVM: %v", err)
+	}
+	if _, err := after.Add(t.Context(), vm.ID, &types.VMConfig{}); err != nil {
+		t.Fatalf("Add after the conflist appeared = %v, want the provider built from the current conflists", err)
 	}
 }
 

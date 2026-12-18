@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/projecteru2/core/log"
@@ -20,48 +19,27 @@ import (
 
 const rollbackTimeout = 30 * time.Second
 
-var (
-	netOnce sync.Once
-	netSeam *netProviders
-)
-
 var _ hypervisor.VMNetwork = (*netProviders)(nil)
 
-// netProviders resolves and caches the network provider each VM's record names.
+// netProviders resolves the network provider each VM's record names on every call, so a long-lived daemon sees the current conflists and bridges.
 type netProviders struct {
 	conf *config.Config
-
-	mu     sync.Mutex
-	cni    network.Network
-	bridge map[string]network.Network
 }
 
-// networkSeam returns the process-wide seam, so both backends share one provider cache.
 func networkSeam(conf *config.Config) *netProviders {
-	netOnce.Do(func() { netSeam = &netProviders{conf: conf, bridge: map[string]network.Network{}} })
-	return netSeam
+	return &netProviders{conf: conf}
 }
 
 // ForVM picks the provider from the VM's persisted network state.
 func (n *netProviders) ForVM(vm *types.VM) (network.Network, error) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
 	if vm.ResolvedNetBackend() != types.BackendBridge {
-		return n.cniLocked()
+		return initCNI(n.conf)
 	}
 	dev := vm.ResolvedNetBridgeDev()
 	if dev == "" {
 		return nil, fmt.Errorf("bridge backend but no bridge device persisted")
 	}
-	if cached, ok := n.bridge[dev]; ok {
-		return cached, nil
-	}
-	p, err := initBridge(n.conf, dev)
-	if err != nil {
-		return nil, err
-	}
-	n.bridge[dev] = p
-	return p, nil
+	return initBridge(n.conf, dev)
 }
 
 // Recover fails the launch on error: half-built networking strands the guest.
@@ -74,22 +52,7 @@ func (n *netProviders) Recover(ctx context.Context, vm *types.VM) error {
 	if err != nil {
 		return err
 	}
-	verifyErr := p.Verify(ctx, vm.ID, vm.NetworkConfigs)
-	if verifyErr == nil {
-		return p.Unquiesce(ctx, vm.ID)
-	}
-	log.WithFunc("api.Recover").Warnf(ctx, "network incomplete for VM %s, recovering: %v", vm.ID, verifyErr)
-	if _, prepErr := p.Prepare(ctx, vm.ID, &vm.Config); prepErr != nil {
-		return fmt.Errorf("prepare netns: %w", prepErr)
-	}
-	if len(vm.NetworkConfigs) == 0 {
-		return nil
-	}
-	_, err = p.Add(ctx, vm.ID, &vm.Config, network.AddRecover(vm.NetworkConfigs)...)
-	if errors.Is(err, meta.ErrConflict) {
-		_, err = p.Add(ctx, vm.ID, &vm.Config, network.AddRecover(vm.NetworkConfigs)...)
-	}
-	return err
+	return recoverOn(ctx, p, vm)
 }
 
 func (n *netProviders) Quiesce(ctx context.Context, vm *types.VM) error {
@@ -103,28 +66,30 @@ func (n *netProviders) Quiesce(ctx context.Context, vm *types.VM) error {
 // Cleanup leaves the tombstone on a partial CNI failure for retry or GC to resume.
 func (n *netProviders) Cleanup(ctx context.Context, vmID string) error {
 	bridgenet.CleanupTAPs(n.conf.BridgeTAPPrefix(), []string{vmID})
-	p, err := n.cniOnly()
+	p, err := initCNI(n.conf)
 	if err != nil {
 		return err
 	}
 	return p.Delete(ctx, vmID)
 }
 
-func (n *netProviders) cniOnly() (network.Network, error) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.cniLocked()
-}
-
-func (n *netProviders) cniLocked() (network.Network, error) {
-	if n.cni == nil {
-		p, err := initCNI(n.conf)
-		if err != nil {
-			return nil, err
-		}
-		n.cni = p
+func recoverOn(ctx context.Context, p network.Network, vm *types.VM) error {
+	verifyErr := p.Verify(ctx, vm.ID, vm.NetworkConfigs)
+	if verifyErr == nil {
+		return p.Unquiesce(ctx, vm.ID)
 	}
-	return n.cni, nil
+	log.WithFunc("api.Recover").Warnf(ctx, "network incomplete for VM %s, recovering: %v", vm.ID, verifyErr)
+	if _, prepErr := p.Prepare(ctx, vm.ID, &vm.Config); prepErr != nil {
+		return fmt.Errorf("prepare netns: %w", prepErr)
+	}
+	if len(vm.NetworkConfigs) == 0 {
+		return nil
+	}
+	_, err := p.Add(ctx, vm.ID, &vm.Config, network.AddRecover(vm.NetworkConfigs)...)
+	if errors.Is(err, meta.ErrConflict) {
+		_, err = p.Add(ctx, vm.ID, &vm.Config, network.AddRecover(vm.NetworkConfigs)...)
+	}
+	return err
 }
 
 func validateNetworkChoice(netName, bridge string) error {
