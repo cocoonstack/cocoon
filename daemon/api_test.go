@@ -166,6 +166,12 @@ func TestRoutesOverAStore(t *testing.T) {
 	if err := hypers[0].PrereserveVM(t.Context(), id, &types.VMConfig{Name: name}, nil); err != nil {
 		t.Fatal(err)
 	}
+	shared := utils.GenerateID()[:8]
+	for _, twin := range []string{shared + "a", shared + "b"} {
+		if err := hypers[0].PrereserveVM(t.Context(), twin, &types.VMConfig{Name: "vm-" + twin}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	store, err := api.MetaStore(storeConf)
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +185,11 @@ func TestRoutesOverAStore(t *testing.T) {
 	if _, err := snaps.Create(t.Context(), &types.SnapshotConfig{ID: snapID, Name: snapName}, bytes.NewReader(make([]byte, 1024))); err != nil {
 		t.Fatal(err)
 	}
+	for _, twin := range []string{shared + "a", shared + "b"} {
+		if _, err := snaps.Create(t.Context(), &types.SnapshotConfig{ID: twin, Name: "snap-" + twin}, bytes.NewReader(nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	noSnapshot := "snapshot " + snapName + ": snapshot not found"
 	d := &Daemon{conf: Config{Conf: storeConf, WriteAPI: true}, state: newCache()}
 	tests := []struct {
@@ -189,6 +200,8 @@ func TestRoutesOverAStore(t *testing.T) {
 		{"inspect by name", http.MethodGet, "/v1/vms/" + name, "", http.StatusOK, `"id":"` + id + `"`},
 		{"inspect by id", http.MethodGet, "/v1/vms/" + id, "", http.StatusOK, `"name":"` + name + `"`},
 		{"an id prefix is not a ref", http.MethodGet, "/v1/vms/" + id[:8], "", http.StatusNotFound, "vm not found"},
+		{"an id prefix of two VMs", http.MethodGet, "/v1/vms/" + shared, "", http.StatusNotFound, "vm not found"},
+		{"an id prefix of two snapshots", http.MethodGet, "/v1/snapshots/" + shared, "", http.StatusNotFound, "snapshot not found"},
 		{"full list", http.MethodGet, "/v1/vms?view=full", "", http.StatusOK, `{"vms":[{`},
 		{"unknown view", http.MethodGet, "/v1/vms?view=all", "", http.StatusBadRequest, "view must be full"},
 		{"start a creating VM", http.MethodPost, "/v1/vms/" + name + "/start", "", http.StatusConflict, ""},

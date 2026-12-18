@@ -20,12 +20,13 @@ const (
 )
 
 var (
-	ErrNotFound = errors.New("record not found")
-	ErrConflict = errors.New("record conflict")
-	ErrBusy     = errors.New("store busy")
-	ErrCorrupt  = errors.New("store corrupt")
-	ErrNoSpace  = errors.New("no space left on store")
-	ErrIO       = errors.New("store io error")
+	ErrNotFound  = errors.New("record not found")
+	ErrConflict  = errors.New("record conflict")
+	ErrAmbiguous = errors.New("ambiguous ref")
+	ErrBusy      = errors.New("store busy")
+	ErrCorrupt   = errors.New("store corrupt")
+	ErrNoSpace   = errors.New("no space left on store")
+	ErrIO        = errors.New("store io error")
 	// ErrDurabilityContract reports a durable-default write inside a CommitRelaxed transaction.
 	ErrDurabilityContract = errors.New("durable-default write in relaxed transaction")
 	// ErrScope reports access to a namespace the transaction did not declare.

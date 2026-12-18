@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/extend/vfio"
 	"github.com/cocoonstack/cocoon/hypervisor"
+	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/types"
 )
 
@@ -33,11 +35,11 @@ type VMView struct {
 // ResolveVMID returns the ID of the VM that ref names by full ID or exact name; an ID prefix names none.
 func ResolveVMID(ctx context.Context, conf *config.Config, ref string) (string, error) {
 	_, vm, err := findVM(ctx, conf, ref)
+	if errors.Is(err, meta.ErrAmbiguous) || err == nil && vm.ID != ref && vm.Config.Name != ref {
+		return "", fmt.Errorf("vm %s: %w", ref, hypervisor.ErrNotFound)
+	}
 	if err != nil {
 		return "", err
-	}
-	if vm.ID != ref && vm.Config.Name != ref {
-		return "", fmt.Errorf("vm %s: %w", ref, hypervisor.ErrNotFound)
 	}
 	return vm.ID, nil
 }

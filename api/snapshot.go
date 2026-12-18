@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
+	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
@@ -38,7 +40,7 @@ func InspectSnapshot(ctx context.Context, conf *config.Config, ref string) (*typ
 // SnapshotByID returns the snapshot whose full ID is id; a name or an ID prefix names none.
 func SnapshotByID(ctx context.Context, conf *config.Config, id string) (*types.Snapshot, error) {
 	snap, err := inspectSnapshot(ctx, conf, id, "snapshot "+id)
-	if err == nil && snap.ID != id {
+	if errors.Is(err, meta.ErrAmbiguous) || err == nil && snap.ID != id {
 		return nil, fmt.Errorf("snapshot %s: %w", id, snapshot.ErrNotFound)
 	}
 	return snap, err
