@@ -174,7 +174,6 @@ func downloadSerial(ctx context.Context, client Doer, url string, dst *os.File, 
 	return streamBody(resp, dst, tracker)
 }
 
-// statusError marks a 404 with images.ErrNotFound: the URL names no image.
 func statusError(url string, resp *http.Response) error {
 	err := fmt.Errorf("http get %s: status %s", url, resp.Status)
 	if resp.StatusCode == http.StatusNotFound {

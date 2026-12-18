@@ -127,7 +127,6 @@ func TestCloneRequestFromFlagsKeepsTheSnapshotsValuesByDefault(t *testing.T) {
 	}
 }
 
-// jsonFields lists the JSON member names of a request type, its embedded structs inlined.
 func jsonFields(typ reflect.Type) []string {
 	var names []string
 	for f := range typ.Fields() {

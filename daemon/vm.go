@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -39,6 +40,10 @@ type netBody struct {
 	NICs *int `json:"nics"`
 }
 
+type vmViewsResponse struct {
+	VMs []api.VMView `json:"vms"`
+}
+
 func (v verbs) listVMs(ctx context.Context, r *http.Request) (any, error) {
 	if view := r.URL.Query().Get("view"); view != "full" {
 		return nil, utils.Invalidf("view must be full or absent, got %q", view)
@@ -51,9 +56,7 @@ func (v verbs) listVMs(ctx context.Context, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return struct {
-		VMs []api.VMView `json:"vms"`
-	}{api.VMViews(vms)}, nil
+	return vmViewsResponse{VMs: api.VMViews(vms)}, nil
 }
 
 func (v verbs) inspectVM(ctx context.Context, _ *http.Request, id string, _ struct{}) (any, error) {
@@ -75,14 +78,11 @@ func (v verbs) createVM(ctx context.Context, r *http.Request) (any, error) {
 }
 
 func (v verbs) deleteVM(ctx context.Context, r *http.Request, id string, _ struct{}) (any, error) {
-	var force bool
-	if q := r.URL.Query().Get("force"); q != "" {
-		var err error
-		if force, err = strconv.ParseBool(q); err != nil {
-			return nil, utils.Invalidf("query force: %w", err)
-		}
+	force, err := strconv.ParseBool(cmp.Or(r.URL.Query().Get("force"), "false"))
+	if err != nil {
+		return nil, utils.Invalidf("query force: %w", err)
 	}
-	_, err := api.DeleteVMs(ctx, v.conf, []string{id}, force)
+	_, err = api.DeleteVMs(ctx, v.conf, []string{id}, force)
 	return nil, err
 }
 

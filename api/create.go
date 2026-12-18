@@ -44,7 +44,7 @@ type CreateRequest struct {
 	DataDisks    []types.DataDiskSpec `json:"data_disks"`
 }
 
-// DefaultCreateRequest is the request a caller starts from to give each field it leaves out the CLI's default; CreateVM fills in none.
+// DefaultCreateRequest holds the CLI's defaults; CreateVM fills in none.
 func DefaultCreateRequest() CreateRequest {
 	return CreateRequest{CPU: 2, Memory: 1 << 30, Storage: 10 << 30, NICs: 1, User: "root", Password: "cocoon"}
 }

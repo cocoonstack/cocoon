@@ -57,8 +57,7 @@ func (v verbs) cloneVM(ctx context.Context, r *http.Request) (any, error) {
 	return api.CloneVM(ctx, v.conf, req)
 }
 
-// capture makes snapshot save or hibernate a verb on {vm} that answers with the saved snapshot.
-func (v verbs) capture(fn func(ctx context.Context, conf *config.Config, vmRef, name, description string) (string, error)) func(context.Context, *http.Request, string, snapshotBody) (any, error) {
+func (v verbs) capture(fn func(ctx context.Context, conf *config.Config, vmRef, name, description string) (string, error)) vmVerbFunc[snapshotBody] {
 	return func(ctx context.Context, _ *http.Request, id string, body snapshotBody) (any, error) {
 		if body.Name == "" {
 			return nil, utils.Invalidf("name is required")

@@ -29,7 +29,7 @@ const (
 	busyRetryAfter = "1"
 )
 
-// errorStatuses maps a sentinel in a verb's error chain to the status a client branches on; the first row that matches wins.
+// errorStatuses maps a sentinel in a verb's error chain to the status a client branches on: the first matching row wins.
 var errorStatuses = []struct {
 	status int
 	errs   []error
@@ -54,7 +54,8 @@ type errorResponse struct {
 // verbFunc runs one verb for a request and returns its response body, nil for none.
 type verbFunc func(ctx context.Context, r *http.Request) (any, error)
 
-// verbs runs the CLI's verbs for the API; it holds nothing of the supervision.
+type vmVerbFunc[B any] func(ctx context.Context, r *http.Request, id string, body B) (any, error)
+
 type verbs struct {
 	conf *config.Config
 }
@@ -75,7 +76,7 @@ func writeVerb(status int, fn verbFunc) http.HandlerFunc {
 }
 
 // onVM makes fn a verb on {vm}: it decodes the body into B and passes the VM's full ID, refusing a ref that is only an ID prefix.
-func onVM[B any](v verbs, fn func(ctx context.Context, r *http.Request, id string, body B) (any, error)) verbFunc {
+func onVM[B any](v verbs, fn vmVerbFunc[B]) verbFunc {
 	return func(ctx context.Context, r *http.Request) (any, error) {
 		var body B
 		if err := decode(r, &body); err != nil {
