@@ -47,7 +47,6 @@ func runErofsConversion(ctx context.Context, src io.Reader, scanDir, namePrefix,
 		"--aufs",
 		fmt.Sprintf("-z%s", erofsCompression),
 		fmt.Sprintf("-C%d", erofsBlockSize),
-		// --mkfs-time limits -T0 to the superblock; without it every inode gets time 0.
 		"-T0",
 		"--mkfs-time",
 		"-U", uuid,
