@@ -45,6 +45,7 @@ RestartSec=1
 KillSignal=SIGTERM
 KillMode=mixed
 TimeoutStopSec=90
+UMask=0022
 
 [Install]
 WantedBy=multi-user.target
@@ -54,6 +55,12 @@ Shutdown is clean: VMs keep running, and the next start re-adopts them. On
 SIGTERM the daemon waits up to `--shutdown-timeout` (60s) for the API requests in
 flight. A unit needs `KillMode=mixed`, so that the signal does not also reach the
 tools those requests run, and a `TimeoutStopSec` above that wait.
+
+With `--write-api` the daemon launches VMMs and the `vm reseed` child, and they
+inherit its environment, working directory and umask, as a VMM the CLI launches
+inherits those of the shell. Cocoon sets none of them: the unit does.
+`UMask=0022` gives the files a VMM creates, such as its API socket, console log
+and snapshot files, the permissions a root shell gives them.
 
 ### Metering ledger
 
