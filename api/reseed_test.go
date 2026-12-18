@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cocoonstack/cocoon-agent/agent"
@@ -32,6 +34,22 @@ func TestSignalReseedSkipsNoVsock(t *testing.T) {
 	if signalReseed(t.Context(), vm, true) {
 		t.Error("attempted reseed with no vsock, want skip")
 	}
+}
+
+func TestSignalReseedHasItsOwnLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		saved := dialVsock
+		t.Cleanup(func() { dialVsock = saved })
+		dialVsock = func(ctx context.Context, _ string, _ uint32) (io.ReadWriteCloser, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		start := time.Now()
+		signalReseed(t.Context(), &types.VM{ID: "vm1", VsockSocket: "vsock.sock"}, true)
+		if took := time.Since(start); took != 16*time.Second {
+			t.Fatalf("signalReseed returned after %v, want 16s", took)
+		}
+	})
 }
 
 func TestReseedVMNoVsock(t *testing.T) {
@@ -87,6 +105,70 @@ func TestReseedVMAgentRejectionNotRetried(t *testing.T) {
 	<-done
 	if n := accepts.Load(); n != 1 {
 		t.Errorf("agent accepted %d times; a live rejection must not be retried (want 1)", n)
+	}
+}
+
+func TestReseedVMWaitsForTheGuest(t *testing.T) {
+	const refusalDelay = 10 * time.Millisecond
+	tests := []struct {
+		name        string
+		listenAfter time.Duration
+		acceptAfter time.Duration
+		replyAfter  time.Duration
+		cancelAfter time.Duration
+		wantErr     string
+		wantAfter   time.Duration
+	}{
+		{name: "late reply", replyAfter: 2 * time.Minute, wantErr: "<nil>", wantAfter: 2 * time.Minute},
+		{name: "late handshake", acceptAfter: 50 * time.Second, wantErr: "<nil>", wantAfter: 50 * time.Second},
+		{name: "late listener", listenAfter: 50 * time.Second, wantErr: "<nil>", wantAfter: 25 * (reseedRetryDelay + refusalDelay)},
+		{name: "no listener", listenAfter: time.Hour, wantErr: "reseed: dial agent: EOF", wantAfter: time.Minute},
+		{name: "canceled while redialling", listenAfter: time.Hour, cancelAfter: 3 * time.Second, wantErr: "reseed: dial agent: EOF", wantAfter: 3 * time.Second},
+		{name: "no handshake", acceptAfter: time.Hour, wantErr: "reseed: dial agent: context deadline exceeded", wantAfter: time.Minute},
+		{name: "no reply", replyAfter: time.Hour, wantErr: "reseed: context deadline exceeded", wantAfter: 5 * time.Minute},
+		{name: "no reply after a late handshake", acceptAfter: 50 * time.Second, replyAfter: time.Hour, wantErr: "reseed: context deadline exceeded", wantAfter: 5 * time.Minute},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				saved := dialVsock
+				t.Cleanup(func() { dialVsock = saved })
+				dialVsock = func(ctx context.Context, _ string, _ uint32) (io.ReadWriteCloser, error) {
+					if time.Since(start) < tt.listenAfter {
+						time.Sleep(refusalDelay)
+						return nil, io.EOF
+					}
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-time.After(tt.acceptAfter):
+					}
+					host, guest := net.Pipe()
+					go func() {
+						defer func() { _ = guest.Close() }()
+						br := bufio.NewReader(guest)
+						_, _ = br.ReadString('\n')
+						reply := time.AfterFunc(tt.replyAfter, func() {
+							_ = agent.NewEncoder(guest).Encode(agent.Message{Type: agent.MsgExit})
+						})
+						defer reply.Stop()
+						_, _ = br.ReadString('\n')
+					}()
+					return host, nil
+				}
+				ctx := t.Context()
+				if tt.cancelAfter > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithCancel(ctx)
+					time.AfterFunc(tt.cancelAfter, cancel)
+				}
+				err := ReseedVM(ctx, &types.VM{ID: "vm1", VsockSocket: "vsock.sock"}, false)
+				if got := time.Since(start); fmt.Sprint(err) != tt.wantErr || got != tt.wantAfter {
+					t.Fatalf("ReseedVM = %v after %v, want %s after %v", err, got, tt.wantErr, tt.wantAfter)
+				}
+			})
+		})
 	}
 }
 
