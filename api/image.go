@@ -174,12 +174,14 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 	var storageConfigs []*types.StorageConfig
 	var bootCfg *types.BootConfig
 	var backendErrs []string
-	notFound := true
+	var failures []error
 	for _, b := range backends {
 		confs, boot, err := b.Config(ctx, vmCfg)
 		if err != nil {
 			backendErrs = append(backendErrs, fmt.Sprintf("%s: %v", b.Type(), err))
-			notFound = notFound && errors.Is(err, imagebackend.ErrNotFound)
+			if !errors.Is(err, imagebackend.ErrNotFound) {
+				failures = append(failures, err)
+			}
 			continue
 		}
 		if owner != nil {
@@ -191,11 +193,8 @@ func resolveImage(ctx context.Context, backends []imagebackend.Images, vmCfg *ty
 		bootCfg = boot
 	}
 	if owner == nil {
-		err := fmt.Errorf("image %q not resolved: %s", vmCfg.Image, strings.Join(backendErrs, "; "))
-		if notFound {
-			err = utils.WithKind(imagebackend.ErrNotFound, err)
-		}
-		return nil, nil, nil, err
+		kind := cmp.Or(errors.Join(failures...), imagebackend.ErrNotFound)
+		return nil, nil, nil, utils.WithKind(kind, fmt.Errorf("image %q not resolved: %s", vmCfg.Image, strings.Join(backendErrs, "; ")))
 	}
 	return owner, storageConfigs, bootCfg, nil
 }

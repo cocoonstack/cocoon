@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
 	imagebackend "github.com/cocoonstack/cocoon/images"
+	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/progress"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
@@ -44,6 +46,7 @@ func TestResolveImageMarksAnImageNoBackendHolds(t *testing.T) {
 	}{
 		{"every backend misses it", missing, true, `image "ghost" not resolved: oci: no ghost; cloudimg: no ghost`},
 		{"one backend fails otherwise", errors.New("blob invalid"), false, `image "ghost" not resolved: oci: no ghost; cloudimg: blob invalid`},
+		{"one backend finds the store busy", fmt.Errorf("read index: %w", meta.ErrBusy), false, `image "ghost" not resolved: oci: no ghost; cloudimg: read index: store busy`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,6 +54,9 @@ func TestResolveImageMarksAnImageNoBackendHolds(t *testing.T) {
 			_, _, _, err := resolveImage(t.Context(), backends, &types.VMConfig{Image: "ghost"})
 			if errors.Is(err, imagebackend.ErrNotFound) != tt.wantIs || err.Error() != tt.want {
 				t.Fatalf("resolveImage = %v, want ErrNotFound %v with %q", err, tt.wantIs, tt.want)
+			}
+			if !tt.wantIs && !errors.Is(err, tt.cloudimg) {
+				t.Errorf("resolveImage = %v, want %v in the chain", err, tt.cloudimg)
 			}
 		})
 	}
