@@ -92,6 +92,9 @@ func onVM[B any](v verbs, fn func(ctx context.Context, r *http.Request, id strin
 // deleteByID makes del a verb on {id}; byID refuses a ref that is not a full ID.
 func deleteByID[T any](v verbs, byID func(ctx context.Context, conf *config.Config, id string) (T, error), del func(ctx context.Context, conf *config.Config, refs []string) ([]string, error)) verbFunc {
 	return func(ctx context.Context, r *http.Request) (any, error) {
+		if err := decode(r, &struct{}{}); err != nil {
+			return nil, err
+		}
 		id := r.PathValue("id")
 		if _, err := byID(ctx, v.conf, id); err != nil {
 			return nil, err

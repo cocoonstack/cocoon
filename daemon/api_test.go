@@ -225,6 +225,8 @@ func TestRoutesOverAStore(t *testing.T) {
 		{"attach a snapshot disk with a name", http.MethodPost, "/v1/vms/" + name + "/disks", `{"from_snapshot":"` + snapID + `","name":"d"}`, http.StatusBadRequest, "from_snapshot takes no path"},
 		{"clone a snapshot by name", http.MethodPost, "/v1/snapshots/" + snapName + "/clone", `{"name":"x"}`, http.StatusNotFound, noSnapshot},
 		{"remove a snapshot by name", http.MethodDelete, "/v1/snapshots/" + snapName, "", http.StatusNotFound, noSnapshot},
+		{"remove a snapshot with a body", http.MethodDelete, "/v1/snapshots/" + snapID, `{"force":true}`, http.StatusBadRequest, "force"},
+		{"reconcile with a body", http.MethodPost, "/v1/vms/" + name + "/reconcile-stale-create", `{"force":true}`, http.StatusBadRequest, "force"},
 		{"inspect a snapshot by name", http.MethodGet, "/v1/snapshots/" + snapName, "", http.StatusNotFound, noSnapshot},
 		{"inspect a snapshot", http.MethodGet, "/v1/snapshots/" + snapID, "", http.StatusOK, `"name":"` + snapName + `"`},
 		{"snapshots by name", http.MethodGet, "/v1/snapshots?name=" + snapName, "", http.StatusOK, `{"snapshots":[{`},

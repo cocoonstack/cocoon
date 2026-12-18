@@ -119,6 +119,9 @@ func (v verbs) restoreVM(ctx context.Context, _ *http.Request, id string, req ap
 
 // reconcileStaleCreate answers a ref that names no VM, an ID prefix included, with outcome not-found, as the CLI does for an unknown VM.
 func (v verbs) reconcileStaleCreate(ctx context.Context, r *http.Request) (any, error) {
+	if err := decode(r, &struct{}{}); err != nil {
+		return nil, err
+	}
 	id, err := api.ResolveVMID(ctx, v.conf, r.PathValue("vm"))
 	if errors.Is(err, hypervisor.ErrNotFound) {
 		return api.StaleCreateResult{Outcome: hypervisor.StaleCreateNotFound}, nil
