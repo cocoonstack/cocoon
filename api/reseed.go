@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -45,22 +44,13 @@ func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
 	for {
 		conn, err := dialVsock(dialCtx, vm.VsockSocket, hypervisor.VsockAgentPort)
 		if err == nil {
-			err = client.Reseed(ctx, conn, entropy, regenMachineID)
-			conn.Close() //nolint:errcheck,gosec
-			if err != nil {
+			if err = client.Reseed(ctx, conn, entropy, regenMachineID); err != nil {
 				return fmt.Errorf("reseed: %w", err)
 			}
 			return nil
 		}
-		// A removed or closed socket means the VMM is gone, so no later dial reaches this guest.
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-			return fmt.Errorf("reseed: dial agent: %w", err)
-		}
 		select {
 		case <-dialCtx.Done():
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return ctxErr
-			}
 			return fmt.Errorf("reseed: dial agent: %w", err)
 		case <-time.After(reseedRetryDelay):
 		}
@@ -120,7 +110,6 @@ func signalReseed(ctx context.Context, vm *types.VM, regenMachineID bool) bool {
 		logger.Warnf(ctx, "skip reseed for %s: no vsock; this clone keeps the snapshot's CRNG state — recreate the VM to enable the agent", vm.ID)
 		return false
 	}
-	// The clone or restore waits for this reseed, so it gets a short limit of its own.
 	ctx, cancel := context.WithTimeout(ctx, reseedInlineTimeout)
 	defer cancel()
 	if err := ReseedVM(ctx, vm, regenMachineID); err != nil {
