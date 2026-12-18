@@ -85,39 +85,31 @@ func statusOnce(ctx context.Context, list api.VMListFunc, filters []string, form
 	if err != nil {
 		return err
 	}
-	vms = applyFilters(vms, filters)
-	sortVMs(vms)
-	return renderVMList(vms, format, scopeDir, reconcileVMStates(vms))
+	return renderVMList(api.VMViews(applyFilters(vms, filters)), format, scopeDir)
 }
 
-func renderVMList(vms []*types.VM, format, scopeDir string, stale map[string]bool) error {
+func renderVMList(views []api.VMView, format, scopeDir string) error {
 	if format == cliutil.FormatJSON {
-		items := make([]api.VMView, len(vms))
-		for i, vm := range vms {
-			items[i] = api.VMView{VM: vm, Stale: stale[vm.ID]}
-		}
-		return cliutil.OutputJSON(items)
+		return cliutil.OutputJSON(views)
 	}
-	if len(vms) == 0 {
+	if len(views) == 0 {
 		fmt.Println("No VMs found.")
 		return nil
 	}
-	return cliutil.OutputFormattedStr(format, vms, func(w *tabwriter.Writer) {
-		printVMTable(w, vms, scopeDir, stale)
+	return cliutil.OutputFormattedStr(format, views, func(w *tabwriter.Writer) {
+		printVMTable(w, views, scopeDir)
 	})
 }
 
 // Warn on list errors so a failed tick does not stop the loop.
-func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]*types.VM)) {
+func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]api.VMView)) {
 	poll := func() {
 		vms, err := list(ctx)
 		if err != nil {
 			log.WithFunc("cmd.vm.runLoop").Warnf(ctx, "list: %v", err)
 			return
 		}
-		vms = applyFilters(vms, filters)
-		sortVMs(vms)
-		fn(vms)
+		fn(api.VMViews(applyFilters(vms, filters)))
 	}
 	poll()
 	for {
@@ -133,15 +125,14 @@ func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh
 }
 
 func statusRefreshLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, isTTY bool, scopeDir string) {
-	runLoop(ctx, list, filters, watchCh, tick, func(vms []*types.VM) {
-		stale := reconcileVMStates(vms)
+	runLoop(ctx, list, filters, watchCh, tick, func(views []api.VMView) {
 		if isTTY {
 			fmt.Print("\033[H\033[2J")
 		}
 		now := time.Now()
 		fmt.Printf("Every %s — press Ctrl+C to quit (%s)\n\n",
 			now.Format(time.TimeOnly), now.Format(time.DateOnly))
-		_ = renderVMList(vms, cliutil.FormatTable, scopeDir, stale)
+		_ = renderVMList(views, cliutil.FormatTable, scopeDir)
 	})
 }
 
@@ -169,13 +160,10 @@ func statusEventDiffLoop(ctx context.Context, list api.VMListFunc, filters []str
 		vm   api.VMView
 	}
 	prev := map[string]entry{}
-	runLoop(ctx, list, filters, watchCh, tick, func(vms []*types.VM) {
-		curr := make(map[string]entry, len(vms))
-		for _, vm := range vms {
-			state, isStale := api.ReconcileState(vm)
-			vmCopy := *vm
-			vmCopy.State = state
-			curr[vm.ID] = entry{snap: takeSnapshot(vm, stateLabel(state, isStale)), vm: api.VMView{VM: &vmCopy, Stale: isStale}}
+	runLoop(ctx, list, filters, watchCh, tick, func(views []api.VMView) {
+		curr := make(map[string]entry, len(views))
+		for _, v := range views {
+			curr[v.ID] = entry{snap: takeSnapshot(v.VM, stateLabel(v.State, v.Stale)), vm: v}
 		}
 		for id, e := range curr {
 			old, existed := prev[id]
@@ -238,23 +226,12 @@ func matchesFilter(vm *types.VM, filters []string) bool {
 	})
 }
 
-func reconcileVMStates(vms []*types.VM) map[string]bool {
-	stale := make(map[string]bool, len(vms))
-	for _, vm := range vms {
-		vm.State, stale[vm.ID] = api.ReconcileState(vm)
-	}
-	return stale
-}
-
-func sortVMs(vms []*types.VM) {
-	slices.SortFunc(vms, func(a, b *types.VM) int { return a.CreatedAt.Compare(b.CreatedAt) })
-}
-
-func printVMTable(w *tabwriter.Writer, vms []*types.VM, scopeDir string, stale map[string]bool) {
+func printVMTable(w *tabwriter.Writer, views []api.VMView, scopeDir string) {
 	fmt.Fprintln(w, "ID\tNAME\tSTATE\tCPU\tMEMORY\tSTORAGE\tTHROTTLED\tIP\tIMAGE\tCREATED") //nolint:errcheck
-	for _, vm := range vms {
+	for _, v := range views {
+		vm := v.VM
 		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", //nolint:errcheck
-			vm.ID, vm.Config.Name, stateLabel(vm.State, stale[vm.ID]),
+			vm.ID, vm.Config.Name, stateLabel(vm.State, v.Stale),
 			vm.Config.CPU, cliutil.FormatSize(vm.Config.Memory),
 			cliutil.FormatSize(vm.Config.Storage),
 			vmThrottled(scopeDir, vm),

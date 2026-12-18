@@ -11,6 +11,8 @@ import (
 
 	"github.com/projecteru2/core/log"
 
+	"github.com/cocoonstack/cocoon/api"
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/lock/flock"
 	"github.com/cocoonstack/cocoon/meta"
@@ -20,6 +22,9 @@ import (
 const (
 	// DefaultReconcileInterval floors how often a full pass runs; meta events drive faster ones.
 	DefaultReconcileInterval = 5 * time.Second
+
+	// DefaultShutdownTimeout bounds how long a stopping daemon waits for the API requests in flight.
+	DefaultShutdownTimeout = 60 * time.Second
 
 	// wakeDebounce coalesces event bursts: the json engine's View holds a cross-process namespace lock, so unthrottled passes stall every concurrent CLI invocation.
 	wakeDebounce = 200 * time.Millisecond
@@ -34,14 +39,15 @@ type Supervisor = hypervisor.Supervisable
 
 // Config carries the daemon's runtime knobs and injected collaborators.
 type Config struct {
-	RootDir           string
+	Conf              *config.Config
 	ReconcileInterval time.Duration
 	// GCInterval enables the periodic GC run; zero (the default) leaves GC a CLI verb.
 	GCInterval time.Duration
-	GC         func(context.Context) error
-	// APIAddr is the read-only API's unix socket path; empty disables it.
-	APIAddr     string
-	APISockMode uint32
+	// APIAddr is the API's unix socket path; empty disables it.
+	APIAddr         string
+	APISockMode     uint32
+	WriteAPI        bool
+	ShutdownTimeout time.Duration
 }
 
 // Daemon supervises every configured backend from one process.
@@ -146,7 +152,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 }
 
 func (d *Daemon) lockInstance(ctx context.Context) (func(), error) {
-	path := LockPath(d.conf.RootDir)
+	path := LockPath(d.conf.Conf.RootDir)
 	if err := utils.EnsureDirs(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
@@ -173,7 +179,7 @@ func (d *Daemon) settle(ctx context.Context) bool {
 
 // gcTick returns the periodic-GC channel; with GC off (the default) the nil channel keeps the select arm inert.
 func (d *Daemon) gcTick() <-chan time.Time {
-	if d.conf.GCInterval <= 0 || d.conf.GC == nil {
+	if d.conf.GCInterval <= 0 {
 		return nil
 	}
 	return time.Tick(d.conf.GCInterval)
@@ -188,7 +194,7 @@ func (d *Daemon) runGC(ctx context.Context) {
 	}
 	go func() {
 		defer d.gcRunning.Store(false)
-		if err := d.conf.GC(ctx); err != nil {
+		if err := api.RunGC(ctx, d.conf.Conf); err != nil {
 			logger.Error(ctx, err, "gc run")
 		}
 	}()

@@ -127,6 +127,13 @@ func (n *netProviders) cniLocked() (network.Network, error) {
 	return n.cni, nil
 }
 
+func validateNetworkChoice(netName, bridge string) error {
+	if netName != "" && bridge != "" {
+		return utils.Invalidf("--network and --bridge are mutually exclusive")
+	}
+	return nil
+}
+
 func initNetwork(ctx context.Context, conf *config.Config, vmID string, nics int, vmCfg *types.VMConfig, bridgeDev string, useFC bool) (network.Network, types.NetSetup, error) {
 	var netProvider network.Network
 	var err error

@@ -37,6 +37,8 @@ func NewSocketHTTPClientWithTimeout(socketPath string, timeout time.Duration) *h
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
+			// A VMM caps its API connections; an idle one per client in a long-lived daemon exhausts them.
+			DisableKeepAlives: true,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
 				return d.DialContext(ctx, "unix", socketPath)

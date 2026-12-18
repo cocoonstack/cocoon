@@ -6,24 +6,18 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
-	"github.com/cocoonstack/cocoon/extend/netresize"
 )
-
-type netResult struct {
-	netresize.Result
-	Hints []string `json:"hints,omitempty"`
-}
 
 func (h Handler) NetResize(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
-	res, hints, err := api.NetResizeVM(ctx, conf, args[0], cliutil.FlagInt(cmd, "nics"))
-	return outputOrLog(cmd, netResult{Result: res, Hints: hints}, err, func() {
+	res, err := api.NetResizeVM(ctx, conf, args[0], cliutil.FlagInt(cmd, "nics"))
+	return outputOrLog(cmd, res, err, func() {
 		logger := log.WithFunc("cmd.vm.net")
 		logger.Infof(ctx, "resized %s: before=%d after=%d added=%d removed=%d",
 			args[0], res.Before, res.After, len(res.Added), len(res.Removed))
 		for _, w := range res.Warnings {
 			logger.Warnf(ctx, "%s: %s", args[0], w)
 		}
-		printGuestHints(hints)
+		printGuestHints(res.Hints)
 	})
 }

@@ -20,6 +20,20 @@ func TestResolveImageOwnerMarksAMissingImage(t *testing.T) {
 	}
 }
 
+func TestImageByIDTakesOnlyAFullID(t *testing.T) {
+	const id = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	img := &types.Image{ID: id, Name: "ubuntu:24.04"}
+	backends := []imagebackend.Images{&fakeImageBackend{typ: "oci", inspectByRef: map[string]*types.Image{id: img, "ubuntu:24.04": img, id[:20]: img}}}
+	if got, err := imageByID(t.Context(), backends, id); err != nil || got != img {
+		t.Fatalf("imageByID(id) = %v, %v", got, err)
+	}
+	for _, ref := range []string{"ubuntu:24.04", id[:20]} {
+		if _, err := imageByID(t.Context(), backends, ref); !errors.Is(err, imagebackend.ErrNotFound) {
+			t.Errorf("imageByID(%q) = %v, want ErrNotFound", ref, err)
+		}
+	}
+}
+
 func TestResolveImageMarksAnImageNoBackendHolds(t *testing.T) {
 	missing := utils.WithKind(imagebackend.ErrNotFound, errors.New("no ghost"))
 	tests := []struct {

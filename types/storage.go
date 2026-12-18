@@ -45,14 +45,22 @@ type StorageConfig struct {
 	DirectIO   *bool  `json:"direct_io,omitzero"`
 }
 
-// DataDiskSpec is the user-facing description of an extra data disk parsed from --data-disk. Transient — never persisted.
+// DataDiskSpec is the user-facing description of an extra data disk. Transient — never persisted.
 type DataDiskSpec struct {
-	Name          string
-	Size          int64
-	FSType        string
-	MountPoint    string
-	MountPointSet bool // distinguishes mount=<empty> (set) from omitted
-	DirectIO      *bool
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	FSType string `json:"fstype"`
+	// MountPoint is nil when mount= is left out, which mounts at /mnt/<name>; an empty one leaves the disk unmounted.
+	MountPoint *string `json:"mount_point"`
+	DirectIO   *bool   `json:"direct_io"`
+}
+
+// ResolvedMountPoint is the mount point, empty for a disk left unmounted.
+func (s DataDiskSpec) ResolvedMountPoint() string {
+	if s.MountPoint == nil {
+		return ""
+	}
+	return *s.MountPoint
 }
 
 // ValidateStorageConfigs enforces StorageConfig invariants at every load/finalize boundary.
@@ -85,13 +93,8 @@ func ValidateStorageConfigs(configs []*StorageConfig) error {
 		if sc.FSType == FSTypeNone && sc.MountPoint != "" {
 			return fmt.Errorf("data disk %s: fstype=none requires mount_point empty", sc.Serial)
 		}
-		if sc.MountPoint != "" {
-			if !filepath.IsAbs(sc.MountPoint) {
-				return fmt.Errorf("data disk %s: mount_point must be absolute, got %q", sc.Serial, sc.MountPoint)
-			}
-			if strings.ContainsAny(sc.MountPoint, "\x00\n") {
-				return fmt.Errorf("data disk %s: mount_point contains forbidden characters", sc.Serial)
-			}
+		if sc.MountPoint != "" && !ValidMountPoint(sc.MountPoint) {
+			return fmt.Errorf("data disk %s: invalid mount_point %q", sc.Serial, sc.MountPoint)
 		}
 		if !ValidDataDiskName(sc.Serial) {
 			return fmt.Errorf("data disk: serial %q does not match name rules", sc.Serial)
@@ -103,6 +106,10 @@ func ValidateStorageConfigs(configs []*StorageConfig) error {
 // ValidDataDiskName reports whether s is a legal data disk name; shared with untrusted sidecar loading.
 func ValidDataDiskName(s string) bool {
 	return dataDiskNameRe.MatchString(s) && !strings.HasPrefix(s, "cocoon-")
+}
+
+func ValidMountPoint(mp string) bool {
+	return filepath.IsAbs(mp) && !strings.ContainsAny(mp, "\x00\n")
 }
 
 // ParseDataDiskSpec parses one comma-separated key=value --data-disk value; size is required and floors at MinDataDiskSize.
@@ -139,8 +146,7 @@ func ParseDataDiskSpec(s string) (DataDiskSpec, error) {
 			}
 			spec.FSType = val
 		case "mount":
-			spec.MountPoint = val
-			spec.MountPointSet = true
+			spec.MountPoint = new(val)
 		case "directio":
 			dio, err := ParseDirectIO(val)
 			if err != nil {

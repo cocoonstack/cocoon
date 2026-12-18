@@ -28,8 +28,8 @@ var (
 
 // Spec is one attach request; PCI is a short BDF, full BDF, or sysfs path.
 type Spec struct {
-	PCI string
-	ID  string
+	PCI string `json:"pci"`
+	ID  string `json:"id"`
 }
 
 // NormalizedPath validates the spec and returns the canonical sysfs path; existence is checked at attach time.

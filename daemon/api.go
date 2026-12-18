@@ -15,11 +15,13 @@ import (
 	"time"
 
 	"github.com/projecteru2/core/log"
+
+	"github.com/cocoonstack/cocoon/api"
+	"github.com/cocoonstack/cocoon/version"
 )
 
 const (
 	apiReadHeaderTimeout = 5 * time.Second
-	apiShutdownTimeout   = 2 * time.Second
 
 	// healthStaleFactor bounds how many reconcile intervals may elapse before /healthz reports unready.
 	healthStaleFactor = 3
@@ -42,7 +44,13 @@ type healthResponse struct {
 	VMs      int       `json:"vms"`
 }
 
-// serveAPI starts the read-only unix-socket API and returns its shutdown hook.
+type infoResponse struct {
+	Version  string `json:"version"`
+	Revision string `json:"revision"`
+	WriteAPI bool   `json:"write_api"`
+}
+
+// serveAPI starts the unix-socket API and returns its shutdown hook.
 func (d *Daemon) serveAPI(ctx context.Context) (func(), error) {
 	ln, err := d.listen()
 	if err != nil {
@@ -55,11 +63,14 @@ func (d *Daemon) serveAPI(ctx context.Context) (func(), error) {
 			logger.Error(ctx, err, "api server")
 		}
 	}()
-	logger.Infof(ctx, "read-only api on %s", d.conf.APIAddr)
+	logger.Infof(ctx, "api on %s (write api: %t)", d.conf.APIAddr, d.conf.WriteAPI)
 	return func() {
-		shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), apiShutdownTimeout)
+		// Shutdown waits for the writes in flight; streams already ended with ctx.
+		shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.conf.ShutdownTimeout)
 		defer cancel()
-		_ = srv.Shutdown(shutCtx)
+		if err := srv.Shutdown(shutCtx); err != nil {
+			logger.Warnf(ctx, "api requests still running after %s are cut short: %v", d.conf.ShutdownTimeout, err)
+		}
 		_ = os.Remove(d.conf.APIAddr)
 	}, nil
 }
@@ -85,11 +96,45 @@ func (d *Daemon) listen() (net.Listener, error) {
 }
 
 func (d *Daemon) routes() http.Handler {
-	mux := http.NewServeMux()
+	mux, v := http.NewServeMux(), verbs{conf: d.conf.Conf}
 	mux.HandleFunc("GET /healthz", d.handleHealth)
+	mux.HandleFunc("GET /v1/info", readVerb(d.info))
 	mux.HandleFunc("GET /v1/vms", d.handleVMs)
+	mux.HandleFunc("GET /v1/vms/{vm}", readVerb(v.onVM(v.inspectVM)))
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
+	mux.HandleFunc("GET /v1/snapshots", readVerb(v.listSnapshots))
+	mux.HandleFunc("GET /v1/snapshots/{id}", readVerb(v.inspectSnapshot))
+	mux.HandleFunc("GET /v1/images", readVerb(v.listImages))
+	mux.HandleFunc("GET /v1/images/{id}", readVerb(v.inspectImage))
+	if !d.conf.WriteAPI {
+		return mux
+	}
+	mux.HandleFunc("POST /v1/vms", writeVerb(http.StatusCreated, v.createVM))
+	mux.HandleFunc("DELETE /v1/vms/{vm}", writeVerb(http.StatusNoContent, v.onVM(v.deleteVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/start", writeVerb(http.StatusOK, v.onVM(v.startVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/stop", writeVerb(http.StatusOK, v.onVM(v.stopVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/resize", writeVerb(http.StatusOK, v.onVM(v.resizeVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/hibernate", writeVerb(http.StatusCreated, v.onVM(v.capture(api.HibernateVM))))
+	mux.HandleFunc("POST /v1/vms/{vm}/restore", writeVerb(http.StatusOK, v.onVM(v.restoreVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/reconcile-stale-create", writeVerb(http.StatusOK, v.reconcileStaleCreate))
+	mux.HandleFunc("POST /v1/vms/{vm}/fs", writeVerb(http.StatusCreated, v.onVM(v.attachFS)))
+	mux.HandleFunc("DELETE /v1/vms/{vm}/fs/{tag}", writeVerb(http.StatusNoContent, v.onVM(v.detachFS)))
+	mux.HandleFunc("POST /v1/vms/{vm}/disks", writeVerb(http.StatusCreated, v.onVM(v.attachDisk)))
+	mux.HandleFunc("DELETE /v1/vms/{vm}/disks/{name}", writeVerb(http.StatusNoContent, v.onVM(v.detachDisk)))
+	mux.HandleFunc("POST /v1/vms/{vm}/devices", writeVerb(http.StatusCreated, v.onVM(v.attachDevice)))
+	mux.HandleFunc("DELETE /v1/vms/{vm}/devices/{id}", writeVerb(http.StatusNoContent, v.onVM(v.detachDevice)))
+	mux.HandleFunc("POST /v1/vms/{vm}/balloon", writeVerb(http.StatusOK, v.onVM(v.balloonVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/net", writeVerb(http.StatusOK, v.onVM(v.netResizeVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/snapshots", writeVerb(http.StatusCreated, v.onVM(v.capture(api.SaveSnapshot))))
+	mux.HandleFunc("DELETE /v1/snapshots/{id}", writeVerb(http.StatusNoContent, v.deleteByID(api.SnapshotByID, api.DeleteSnapshots)))
+	mux.HandleFunc("POST /v1/snapshots/{id}/clone", writeVerb(http.StatusCreated, v.cloneVM))
+	mux.HandleFunc("POST /v1/images", writeVerb(http.StatusOK, v.pullImage))
+	mux.HandleFunc("DELETE /v1/images/{id}", writeVerb(http.StatusNoContent, v.deleteByID(api.ImageByID, api.DeleteImages)))
 	return mux
+}
+
+func (d *Daemon) info(context.Context, *http.Request) (any, error) {
+	return infoResponse{Version: version.VERSION, Revision: version.REVISION, WriteAPI: d.conf.WriteAPI}, nil
 }
 
 func (d *Daemon) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -103,6 +148,10 @@ func (d *Daemon) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (d *Daemon) handleVMs(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("view") != "" {
+		readVerb(verbs{conf: d.conf.Conf}.listVMs)(w, r)
+		return
+	}
 	if d.state.waitReady(r.Context()) != nil {
 		return
 	}

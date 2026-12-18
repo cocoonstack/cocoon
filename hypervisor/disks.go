@@ -82,7 +82,7 @@ func PrepareDataDisks(ctx context.Context, baseDir string, specs []types.DataDis
 			Path:       filepath.Join(baseDir, DataDiskBaseName(spec.Name)),
 			Serial:     spec.Name,
 			Role:       types.StorageRoleData,
-			MountPoint: spec.MountPoint,
+			MountPoint: spec.ResolvedMountPoint(),
 			FSType:     spec.FSType,
 			DirectIO:   spec.DirectIO,
 		})

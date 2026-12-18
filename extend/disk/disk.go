@@ -23,10 +23,10 @@ var ErrUnsupportedBackend = errors.New("backend does not support disk attach")
 
 // Spec is one attach request for an existing raw disk file.
 type Spec struct {
-	Path     string
-	Name     string
-	ReadOnly bool
-	DirectIO *bool
+	Path     string `json:"path"`
+	Name     string `json:"name"`
+	ReadOnly bool   `json:"readonly"`
+	DirectIO *bool  `json:"direct_io"`
 }
 
 // Normalize enforces required fields.

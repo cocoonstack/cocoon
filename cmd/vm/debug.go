@@ -21,11 +21,11 @@ import (
 func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	ctx, conf := h.Init(cmd)
 
-	typ := hypervisorFromFlags(cmd, conf)
-	vmCfg, err := vmConfigFromFlags(cmd, args[0])
+	req, err := createRequestFromFlags(cmd, args[0])
 	if err != nil {
 		return err
 	}
+	typ, vmCfg := req.Backend(conf), req.VMConfig()
 	storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return err

@@ -23,25 +23,25 @@ import (
 // CloneRequest keeps the snapshot's QueueSize, DiskQueueSize, Network, NICs and NoDirectIO where those are zero or nil.
 type CloneRequest struct {
 	// FromDir is an exported snapshot directory, used instead of the local Snapshot when set.
-	FromDir  string
-	Snapshot string
+	FromDir  string `json:"-"`
+	Snapshot string `json:"-"`
 	// ID and Name are generated when empty.
-	ID            string
-	Name          string
-	QueueSize     int
-	DiskQueueSize int
-	Network       string
+	ID            string `json:"-"`
+	Name          string `json:"name"`
+	QueueSize     int    `json:"queue_size"`
+	DiskQueueSize int    `json:"disk_queue_size"`
+	Network       string `json:"network"`
 	// Bridge puts the NICs on this bridge device instead of CNI.
-	Bridge     string
-	NICs       *int
-	NoDirectIO *bool
+	Bridge     string `json:"bridge"`
+	NICs       *int   `json:"nics"`
+	NoDirectIO *bool  `json:"no_direct_io"`
 	// DataDisks come on top of the snapshot's disks.
-	DataDisks   []types.DataDiskSpec
-	RestoreMode string
+	DataDisks   []types.DataDiskSpec `json:"data_disks"`
+	RestoreMode string               `json:"restore_mode"`
 	// CgroupKnobs are never inherited from the snapshot.
 	types.CgroupKnobs
 	// Pull fetches a base image that is missing locally.
-	Pull bool
+	Pull bool `json:"pull"`
 }
 
 type cloneFn func(vmID string, vmCfg *types.VMConfig, netSetup types.NetSetup) (*types.VM, error)
@@ -57,9 +57,9 @@ type cloneSetup struct {
 }
 
 // CloneVM creates and resumes a VM from a snapshot and returns the guest steps its hot-plugged devices need; when the NIC resize after the clone fails, it returns the clone with the error.
-func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types.VM, []string, error) {
+func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (VMWithHints, error) {
 	if err := validateCloneID(req.ID); err != nil {
-		return nil, nil, err
+		return VMWithHints{}, err
 	}
 	if req.FromDir != "" {
 		return cloneFromDir(ctx, conf, req)
@@ -67,16 +67,16 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 
 	snapBackend, err := initSnapshot(ctx, conf)
 	if err != nil {
-		return nil, nil, err
+		return VMWithHints{}, err
 	}
 
 	snapInfo, err := snapBackend.Inspect(ctx, req.Snapshot)
 	if err != nil {
-		return nil, nil, fmt.Errorf("inspect snapshot %s: %w", req.Snapshot, err)
+		return VMWithHints{}, fmt.Errorf("inspect snapshot %s: %w", req.Snapshot, err)
 	}
 	hyper, err := initHypervisor(ctx, conf, snapshotBackend(conf, snapInfo.Hypervisor))
 	if err != nil {
-		return nil, nil, err
+		return VMWithHints{}, err
 	}
 
 	// Pin the inspected ID: names are mutable, and a delete+reuse between Inspect and open would swap the source.
@@ -87,7 +87,7 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 
 	cfg, stream, err := snapBackend.Restore(ctx, snapID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open snapshot %s: %w", req.Snapshot, err)
+		return VMWithHints{}, fmt.Errorf("open snapshot %s: %w", req.Snapshot, err)
 	}
 	defer stream.Close() //nolint:errcheck
 	defer utils.CloseOnCancel(ctx, stream)()
@@ -97,34 +97,34 @@ func CloneVM(ctx context.Context, conf *config.Config, req CloneRequest) (*types
 	})
 }
 
-func cloneDirect(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, da snapshot.Direct, snapID string, req CloneRequest) (*types.VM, []string, error) {
+func cloneDirect(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, da snapshot.Direct, snapID string, req CloneRequest) (VMWithHints, error) {
 	dataDir, cfg, release, err := da.DataDir(ctx, snapID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open snapshot %s: %w", snapID, err)
+		return VMWithHints{}, fmt.Errorf("open snapshot %s: %w", snapID, err)
 	}
 	defer release()
 	return cloneFromSrcDir(ctx, conf, hyper, cfg, dataDir, fmt.Sprintf("snapshot %s (direct)", snapID), req)
 }
 
 // cloneFromDir keeps the dir read-only, so concurrent clones of a golden image are safe.
-func cloneFromDir(ctx context.Context, conf *config.Config, req CloneRequest) (*types.VM, []string, error) {
+func cloneFromDir(ctx context.Context, conf *config.Config, req CloneRequest) (VMWithHints, error) {
 	cfg, hyper, err := openSnapshotDir(ctx, conf, req.FromDir)
 	if err != nil {
-		return nil, nil, err
+		return VMWithHints{}, err
 	}
 	return cloneFromSrcDir(ctx, conf, hyper, cfg, req.FromDir, fmt.Sprintf("dir %s", req.FromDir), req)
 }
 
-func cloneFromSrcDir(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, cfg types.SnapshotConfig, srcDir, sourceLabel string, req CloneRequest) (*types.VM, []string, error) {
+func cloneFromSrcDir(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, cfg types.SnapshotConfig, srcDir, sourceLabel string, req CloneRequest) (VMWithHints, error) {
 	return runClone(ctx, conf, hyper, cfg, sourceLabel, req, func(vmID string, vmCfg *types.VMConfig, netSetup types.NetSetup) (*types.VM, error) {
 		return hyper.DirectClone(ctx, vmID, vmCfg, netSetup, &cfg, srcDir)
 	})
 }
 
-func runClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, cfg types.SnapshotConfig, sourceLabel string, req CloneRequest, do cloneFn) (*types.VM, []string, error) {
+func runClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, cfg types.SnapshotConfig, sourceLabel string, req CloneRequest, do cloneFn) (VMWithHints, error) {
 	cs, err := prepareClone(ctx, conf, hyper, cfg, req)
 	if err != nil {
-		return nil, nil, err
+		return VMWithHints{}, err
 	}
 	unlock := sync.OnceFunc(cs.unlock)
 	defer unlock()
@@ -134,7 +134,7 @@ func runClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervi
 	if cloneErr != nil {
 		rollbackNetwork(ctx, cs.netProvider, cs.vmID)
 		cs.rollback()
-		return nil, nil, fmt.Errorf("clone VM: %w", cloneErr)
+		return VMWithHints{}, fmt.Errorf("clone VM: %w", cloneErr)
 	}
 	reseedAfterResume(ctx, conf, hyper, vm, true)
 	// The deferred resize takes the ops lock itself, so the clone's reservation lock must be gone first.
@@ -196,22 +196,23 @@ func prepareClone(ctx context.Context, conf *config.Config, hyper hypervisor.Hyp
 	return cloneSetup{vmCfg: vmCfg, vmID: vmID, rollback: rollbackReserve, unlock: unlock, netProvider: netProvider, netSetup: netSetup, resizeTo: resizeTo}, nil
 }
 
-func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM, cs cloneSetup) (*types.VM, []string, error) {
-	var hints []string
+func finishClone(ctx context.Context, hyper hypervisor.Hypervisor, vm *types.VM, cs cloneSetup) (VMWithHints, error) {
+	out := VMWithHints{VM: vm}
 	if vm.Config.PCI && len(vm.Config.DataDisks) > 0 {
-		hints = append(hints, pciRescanHint)
+		out.Hints = append(out.Hints, pciRescanHint)
 	}
 	if cs.resizeTo == len(vm.NetworkConfigs) {
-		return vm, hints, nil
+		return out, nil
 	}
 	res, err := hyper.NetResize(ctx, vm.ID, netresize.Spec{Target: cs.resizeTo}, cs.netProvider)
 	if err != nil {
-		return vm, hints, fmt.Errorf("VM %s cloned, NIC resize to %d failed (rerun cocoon vm net): %w", vm.ID, cs.resizeTo, err)
+		return out, fmt.Errorf("VM %s cloned, NIC resize to %d failed (rerun cocoon vm net): %w", vm.ID, cs.resizeTo, err)
 	}
 	if IsFirecracker(hyper.Type()) {
-		hints = slices.Compact(append(hints, fcNetHints(res)...))
+		out.Hints = slices.Compact(append(out.Hints, fcNetHints(res)...))
 	}
-	return refreshVM(ctx, hyper, vm), hints, nil
+	out.VM = refreshVM(ctx, hyper, vm)
+	return out, nil
 }
 
 func validateCloneID(id string) error {

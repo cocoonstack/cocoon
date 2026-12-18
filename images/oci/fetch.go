@@ -2,7 +2,9 @@ package oci
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"runtime"
 	"slices"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	"github.com/projecteru2/core/log"
 
 	"github.com/cocoonstack/cocoon/images"
@@ -39,7 +42,11 @@ func fetchImage(ctx context.Context, imageRef string) (ref, digestHex string, la
 		remote.WithPlatform(platform),
 	)
 	if fetchErr != nil {
-		return "", "", nil, fmt.Errorf("fetch image %s: %w", ref, fetchErr)
+		err = fmt.Errorf("fetch image %s: %w", ref, fetchErr)
+		if te, ok := errors.AsType[*transport.Error](fetchErr); ok && te.StatusCode == http.StatusNotFound {
+			err = utils.WithKind(images.ErrNotFound, err)
+		}
+		return "", "", nil, err
 	}
 
 	manifest, digestErr := img.Digest()

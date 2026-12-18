@@ -48,7 +48,7 @@ func TestMatchesFilter(t *testing.T) {
 	}
 }
 
-func TestVMIPsAndSort(t *testing.T) {
+func TestVMIPsAndEventSnapshot(t *testing.T) {
 	now := time.Now()
 	vms := []*types.VM{
 		{
@@ -77,20 +77,15 @@ func TestVMIPsAndSort(t *testing.T) {
 		},
 	}
 
-	sortVMs(vms)
-	if vms[0].ID != "1" {
-		t.Fatalf("sortVMs() first ID = %s, want 1", vms[0].ID)
-	}
-
-	if got := vmIPs(vms[0]); got != "10.0.0.2,10.0.0.3" {
+	if got := vmIPs(vms[1]); got != "10.0.0.2,10.0.0.3" {
 		t.Fatalf("vmIPs() = %q, want %q", got, "10.0.0.2,10.0.0.3")
 	}
 
-	snap := takeSnapshot(vms[0], "running")
+	snap := takeSnapshot(vms[1], "running")
 	if snap.id != "1" || snap.name != "earlier" || snap.image != "img-a" {
 		t.Fatalf("takeSnapshot() = %+v", snap)
 	}
-	grown := *vms[0]
+	grown := *vms[1]
 	grown.Config.Storage += 10 << 30
 	if takeSnapshot(&grown, "running") == snap {
 		t.Fatal("a storage-only resize leaves the event snapshot equal, so vm status --event stays silent")
@@ -106,22 +101,22 @@ func TestRenderVMList(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		vms     []*types.VM
+		views   []api.VMView
 		format  string
 		want    string
 		notWant string
 	}{
-		{name: "empty table → No VMs found", vms: nil, format: "", want: "No VMs found."},
-		{name: "empty json → []", vms: nil, format: "json", want: "[]"},
-		{name: "table with vm contains name", vms: []*types.VM{vm}, format: "", want: "demo"},
-		{name: "json with vm contains id", vms: []*types.VM{vm}, format: "json", want: `"id": "abc"`},
-		{name: "table mode skips json marker", vms: []*types.VM{vm}, format: "", notWant: `"id":`},
+		{name: "empty table → No VMs found", views: nil, format: "", want: "No VMs found."},
+		{name: "empty json → []", views: nil, format: "json", want: "[]"},
+		{name: "table with vm contains name", views: []api.VMView{{VM: vm}}, format: "", want: "demo"},
+		{name: "json with vm contains id", views: []api.VMView{{VM: vm}}, format: "json", want: `"id": "abc"`},
+		{name: "table mode skips json marker", views: []api.VMView{{VM: vm}}, format: "", notWant: `"id":`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out := clitest.CaptureStdout(t, func() {
-				if err := renderVMList(tt.vms, tt.format, t.TempDir(), nil); err != nil {
+				if err := renderVMList(tt.views, tt.format, t.TempDir()); err != nil {
 					t.Fatalf("renderVMList: %v", err)
 				}
 			})

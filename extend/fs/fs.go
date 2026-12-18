@@ -27,10 +27,10 @@ var (
 
 // Spec is one attach request.
 type Spec struct {
-	Socket    string
-	Tag       string
-	NumQueues int
-	QueueSize int
+	Socket    string `json:"socket"`
+	Tag       string `json:"tag"`
+	NumQueues int    `json:"num_queues"`
+	QueueSize int    `json:"queue_size"`
 }
 
 // Normalize enforces required fields and applies queue-size defaults.

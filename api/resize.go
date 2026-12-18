@@ -7,16 +7,20 @@ import (
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
-func ResizeVM(ctx context.Context, conf *config.Config, ref string, spec hypervisor.ResizeSpec) (before, after *types.VM, err error) {
+func ResizeVM(ctx context.Context, conf *config.Config, ref string, spec hypervisor.ResizeSpec) (before *types.VM, after VMWithHints, err error) {
+	if spec == (hypervisor.ResizeSpec{}) {
+		return nil, VMWithHints{}, utils.Invalidf("vm resize: one of cpu, memory and storage is required")
+	}
 	hyper, before, err := findVM(ctx, conf, ref)
 	if err != nil {
-		return nil, nil, fmt.Errorf("vm resize: %w", err)
+		return nil, VMWithHints{}, fmt.Errorf("vm resize: %w", err)
 	}
-	after, err = hyper.Resize(ctx, before.ID, spec)
+	resized, err := hyper.Resize(ctx, before.ID, spec)
 	if err != nil {
-		return nil, nil, fmt.Errorf("vm resize: %w", err)
+		return nil, VMWithHints{}, fmt.Errorf("vm resize: %w", err)
 	}
-	return before, after, nil
+	return before, VMWithHints{VM: resized, Hints: resizeHints(before, resized)}, nil
 }

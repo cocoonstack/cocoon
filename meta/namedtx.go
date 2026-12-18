@@ -133,7 +133,7 @@ func (x *NamedTx[R]) Resolve(ref string, notFound error) (string, error) {
 			return "", err
 		}
 		if ambiguous {
-			return "", fmt.Errorf("ambiguous ref %q: multiple matches", ref)
+			return "", fmt.Errorf("%w %q: multiple matches", ErrAmbiguous, ref)
 		}
 		if match != "" {
 			return match, nil

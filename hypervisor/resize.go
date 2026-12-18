@@ -16,9 +16,9 @@ import (
 
 // ResizeSpec is the size a stopped VM takes at its next cold boot; a zero field keeps the current value.
 type ResizeSpec struct {
-	CPU     int
-	Memory  int64
-	Storage int64
+	CPU     int   `json:"cpu"`
+	Memory  int64 `json:"memory"`
+	Storage int64 `json:"storage"`
 }
 
 func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*types.VM, error) {

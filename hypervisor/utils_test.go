@@ -3,6 +3,7 @@ package hypervisor
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -24,6 +25,13 @@ func TestHostCPUCountIgnoresAffinityMask(t *testing.T) {
 	}
 	if got := hostCPUCountAt(filepath.Join(dir, "absent")); got != runtime.NumCPU() {
 		t.Errorf("hostCPUCountAt(absent) = %d, want the runtime.NumCPU() fallback %d", got, runtime.NumCPU())
+	}
+}
+
+func TestStartInScopeStartsNothingWithoutTheScope(t *testing.T) {
+	cmd := exec.Command("true")
+	if err := StartInScope(cmd, t.TempDir(), "vm1"); !errors.Is(err, os.ErrNotExist) || cmd.Process != nil {
+		t.Fatalf("StartInScope = %v, process %v; want ErrNotExist and no process", err, cmd.Process)
 	}
 }
 

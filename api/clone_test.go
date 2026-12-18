@@ -65,7 +65,7 @@ func TestCloneNICPlan(t *testing.T) {
 }
 
 func TestCloneRefusesAnIDThatIsNotAGeneratedOne(t *testing.T) {
-	_, _, err := CloneVM(t.Context(), &config.Config{}, CloneRequest{Snapshot: "s", ID: ".."})
+	_, err := CloneVM(t.Context(), &config.Config{}, CloneRequest{Snapshot: "s", ID: ".."})
 	if want := `--id must have the shape of a generated VM ID, got ".."`; !errors.Is(err, utils.ErrInvalid) || err.Error() != want {
 		t.Fatalf("CloneVM = %v, want ErrInvalid with %q", err, want)
 	}
@@ -105,12 +105,12 @@ func TestPrepareCloneRejectsTheRequestBeforeReserving(t *testing.T) {
 func TestFinishCloneReturnsTheVMWhenTheNICResizeFails(t *testing.T) {
 	vm := &types.VM{ID: "vm1", NetworkConfigs: []*types.NetworkConfig{{}}}
 
-	got, _, err := finishClone(t.Context(), &reserveSpyHypervisor{}, vm, cloneSetup{resizeTo: 3})
+	got, err := finishClone(t.Context(), &reserveSpyHypervisor{}, vm, cloneSetup{resizeTo: 3})
 
 	if err == nil || !strings.Contains(err.Error(), "NIC resize to 3 failed") {
 		t.Fatalf("err = %v, want the failed resize", err)
 	}
-	if got != vm {
+	if got.VM != vm {
 		t.Errorf("VM = %v, want the clone, which is running", got)
 	}
 }

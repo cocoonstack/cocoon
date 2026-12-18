@@ -7,33 +7,39 @@ import (
 
 	"github.com/cocoonstack/cocoon/api"
 	"github.com/cocoonstack/cocoon/cmd/cliutil"
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/types"
 )
 
-func vmConfigFromFlags(cmd *cobra.Command, image string) (*types.VMConfig, error) {
+func createRequestFromFlags(cmd *cobra.Command, image string) (api.CreateRequest, error) {
 	memBytes, err := cliutil.FlagSize(cmd, "memory")
 	if err != nil {
-		return nil, err
+		return api.CreateRequest{}, err
 	}
 	storBytes, err := cliutil.FlagSize(cmd, "storage")
 	if err != nil {
-		return nil, err
+		return api.CreateRequest{}, err
 	}
 
 	dataDisks, err := parseDataDiskFlags(cliutil.FlagStrings(cmd, "data-disk"))
 	if err != nil {
-		return nil, err
+		return api.CreateRequest{}, err
 	}
 
-	return &types.VMConfig{
+	req := api.CreateRequest{
+		Image:         image,
 		Name:          cliutil.FlagStr(cmd, "name"),
 		CPU:           cliutil.FlagInt(cmd, "cpu"),
 		Memory:        memBytes,
 		Storage:       storBytes,
+		NICs:          cliutil.FlagInt(cmd, "nics"),
 		QueueSize:     cliutil.FlagInt(cmd, "queue-size"),
 		DiskQueueSize: cliutil.FlagInt(cmd, "disk-queue-size"),
-		Image:         image,
+		CgroupKnobs:   cgroupKnobsFromFlags(cmd),
 		Network:       cliutil.FlagStr(cmd, "network"),
+		Bridge:        cliutil.FlagStr(cmd, "bridge"),
+		User:          cliutil.FlagStr(cmd, "user"),
+		Password:      cliutil.FlagStr(cmd, "password"),
 		NoDirectIO:    cliutil.FlagBool(cmd, "no-direct-io"),
 		NoWatchdog:    cliutil.FlagBool(cmd, "no-watchdog"),
 		NoBalloon:     cliutil.FlagBool(cmd, "no-balloon"),
@@ -42,11 +48,12 @@ func vmConfigFromFlags(cmd *cobra.Command, image string) (*types.VMConfig, error
 		HugePages:     cliutil.FlagBool(cmd, "hugepages"),
 		Mergeable:     cliutil.FlagBool(cmd, "mergeable"),
 		PCI:           cliutil.FlagBool(cmd, "pci"),
-		CgroupKnobs:   cgroupKnobsFromFlags(cmd),
-		User:          cliutil.FlagStr(cmd, "user"),
-		Password:      cliutil.FlagStr(cmd, "password"),
 		DataDisks:     dataDisks,
-	}, nil
+	}
+	if cliutil.FlagBool(cmd, "fc") {
+		req.Hypervisor = config.HypervisorFirecracker
+	}
+	return req, nil
 }
 
 func cloneRequestFromFlags(cmd *cobra.Command) (api.CloneRequest, error) {

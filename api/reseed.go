@@ -25,7 +25,10 @@ const (
 	reseedInlineTimeout = 16 * time.Second
 )
 
-var dialVsock = DialHybridVsock
+var (
+	dialVsock    = DialHybridVsock
+	startInScope = hypervisor.StartInScope
+)
 
 // ReseedVM redials until the agent accepts, then waits for its reply; each wait has its own limit.
 func ReseedVM(ctx context.Context, vm *types.VM, regenMachineID bool) error {
@@ -67,15 +70,11 @@ func reseedAfterResume(ctx context.Context, conf *config.Config, hyper hyperviso
 // detachReseed passes the resolved dirs and meta engine to the child, which has no config file.
 func detachReseed(ctx context.Context, conf *config.Config, hyper hypervisor.Hypervisor, vm *types.VM, regenMachineID bool) bool {
 	logger := log.WithFunc("api.detachReseed")
-	exe, err := os.Executable()
-	if err != nil {
-		return false
-	}
 	args := []string{"--root-dir", conf.RootDir, "--run-dir", conf.RunDir, "--log-dir", conf.LogDir, "vm", "reseed"}
 	if regenMachineID {
 		args = append(args, "--machine-id")
 	}
-	c := exec.Command(exe, append(args, vm.ID)...) //nolint:gosec // self re-exec: path from os.Executable, args are internal flags/IDs
+	c := exec.Command(hypervisor.SelfExe, append(args, vm.ID)...) //nolint:gosec // self re-exec, args are internal flags/IDs
 	c.Env = append(os.Environ(), "COCOON_META_BACKEND="+ResolveMetaBackend(conf))
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if logFile, openErr := openVMLog(ctx, hyper, vm.ID); openErr != nil {
@@ -84,7 +83,7 @@ func detachReseed(ctx context.Context, conf *config.Config, hyper hypervisor.Hyp
 		defer logFile.Close() //nolint:errcheck
 		c.Stderr = logFile
 	}
-	if err := c.Start(); err != nil {
+	if err := startInScope(c, conf.CgroupParentDir(), vm.ID); err != nil {
 		logger.Warnf(ctx, "detached reseed spawn failed, reseeding inline: %v", err)
 		return false
 	}

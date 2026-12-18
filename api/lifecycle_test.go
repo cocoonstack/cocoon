@@ -39,9 +39,9 @@ func TestStartVMsRoutesEachRefToItsBackend(t *testing.T) {
 }
 
 func TestReconcileStaleCreateReportsAnUnknownVM(t *testing.T) {
-	id, outcome, err := ReconcileStaleCreate(t.Context(), testConf(t), "ghost")
-	if err != nil || id != "" || outcome != hypervisor.StaleCreateNotFound {
-		t.Fatalf("ReconcileStaleCreate = %q, %q, %v; want no ID and %q", id, outcome, err, hypervisor.StaleCreateNotFound)
+	res, err := ReconcileStaleCreate(t.Context(), testConf(t), "ghost")
+	if err != nil || res != (StaleCreateResult{Outcome: hypervisor.StaleCreateNotFound}) {
+		t.Fatalf("ReconcileStaleCreate = %+v, %v; want no ID and %q", res, err, hypervisor.StaleCreateNotFound)
 	}
 }
 
@@ -57,8 +57,8 @@ func TestReconcileStateClearsRuntimePathsOnStaleRunning(t *testing.T) {
 		VsockSocket: "/run/vsock.uds",
 		ConsolePath: "/dev/pts/3",
 	}
-	if got, stale := ReconcileState(vm); got != types.VMStateStopped || !stale {
-		t.Fatalf("ReconcileState = %q, %v; want stopped, stale", got, stale)
+	if got, stale := reconcileState(vm); got != types.VMStateStopped || !stale {
+		t.Fatalf("reconcileState = %q, %v; want stopped, stale", got, stale)
 	}
 	if vm.PID != 0 || vm.SocketPath != "" || vm.VsockSocket != "" || vm.ConsolePath != "" {
 		t.Errorf("stale-running VM keeps runtime fields: pid=%d socket=%q vsock=%q console=%q",
@@ -66,8 +66,8 @@ func TestReconcileStateClearsRuntimePathsOnStaleRunning(t *testing.T) {
 	}
 
 	alive := &types.VM{State: types.VMStateRunning, PID: os.Getpid(), ConsolePath: "/dev/pts/3"}
-	if got, stale := ReconcileState(alive); got != types.VMStateRunning || stale {
-		t.Fatalf("ReconcileState = %q, %v; want running, live", got, stale)
+	if got, stale := reconcileState(alive); got != types.VMStateRunning || stale {
+		t.Fatalf("reconcileState = %q, %v; want running, live", got, stale)
 	}
 	if alive.ConsolePath == "" {
 		t.Error("live VM lost its console path")
