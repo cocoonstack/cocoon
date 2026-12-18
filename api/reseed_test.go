@@ -226,9 +226,15 @@ func (h reseedLogHypervisor) LogPath(context.Context, string) (string, error) {
 	return h.path, h.err
 }
 
-// startOutsideScope starts the reseed child without the VM's cgroup scope, which a test host does not have.
 func startOutsideScope(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("executable: %v", err)
+	}
 	saved := startInScope
-	startInScope = func(c *exec.Cmd, _, _ string) error { return c.Start() }
+	startInScope = func(c *exec.Cmd, _, _ string) error {
+		c.Path = exe
+		return c.Start()
+	}
 	t.Cleanup(func() { startInScope = saved })
 }
