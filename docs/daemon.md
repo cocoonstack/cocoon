@@ -246,3 +246,9 @@ A request runs to completion even when its client disconnects. After a lost
 answer, read the resource before retrying: a repeated restore applies the
 snapshot again and discards what the guest did since. Creating again under a
 taken name answers 409.
+
+Two writes can answer an error after the VM exists. A create with `start`
+whose start fails leaves the VM created and not running. A clone that changes
+the snapshot's NIC count (Firecracker `--pci`) and fails the NIC resize leaves
+the clone running with the snapshot's NICs; `POST /v1/vms/{vm}/net` finishes the
+resize. Both messages name the VM.
