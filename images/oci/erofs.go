@@ -20,7 +20,7 @@ import (
 const (
 	erofsBlockSize   = 4096
 	erofsCompression = "lz4hc"
-	erofsBlobFormat  = "aufs"
+	erofsBlobFormat  = "aufs+mkfs-time"
 
 	// erofs-utils < 1.8 tar mode writes corrupt compressed clusters yet exits 0, surfacing only as EUCLEAN at read time (#94).
 	erofsMinMajor = 1
@@ -47,7 +47,9 @@ func runErofsConversion(ctx context.Context, src io.Reader, scanDir, namePrefix,
 		"--aufs",
 		fmt.Sprintf("-z%s", erofsCompression),
 		fmt.Sprintf("-C%d", erofsBlockSize),
+		// --mkfs-time limits -T0 to the superblock; without it every inode gets time 0.
 		"-T0",
+		"--mkfs-time",
 		"-U", uuid,
 		outPath,
 	)
