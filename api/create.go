@@ -17,8 +17,7 @@ import (
 
 // CreateRequest carries the values of vm create, named as in the VM's config JSON; sizes are bytes.
 type CreateRequest struct {
-	Image string `json:"image"`
-	// Hypervisor is the configured one when empty.
+	Image         string                `json:"image"`
 	Hypervisor    config.HypervisorType `json:"hypervisor"`
 	Name          string                `json:"name"`
 	CPU           int                   `json:"cpu"`
@@ -47,6 +46,10 @@ type CreateRequest struct {
 // DefaultCreateRequest holds the CLI's defaults; CreateVM fills in none.
 func DefaultCreateRequest() CreateRequest {
 	return CreateRequest{CPU: 2, Memory: 1 << 30, Storage: 10 << 30, NICs: 1, User: "root", Password: "cocoon"}
+}
+
+func (r CreateRequest) Backend(conf *config.Config) config.HypervisorType {
+	return cmp.Or(r.Hypervisor, conf.Hypervisor())
 }
 
 func (r CreateRequest) VMConfig() *types.VMConfig {
@@ -105,7 +108,7 @@ func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*typ
 	if err := validateNetworkChoice(req.Network, req.Bridge); err != nil {
 		return nil, nil, err
 	}
-	typ, vmCfg := cmp.Or(req.Hypervisor, conf.Hypervisor()), req.VMConfig()
+	typ, vmCfg := req.Backend(conf), req.VMConfig()
 	owner, storageConfigs, bootCfg, err := resolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return nil, nil, err

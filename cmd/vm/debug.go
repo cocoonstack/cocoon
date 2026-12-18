@@ -25,7 +25,7 @@ func (h Handler) Debug(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	typ, vmCfg := cmp.Or(req.Hypervisor, conf.Hypervisor()), req.VMConfig()
+	typ, vmCfg := req.Backend(conf), req.VMConfig()
 	storageConfigs, boot, err := api.ResolveCreateImage(ctx, conf, typ, vmCfg)
 	if err != nil {
 		return err
