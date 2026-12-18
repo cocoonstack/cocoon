@@ -217,6 +217,35 @@ func TestFinalizeCloneEmitsCloneEntries(t *testing.T) {
 	}
 }
 
+func TestFinalizeCloneAndRestoreReturnTheCommittedVM(t *testing.T) {
+	b, _ := newMeteringTestBackend(t)
+	ctx := t.Context()
+	seedVMRecord(t, b, "vm1", 2, 2<<30, 20<<30, false)
+	info := &types.VM{ID: "vm1", Hypervisor: b.Typ, State: types.VMStateRunning, Config: types.VMConfig{CPU: 2, Memory: 2 << 30, Storage: 20 << 30}}
+	if err := b.FinalizeClone(ctx, "vm1", info, nil, nil, "snap-source", metering.ReasonClone); err != nil {
+		t.Fatalf("FinalizeClone: %v", err)
+	}
+	if got := recordOf(t, b, "vm1"); info.LastTransitionReason != types.TransitionClone || info.TransitionGeneration != got.TransitionGeneration {
+		t.Fatalf("clone returned reason %q generation %d, want clone and the committed %d", info.LastTransitionReason, info.TransitionGeneration, got.TransitionGeneration)
+	}
+	stopped := time.Now()
+	if err := b.UpdateRecord(ctx, "vm1", func(r *VMRecord) error {
+		markTransition(r, types.VMStateStopped, types.TransitionStopUser, stopped)
+		r.StoppedAt = &stopped
+		return nil
+	}); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	rec := recordOf(t, b, "vm1")
+	vm, err := b.FinalizeRestore(ctx, "vm1", &rec.Config, rec, 4242)
+	if err != nil {
+		t.Fatalf("FinalizeRestore: %v", err)
+	}
+	if got := recordOf(t, b, "vm1"); vm.StoppedAt != nil || vm.LastTransitionReason != types.TransitionRestore || vm.TransitionGeneration != got.TransitionGeneration || vm.PID != 4242 {
+		t.Fatalf("restore returned stopped_at %v reason %q generation %d pid %d, want nil, restore, the committed %d, 4242", vm.StoppedAt, vm.LastTransitionReason, vm.TransitionGeneration, vm.PID, got.TransitionGeneration)
+	}
+}
+
 func TestDirectRestoreSequenceEmitsComputeStopThenTransition(t *testing.T) {
 	b, rec := newMeteringTestBackend(t)
 	ctx := t.Context()

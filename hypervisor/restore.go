@@ -30,6 +30,7 @@ func (b *Backend) KillForRestore(ctx context.Context, vmID string, rec *VMRecord
 
 func (b *Backend) FinalizeRestore(ctx context.Context, vmID string, vmCfg *types.VMConfig, rec *VMRecord, pid int) (*types.VM, error) {
 	now := timeNow()
+	var info types.VM
 	if err := b.UpdateRecord(ctx, vmID, func(r *VMRecord) error {
 		r.Config = *vmCfg
 		markTransition(r, types.VMStateRunning, types.TransitionRestore, now)
@@ -37,6 +38,7 @@ func (b *Backend) FinalizeRestore(ctx context.Context, vmID string, vmCfg *types
 		r.StartedAt = &now
 		r.StoppedAt = nil
 		r.QuiescePending = false
+		info = r.VM
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("update record: %w", err)
@@ -45,13 +47,8 @@ func (b *Backend) FinalizeRestore(ctx context.Context, vmID string, vmCfg *types
 		log.WithFunc(b.Typ+".FinalizeRestore").Warnf(ctx, "clear restore-dirty marker for %s: %v; the next start clears it", vmID, rmErr)
 	}
 
-	info := rec.VM
-	info.Config = *vmCfg
-	info.State = types.VMStateRunning
 	info.PID = pid
 	setRunningSockets(&info, rec.RunDir)
-	info.StartedAt = &now
-	info.UpdatedAt = now
 	return &info, nil
 }
 

@@ -100,14 +100,17 @@ func (b *Backend) CreateSequence(ctx context.Context, id string, spec CreateSpec
 }
 
 func (b *Backend) finalizeCreate(ctx context.Context, id string, info *types.VM, bootCfg *types.BootConfig, blobIDs map[string]struct{}) error {
+	var committed types.VM
 	if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
 		r.VM, r.BootConfig, r.ImageBlobIDs = *info, bootCfg, blobIDs
 		// Without this the placeholder and the created record share generation zero.
 		markTransition(r, info.State, types.TransitionCreate, timeNow())
+		committed = r.VM
 		return nil
 	}); err != nil {
 		return err
 	}
+	*info = committed
 	b.Metering.Emit(ctx, b.makeEntry(metering.KindVMStorageStart, id, metering.ReasonBoot, shapeFromConfig(info.Config), timeNow()))
 	return nil
 }

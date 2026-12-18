@@ -59,6 +59,7 @@ func (b *Backend) RunningCloneRecord(rec *VMRecord, vmCfg *types.VMConfig, stora
 
 // FinalizeClone persists the record and emits the open-interval pair.
 func (b *Backend) FinalizeClone(ctx context.Context, vmID string, info *types.VM, bootCfg *types.BootConfig, blobIDs map[string]struct{}, sourceSnapshotID string, reason metering.Reason) error {
+	var committed types.VM
 	if err := b.UpdateRecord(ctx, vmID, func(r *VMRecord) error {
 		r.VM = *info
 		// The subpackage building info cannot reach markTransition; without this the clone commits at generation zero.
@@ -68,10 +69,12 @@ func (b *Backend) FinalizeClone(ctx context.Context, vmID string, info *types.VM
 		if blobIDs != nil {
 			r.ImageBlobIDs = blobIDs
 		}
+		committed = r.VM
 		return nil
 	}); err != nil {
 		return err
 	}
+	*info = committed
 	b.emitOpenInterval(ctx, info, reason, sourceSnapshotID, timeNow())
 	return nil
 }
