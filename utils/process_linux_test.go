@@ -118,7 +118,7 @@ func TestReadKthreaddChildrenExcludesSelf(t *testing.T) {
 
 func TestVerifyProcessCmdlineIgnoresTheBinaryName(t *testing.T) {
 	const sock = "/run/vm/api.sock"
-	cmd := exec.Command("/bin/sh", "-c", "sleep 60; :", "sh", sock)
+	cmd := exec.Command("/bin/sh", "-c", "kill -STOP $$", "sh", sock)
 	cmd.Args[0] = "a-renamed-vmm"
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
@@ -133,7 +133,7 @@ func TestVerifyProcessCmdlineIgnoresTheBinaryName(t *testing.T) {
 
 func TestVerifyProcessCmdlineRejectsTheArgumentInsideAShellCommand(t *testing.T) {
 	const sock = "/run/vm/api.sock"
-	const script = "sleep 60; echo " + sock
+	const script = "kill -STOP $$; echo " + sock
 	cmd := exec.Command("/bin/sh", "-c", script)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
@@ -152,7 +152,7 @@ func TestVerifyProcessCmdlineRejectsTheArgumentInsideAShellCommand(t *testing.T)
 func TestFindVMMByCmdline(t *testing.T) {
 	marker := "cocoon-find-marker-" + strconv.Itoa(os.Getpid())
 
-	cmd := exec.Command("sh", "-c", "sleep 60 && :", marker)
+	cmd := exec.Command("sh", "-c", "kill -STOP $$", marker)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
