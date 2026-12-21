@@ -60,7 +60,7 @@ func Command(h Handler) *cobra.Command {
 		RunE:  h.Stop,
 	}
 	stopCmd.Flags().Bool("force", false, "force stop (skip graceful shutdown, immediate SIGTERM/SIGKILL)")
-	stopCmd.Flags().Bool("no-escalate", false, "leave a VM that has not shut down by the timeout running and fail, instead of killing it")
+	stopCmd.Flags().Bool("no-escalate", false, "leave a VM whose power-button press fails or that has not shut down by the timeout running and fail, instead of killing it")
 	stopCmd.Flags().Int("timeout", 0, "ACPI shutdown timeout in seconds (0 = use config default)")
 	cliutil.AddOutputFlag(stopCmd)
 

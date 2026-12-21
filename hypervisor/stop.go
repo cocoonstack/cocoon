@@ -19,7 +19,7 @@ var errLeftRunning = errors.New("shutdown left the VMM running")
 type StopSpec struct {
 	// Force terminates the VMM without asking the guest to shut down: FC guests without i8042 never answer CtrlAltDel.
 	Force bool
-	// NoEscalate fails the stop and leaves the VMM running when the guest has not shut down by the timeout, instead of terminating it.
+	// NoEscalate fails the stop and leaves the VMM running when the press fails or the guest has not shut down by the timeout, instead of terminating it.
 	NoEscalate bool
 	// Timeout is the guest-shutdown grace window; zero or less uses the configured stop timeout.
 	Timeout time.Duration
