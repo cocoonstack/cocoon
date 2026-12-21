@@ -4,19 +4,23 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
@@ -194,6 +198,75 @@ func TestBuildMachineConfig(t *testing.T) {
 	}
 }
 
+func TestRunningView(t *testing.T) {
+	root := fcDrive{DriveID: "drive_0", PathOnHost: "/layer.erofs"}
+	hot := fcDrive{DriveID: hotDiskIDPrefix + "scratch", PathOnHost: "/vols/s.raw", IsReadOnly: true}
+	hotAttached := []disk.Attached{{ID: hot.DriveID, Name: "scratch", Path: "/vols/s.raw", ReadOnly: true}}
+	ballooned := fcVMConfig{Drives: []fcDrive{root, hot}, Balloon: &fcBalloon{AmountMiB: 128}}
+	status := &balloon.Status{Target: 128 << 20, Default: 256 << 20}
+	tests := []struct {
+		name        string
+		state       types.VMState
+		pci         bool
+		cfg         fcVMConfig
+		down        bool
+		wantDisks   []disk.Attached
+		wantBalloon *balloon.Status
+		wantNil     bool
+		wantErr     bool
+	}{
+		{name: "pci with a hot disk and a balloon", state: types.VMStateRunning, pci: true, cfg: ballooned, wantDisks: hotAttached, wantBalloon: status},
+		{name: "mmio with a balloon reads no disks", state: types.VMStateRunning, cfg: ballooned, wantBalloon: status},
+		{name: "pci without a balloon", state: types.VMStateRunning, pci: true, cfg: fcVMConfig{Drives: []fcDrive{root}}},
+		{name: "a VMM that does not answer", state: types.VMStateRunning, pci: true, down: true, wantErr: true},
+		{name: "a VM that is not running", state: types.VMStateCreated, pci: true, cfg: ballooned, wantNil: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newTestFC(t)
+			const id = "running-view"
+			runDir, err := os.MkdirTemp("/tmp", "fc-view-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(runDir) })
+			if err := fc.ReserveVM(t.Context(), id, &types.VMConfig{Name: id, CPU: 1, Memory: 1 << 30, PCI: tt.pci}, nil, runDir, runDir); err != nil {
+				t.Fatal(err)
+			}
+			if err := fc.UpdateRecord(t.Context(), id, func(rec *hypervisor.VMRecord) error {
+				rec.State = tt.state
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sock := hypervisor.SocketPath(runDir)
+			if !tt.down {
+				mux := http.NewServeMux()
+				mux.HandleFunc("GET /vm/config", func(w http.ResponseWriter, _ *http.Request) { _ = json.MarshalWrite(w, tt.cfg) })
+				serveOnSocket(t, sock, mux)
+			}
+			startFakeVMM(t, fc, runDir, sock)
+
+			view, err := fc.RunningView(t.Context(), id)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("RunningView error = %v, want error %v", err, tt.wantErr)
+			}
+			if tt.wantErr || tt.wantNil {
+				if view != nil {
+					t.Fatalf("view = %+v, want nil", view)
+				}
+				return
+			}
+			if view == nil {
+				t.Fatal("view = nil, want a view")
+			}
+			if !slices.Equal(view.Disks, tt.wantDisks) || !reflect.DeepEqual(view.Balloon, tt.wantBalloon) {
+				t.Errorf("view = %+v, want disks %+v and balloon %+v", view, tt.wantDisks, tt.wantBalloon)
+			}
+		})
+	}
+}
+
 type fcStub struct {
 	client *http.Client
 	sock   string
@@ -349,4 +422,24 @@ func serveOnSocket(t *testing.T, sock string, h http.Handler) {
 	srv.Listener = ln
 	srv.Start()
 	t.Cleanup(srv.Close)
+}
+
+func startFakeVMM(t *testing.T, fc *Firecracker, runDir, sock string) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", fmt.Sprintf("exec -a %s tail -f /dev/null %q", fc.Conf.BinaryName(), sock))
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start fake VMM: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	if err := utils.WaitFor(t.Context(), 2*time.Second, 10*time.Millisecond, func() (bool, error) {
+		return utils.VerifyProcessCmdline(cmd.Process.Pid, sock), nil
+	}); err != nil {
+		t.Fatalf("fake VMM never execed: %v", err)
+	}
+	if err := utils.WritePIDFile(fc.PIDFilePath(runDir), cmd.Process.Pid); err != nil {
+		t.Fatalf("write pidfile: %v", err)
+	}
 }

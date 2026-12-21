@@ -74,11 +74,6 @@ type SnapshotAttacher interface {
 	DiskAttachSnapshot(ctx context.Context, vmRef string, src SnapshotSource) (deviceID, format string, err error)
 }
 
-// Lister enumerates hot-added disks from running VM state.
-type Lister interface {
-	DiskList(ctx context.Context, vmRef string) ([]Attached, error)
-}
-
 // ValidateName checks a disk name, which doubles as the guest serial and a file name component.
 func ValidateName(name string) error {
 	if name == "" {

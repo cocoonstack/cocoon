@@ -2,7 +2,6 @@ package firecracker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -127,23 +126,19 @@ func (fc *Firecracker) DiskDetach(ctx context.Context, vmRef, name string) error
 	return nil
 }
 
-// DiskList returns nil (not error) for stopped and MMIO VMs so inspect can omit the field.
-func (fc *Firecracker) DiskList(ctx context.Context, vmRef string) ([]disk.Attached, error) {
-	hc, rec, err := fc.RunningVMClient(ctx, vmRef)
-	if err != nil {
-		if errors.Is(err, hypervisor.ErrNotRunning) {
-			return nil, nil
-		}
+func (fc *Firecracker) RunningView(ctx context.Context, vmRef string) (*hypervisor.RunningView, error) {
+	cfg, rec, err := fc.RunningQuery(ctx, vmRef, getVMConfig)
+	if cfg == nil {
 		return nil, err
 	}
-	if !rec.Config.PCI {
-		return nil, nil
+	view := &hypervisor.RunningView{}
+	if rec.Config.PCI {
+		view.Disks = hotAttachedDisks(cfg)
 	}
-	cfg, err := getVMConfig(ctx, hc)
-	if err != nil {
-		return nil, err
+	if cfg.Balloon != nil {
+		view.Balloon = new(balloonStatus(&rec, cfg.Balloon.AmountMiB))
 	}
-	return hotAttachedDisks(cfg), nil
+	return view, nil
 }
 
 // MMIO VMs are refused: only the virtio-pci transport hot-plugs.

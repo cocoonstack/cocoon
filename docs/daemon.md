@@ -256,8 +256,7 @@ leaves it running.
 running VM, and so does a start that succeeded: the VM then has neither
 `attached_devices` nor `balloon`, and `vmm_read_error` holds the reason. A block
 missing without `vmm_read_error` means none. The read waits up to the 30 s VMM
-client timeout per request: one request on Cloud Hypervisor, up to two on
-Firecracker.
+client timeout.
 
 A request runs to completion even when its client disconnects. After a lost
 answer, read the resource before retrying: a repeated restore applies the

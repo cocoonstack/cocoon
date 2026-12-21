@@ -66,9 +66,6 @@ func TestReadRunningReportsWhatTheVMMHolds(t *testing.T) {
 		{name: "a viewer that reads nothing", hyper: viewerHyper{}},
 		{name: "a viewer with a balloon and nothing attached", hyper: viewerHyper{view: &hypervisor.RunningView{Balloon: status}}, wantBalloon: status},
 		{name: "a viewer with a disk and a balloon", hyper: viewerHyper{view: &hypervisor.RunningView{Disks: disks, Balloon: status}}, wantDevices: &attachedDevices{Disks: disks}, wantBalloon: status},
-		{name: "a disk list that fails", hyper: listerHyper{diskErr: readErr}, wantErr: readErr},
-		{name: "a balloon read that fails drops the disks it read", hyper: listerHyper{disks: disks, balloonErr: readErr}, wantErr: readErr},
-		{name: "a disk list and a balloon", hyper: listerHyper{disks: disks, balloon: status}, wantDevices: &attachedDevices{Disks: disks}, wantBalloon: status},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,26 +125,6 @@ type viewerHyper struct {
 
 func (h viewerHyper) RunningView(context.Context, string) (*hypervisor.RunningView, error) {
 	return h.view, h.err
-}
-
-type listerHyper struct {
-	hypervisor.Hypervisor
-	disks      []disk.Attached
-	diskErr    error
-	balloon    *balloon.Status
-	balloonErr error
-}
-
-func (h listerHyper) DiskList(context.Context, string) ([]disk.Attached, error) {
-	return h.disks, h.diskErr
-}
-
-func (h listerHyper) BalloonStatus(context.Context, string) (*balloon.Status, error) {
-	return h.balloon, h.balloonErr
-}
-
-func (h listerHyper) BalloonResize(context.Context, string, balloon.Spec) (balloon.Status, error) {
-	return balloon.Status{}, nil
 }
 
 func startFakeVMM(t *testing.T) string {

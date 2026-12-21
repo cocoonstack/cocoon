@@ -2,18 +2,14 @@ package firecracker
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
-	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestStartCompletesInterruptedConfiguration(t *testing.T) {
@@ -68,22 +64,7 @@ func TestStartCompletesInterruptedConfiguration(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			cmd := exec.Command("bash", "-c", fmt.Sprintf("exec -a %s tail -f /dev/null %q", fc.Conf.BinaryName(), sock))
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-			})
-			if err := utils.WaitFor(t.Context(), 2*time.Second, 10*time.Millisecond, func() (bool, error) {
-				return utils.VerifyProcessCmdline(cmd.Process.Pid, sock), nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := utils.WritePIDFile(fc.PIDFilePath(runDir), cmd.Process.Pid); err != nil {
-				t.Fatal(err)
-			}
+			startFakeVMM(t, fc, runDir, sock)
 
 			if err := fc.startOne(t.Context(), id, nil); err == nil {
 				t.Fatal("start succeeded without completing configuration")

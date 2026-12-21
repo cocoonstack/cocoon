@@ -77,7 +77,7 @@ func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, e
 }
 
 func readRunning(ctx context.Context, hyper hypervisor.Hypervisor, ref string) (*attachedDevices, *balloon.Status, error) {
-	view, err := runningViewOf(ctx, hyper, ref)
+	view, err := hyper.RunningView(ctx, ref)
 	if err != nil || view == nil {
 		return nil, nil, err
 	}
@@ -85,21 +85,4 @@ func readRunning(ctx context.Context, hyper hypervisor.Hypervisor, ref string) (
 		return nil, view.Balloon, nil
 	}
 	return &attachedDevices{Fs: view.Fs, Devices: view.Devices, Disks: view.Disks}, view.Balloon, nil
-}
-
-func runningViewOf(ctx context.Context, hyper hypervisor.Hypervisor, ref string) (*hypervisor.RunningView, error) {
-	if v, ok := hyper.(hypervisor.RunningViewer); ok {
-		return v.RunningView(ctx, ref)
-	}
-	disks, err := hyper.DiskList(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	view := &hypervisor.RunningView{Disks: disks}
-	if r, ok := hyper.(balloon.Resizer); ok {
-		if view.Balloon, err = r.BalloonStatus(ctx, ref); err != nil {
-			return nil, err
-		}
-	}
-	return view, nil
 }

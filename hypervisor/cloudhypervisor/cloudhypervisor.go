@@ -15,14 +15,13 @@ import (
 const typ = string(config.HypervisorCloudHypervisor)
 
 var (
-	_ hypervisor.Hypervisor    = (*CloudHypervisor)(nil)
-	_ balloon.Resizer          = (*CloudHypervisor)(nil)
-	_ disk.Attacher            = (*CloudHypervisor)(nil)
-	_ disk.SnapshotAttacher    = (*CloudHypervisor)(nil)
-	_ fs.Attacher              = (*CloudHypervisor)(nil)
-	_ hypervisor.Migrator      = (*CloudHypervisor)(nil)
-	_ hypervisor.RunningViewer = (*CloudHypervisor)(nil)
-	_ vfio.Attacher            = (*CloudHypervisor)(nil)
+	_ hypervisor.Hypervisor = (*CloudHypervisor)(nil)
+	_ balloon.Resizer       = (*CloudHypervisor)(nil)
+	_ disk.Attacher         = (*CloudHypervisor)(nil)
+	_ disk.SnapshotAttacher = (*CloudHypervisor)(nil)
+	_ fs.Attacher           = (*CloudHypervisor)(nil)
+	_ hypervisor.Migrator   = (*CloudHypervisor)(nil)
+	_ vfio.Attacher         = (*CloudHypervisor)(nil)
 )
 
 type CloudHypervisor struct {
