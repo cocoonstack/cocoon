@@ -184,9 +184,9 @@ func TestTerminateProcessKillsOnlyAfterTheGrace(t *testing.T) {
 				_ = cmd.Wait()
 				t.Fatalf("child did not install its TERM trap: %q, %v", line, readErr)
 			}
+			waitDone := reapChild(t, cmd)
 			waitForExec(t, pid, "60")
 
-			waitDone := reapChild(t, cmd)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			if tt.canceled {
