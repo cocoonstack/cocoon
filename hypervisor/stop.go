@@ -32,7 +32,7 @@ func (b *Backend) GracefulStop(spec StopSpec, press PressHook, terminate Termina
 		}
 		logger := log.WithFunc(b.Typ + ".GracefulStop")
 		if err := press(ctx, utils.NewSocketHTTPClient(sockPath)); err != nil {
-			if spec.NoEscalate {
+			if spec.NoEscalate || ctx.Err() != nil {
 				return utils.WithKind(errLeftRunning, fmt.Errorf("shutdown signal %s: %w", rec.ID, err))
 			}
 			logger.Warnf(ctx, "shutdown signal %s: %v — escalating", rec.ID, err)

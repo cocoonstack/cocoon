@@ -432,6 +432,7 @@ func TestStopLeavesTheVMRunningWhenItNeverEscalates(t *testing.T) {
 		{name: "no-escalate leaves a VM whose press fails", spec: StopSpec{NoEscalate: true}, press: pressErr, wantErr: pressErr},
 		{name: "an interrupted wait leaves the VM running", spec: StopSpec{Timeout: time.Hour}, cancel: true, wantErr: context.Canceled},
 		{name: "an interrupted wait leaves the VM running under no-escalate", spec: StopSpec{NoEscalate: true, Timeout: time.Hour}, cancel: true, wantErr: context.Canceled},
+		{name: "an interrupted press leaves the VM running", spec: StopSpec{Timeout: time.Hour}, press: context.Canceled, cancel: true, wantErr: context.Canceled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
