@@ -51,8 +51,9 @@ func VerifyProcessCmdline(pid int, expectArg string) bool {
 	return IsProcessAlive(pid)
 }
 
-// TerminateProcess verifies pid matches expectArg, sends SIGTERM, waits gracePeriod, escalates to SIGKILL.
+// TerminateProcess verifies pid matches expectArg, sends SIGTERM, waits gracePeriod, then SIGKILLs; a canceled ctx shortens neither wait.
 func TerminateProcess(ctx context.Context, pid int, expectArg string, gracePeriod time.Duration) error {
+	ctx = context.WithoutCancel(ctx)
 	if handled, err := terminateWithPidfd(ctx, pid, expectArg, gracePeriod); handled {
 		return err
 	}
