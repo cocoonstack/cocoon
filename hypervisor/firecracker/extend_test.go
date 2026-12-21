@@ -201,44 +201,29 @@ func TestBuildMachineConfig(t *testing.T) {
 func TestRunningView(t *testing.T) {
 	root := fcDrive{DriveID: "drive_0", PathOnHost: "/layer.erofs"}
 	hot := fcDrive{DriveID: hotDiskIDPrefix + "scratch", PathOnHost: "/vols/s.raw", IsReadOnly: true}
-	hotAttached := []disk.Attached{{ID: hot.DriveID, Name: "scratch", Path: "/vols/s.raw", ReadOnly: true}}
 	ballooned := fcVMConfig{Drives: []fcDrive{root, hot}, Balloon: &fcBalloon{AmountMiB: 128}}
-	status := &balloon.Status{Target: 128 << 20, Default: 256 << 20}
+	full := &hypervisor.RunningView{
+		Disks:   []disk.Attached{{ID: hot.DriveID, Name: "scratch", Path: "/vols/s.raw", ReadOnly: true}},
+		Balloon: &balloon.Status{Target: 128 << 20, Default: 256 << 20},
+	}
 	tests := []struct {
-		name        string
-		state       types.VMState
-		pci         bool
-		cfg         fcVMConfig
-		down        bool
-		wantDisks   []disk.Attached
-		wantBalloon *balloon.Status
-		wantNil     bool
-		wantErr     bool
+		name    string
+		state   types.VMState
+		cfg     fcVMConfig
+		down    bool
+		want    *hypervisor.RunningView
+		wantErr bool
 	}{
-		{name: "pci with a hot disk and a balloon", state: types.VMStateRunning, pci: true, cfg: ballooned, wantDisks: hotAttached, wantBalloon: status},
-		{name: "mmio with a balloon reads no disks", state: types.VMStateRunning, cfg: ballooned, wantBalloon: status},
-		{name: "pci without a balloon", state: types.VMStateRunning, pci: true, cfg: fcVMConfig{Drives: []fcDrive{root}}},
-		{name: "a VMM that does not answer", state: types.VMStateRunning, pci: true, down: true, wantErr: true},
-		{name: "a VM that is not running", state: types.VMStateCreated, pci: true, cfg: ballooned, wantNil: true},
+		{name: "a hot disk and a balloon", state: types.VMStateRunning, cfg: ballooned, want: full},
+		{name: "no hot disk and no balloon", state: types.VMStateRunning, cfg: fcVMConfig{Drives: []fcDrive{root}}, want: &hypervisor.RunningView{}},
+		{name: "a VMM that does not answer", state: types.VMStateRunning, down: true, wantErr: true},
+		{name: "a VM that is not running", state: types.VMStateCreated, cfg: ballooned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fc := newTestFC(t)
 			const id = "running-view"
-			runDir, err := os.MkdirTemp("/tmp", "fc-view-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(runDir) })
-			if err := fc.ReserveVM(t.Context(), id, &types.VMConfig{Name: id, CPU: 1, Memory: 1 << 30, PCI: tt.pci}, nil, runDir, runDir); err != nil {
-				t.Fatal(err)
-			}
-			if err := fc.UpdateRecord(t.Context(), id, func(rec *hypervisor.VMRecord) error {
-				rec.State = tt.state
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
+			runDir := reserveVM(t, fc, &types.VMConfig{Name: id, CPU: 1, Memory: 1 << 30, PCI: true}, tt.state)
 			sock := hypervisor.SocketPath(runDir)
 			if !tt.down {
 				mux := http.NewServeMux()
@@ -251,17 +236,8 @@ func TestRunningView(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("RunningView error = %v, want error %v", err, tt.wantErr)
 			}
-			if tt.wantErr || tt.wantNil {
-				if view != nil {
-					t.Fatalf("view = %+v, want nil", view)
-				}
-				return
-			}
-			if view == nil {
-				t.Fatal("view = nil, want a view")
-			}
-			if !slices.Equal(view.Disks, tt.wantDisks) || !reflect.DeepEqual(view.Balloon, tt.wantBalloon) {
-				t.Errorf("view = %+v, want disks %+v and balloon %+v", view, tt.wantDisks, tt.wantBalloon)
+			if !reflect.DeepEqual(view, tt.want) {
+				t.Errorf("view = %+v, want %+v", view, tt.want)
 			}
 		})
 	}
@@ -422,6 +398,25 @@ func serveOnSocket(t *testing.T, sock string, h http.Handler) {
 	srv.Listener = ln
 	srv.Start()
 	t.Cleanup(srv.Close)
+}
+
+func reserveVM(t *testing.T, fc *Firecracker, cfg *types.VMConfig, state types.VMState) string {
+	t.Helper()
+	runDir, err := os.MkdirTemp("/tmp", "fc-vm-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runDir) })
+	if err := fc.ReserveVM(t.Context(), cfg.Name, cfg, nil, runDir, runDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := fc.UpdateRecord(t.Context(), cfg.Name, func(rec *hypervisor.VMRecord) error {
+		rec.State = state
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return runDir
 }
 
 func startFakeVMM(t *testing.T, fc *Firecracker, runDir, sock string) {

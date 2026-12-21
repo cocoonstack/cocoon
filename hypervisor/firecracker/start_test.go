@@ -3,7 +3,6 @@ package firecracker
 import (
 	"encoding/json/v2"
 	"net/http"
-	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -17,21 +16,7 @@ func TestStartCompletesInterruptedConfiguration(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			fc := newTestFC(t)
 			const id = "interrupted-start"
-			runDir, err := os.MkdirTemp("/tmp", "fc-start-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(runDir) })
-			cfg := &types.VMConfig{Name: id, CPU: 1, Memory: 128 << 20, NoBalloon: true}
-			if err := fc.ReserveVM(t.Context(), id, cfg, nil, runDir, runDir); err != nil {
-				t.Fatal(err)
-			}
-			if err := fc.UpdateRecord(t.Context(), id, func(rec *hypervisor.VMRecord) error {
-				rec.State = state
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
+			runDir := reserveVM(t, fc, &types.VMConfig{Name: id, CPU: 1, Memory: 128 << 20, NoBalloon: true}, state)
 
 			var mu sync.Mutex
 			liveState := vmStateNotStarted

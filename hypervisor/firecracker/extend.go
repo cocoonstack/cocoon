@@ -131,10 +131,7 @@ func (fc *Firecracker) RunningView(ctx context.Context, vmRef string) (*hypervis
 	if cfg == nil {
 		return nil, err
 	}
-	view := &hypervisor.RunningView{}
-	if rec.Config.PCI {
-		view.Disks = hotAttachedDisks(cfg)
-	}
+	view := &hypervisor.RunningView{Disks: hotAttachedDisks(cfg)}
 	if cfg.Balloon != nil {
 		view.Balloon = new(balloonStatus(&rec, cfg.Balloon.AmountMiB))
 	}
