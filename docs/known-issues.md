@@ -160,7 +160,7 @@ ssh cocoon@<vm-ip> "shutdown /s /t 0"
 cocoon vm stop <vm>
 ```
 
-Or use `cocoon vm stop --force` to skip the ACPI timeout and immediately kill the process.
+Or use `cocoon vm stop --force` to skip the ACPI wait: cocoon sends SIGTERM, then SIGKILL after the grace.
 
 The Windows image's `autounattend.xml` includes defensive power-button configuration (`PBUTTONACTION=3`) and shutdown optimization (`WaitToKillServiceTimeout=5000`, `shutdownwithoutlogon=1`) which remain useful with any firmware.
 

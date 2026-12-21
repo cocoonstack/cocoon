@@ -27,7 +27,7 @@ cocoon
 │   ├── reseed [--machine-id] VM   Force a CRNG reseed inside the guest (fresh entropy over vsock)
 │   ├── resize [flags] VM          Set a stopped VM's vCPUs, memory and disk size for its next cold boot
 │   ├── logs [-f] [--tail N] VM    Print the per-VM hypervisor log file
-│   ├── rm [flags] VM [VM...]      Delete VM(s) (--force kills running VMs immediately)
+│   ├── rm [flags] VM [VM...]      Delete VM(s) (--force terminates running VMs: no graceful shutdown)
 │   ├── reconcile-stale-create VM  Reclaim an ownerless creating placeholder (JSON outcome)
 │   ├── restore [flags] VM [SNAP] Restore a VM (running, stopped or error) to a snapshot (or --from-dir)
 │   ├── hibernate [flags] VM       Atomically snapshot a running VM and stop it
