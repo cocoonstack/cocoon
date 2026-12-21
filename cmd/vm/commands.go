@@ -59,7 +59,7 @@ func Command(h Handler) *cobra.Command {
 		Args:  cobra.MinimumNArgs(1),
 		RunE:  h.Stop,
 	}
-	stopCmd.Flags().Bool("force", false, "force stop (skip graceful shutdown, immediate SIGTERM/SIGKILL)")
+	stopCmd.Flags().Bool("force", false, "force stop (skip the graceful shutdown: SIGTERM, then SIGKILL after the grace)")
 	stopCmd.Flags().Bool("no-escalate", false, "leave a VM whose power-button press fails or that has not shut down by the timeout running and fail, instead of killing it")
 	stopCmd.Flags().Int("timeout", 0, "ACPI shutdown timeout in seconds (0 = use config default)")
 	cliutil.AddOutputFlag(stopCmd)
@@ -132,7 +132,7 @@ func Command(h Handler) *cobra.Command {
 		Args:  cobra.MinimumNArgs(1),
 		RunE:  h.RM,
 	}
-	rmCmd.Flags().Bool("force", false, "force delete running VMs (immediate SIGTERM/SIGKILL, no graceful window)")
+	rmCmd.Flags().Bool("force", false, "force delete running VMs (no graceful shutdown: SIGTERM, then SIGKILL after the grace)")
 	cliutil.AddOutputFlag(rmCmd)
 
 	reconcileStaleCreateCmd := &cobra.Command{
