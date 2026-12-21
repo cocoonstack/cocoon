@@ -170,7 +170,7 @@ func TestTerminateProcessKillsOnlyAfterTheGrace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command("bash", "-c", `trap "" TERM; echo ready; sleep 60; :`, "vmm-sock")
+			cmd := exec.Command("bash", "-c", `trap "" TERM; echo ready; exec -a vmm-sock sleep 60`, "vmm-sock")
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatalf("stdout pipe: %v", err)
