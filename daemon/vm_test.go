@@ -19,6 +19,7 @@ func TestBodiesDecodeTheirMembers(t *testing.T) {
 		into, want any
 	}{
 		{"stop", `{"timeout_seconds":5,"force":true}`, new(stopBody), &stopBody{TimeoutSeconds: 5, Force: true}},
+		{"stop no_escalate", `{"timeout_seconds":5,"no_escalate":true}`, new(stopBody), &stopBody{TimeoutSeconds: 5, NoEscalate: true}},
 		{"resize", `{"cpu":2,"memory":3,"storage":4}`, new(hypervisor.ResizeSpec), &hypervisor.ResizeSpec{CPU: 2, Memory: 3, Storage: 4}},
 		{"restore", `{"snapshot":"s","restore_mode":"copy"}`, new(api.RestoreRequest), &api.RestoreRequest{Snapshot: "s", RestoreMode: "copy"}},
 		{"fs", `{"socket":"/s","tag":"t","num_queues":1,"queue_size":2}`, new(fs.Spec), &fs.Spec{Socket: "/s", Tag: "t", NumQueues: 1, QueueSize: 2}},

@@ -19,6 +19,8 @@ States, shutdown behavior, cloud-init first boot, data disks, performance tuning
 - **Windows VMs**: ACPI power-button works with the EDK2 firmware (~8-13s shutdown once fully booted). The guest ACPI handler needs ~60s from cold boot to initialize; stopping before that triggers the 30s timeout fallback. Clone-restored VMs inherit the ready ACPI state and shut down immediately.
 - **Firecracker VMs**: `SendCtrlAltDel` → up to `stop_timeout_seconds` (30s) for the guest to halt → SIGTERM → 5s → SIGKILL
 - **Force stop** (`--force`): skip the ACPI window and go straight to SIGTERM, then SIGKILL after `terminate_grace_period_seconds` (5s; Cloud Hypervisor adds 30s for memory teardown, so 35s). On SIGTERM Cloud Hypervisor shuts the VM down and flushes its disks before it exits. Teardown takes about 1s per 12 GiB of 4K guest pages and 1s per 110 GiB of huge pages, and SIGKILL does not shorten it. A VMM still exiting after the wait fails the stop and marks the VM `error`; rerun once it has exited
+- **No escalation** (`--no-escalate`): the same power-button press and wait, but cocoon never kills the VMM. A VM still running at the timeout, or whose press fails, stays `running` with no `error` state, and the stop fails: `vm stop` exits non-zero and the [daemon](daemon.md#errors-and-retries) answers 409 at the timeout, 500 for a failed press. A guest that finishes shutting down after the timeout exits outside a cocoon stop: the daemon records it as `stopped` with reason `unexpected-exit`, and without the daemon `vm inspect` reports the record stale. It cannot be combined with `--force`
+- **Interrupted wait**: Ctrl-C during the wait leaves the VM `running`, with or without `--no-escalate`: cocoon neither kills it nor marks it `error`, and the stop fails
 - **Force delete** (`vm rm --force`): same immediate path as force stop, then delete — no graceful window
 - PID ownership is verified before sending signals to prevent killing unrelated processes
 
@@ -27,6 +29,7 @@ States, shutdown behavior, cloud-init first boot, data disks, performance tuning
 | Flag        | Default                | Description                                       |
 | ----------- | ---------------------- | ------------------------------------------------- |
 | `--force`   | `false`                | Skip graceful ACPI shutdown, immediate kill        |
+| `--no-escalate` | `false`            | At the timeout, or on a failed power-button press, leave the VM running and fail instead of killing it; not with `--force` |
 | `--timeout` | `0` (use config default) | ACPI shutdown timeout in seconds                 |
 
 ## CPU Isolation (cgroup v2)

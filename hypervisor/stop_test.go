@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -366,20 +367,35 @@ func TestStopAppliesTheCallSpec(t *testing.T) {
 		spec        StopSpec
 		window      time.Duration
 		wantPressed bool
+		guestExits  bool
 		minWait     time.Duration
 	}{
 		{name: "force terminates without asking the guest", spec: StopSpec{Force: true}, window: time.Hour},
 		{name: "a zero timeout waits the configured window", spec: StopSpec{}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
 		{name: "a negative timeout waits the configured window", spec: StopSpec{Timeout: -time.Second}, window: 200 * time.Millisecond, wantPressed: true, minWait: 200 * time.Millisecond},
 		{name: "a timeout replaces the configured window", spec: StopSpec{Timeout: 50 * time.Millisecond}, window: time.Hour, wantPressed: true},
+		{name: "no-escalate stops a guest that shuts down within the window", spec: StopSpec{NoEscalate: true}, window: time.Hour, wantPressed: true, guestExits: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b, id := newHibernateTestVM(t)
 			b.Conf = stopWindowConfig{BackendConfig: b.Conf, window: tt.window}
-			pressed := false
-			b.Press = func(context.Context, *http.Client) error { pressed = true; return nil }
-			b.Terminate = terminateFakeVMM
+			vmmPID, err := utils.ReadPIDFile(b.PIDFilePath(recordOf(t, b, id).RunDir))
+			if err != nil {
+				t.Fatalf("read stub pid: %v", err)
+			}
+			pressed, terminated := false, false
+			b.Press = func(context.Context, *http.Client) error {
+				pressed = true
+				if tt.guestExits {
+					return syscall.Kill(vmmPID, syscall.SIGTERM)
+				}
+				return nil
+			}
+			b.Terminate = func(ctx context.Context, sockPath string, pid int) error {
+				terminated = true
+				return terminateFakeVMM(ctx, sockPath, pid)
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 
@@ -390,8 +406,64 @@ func TestStopAppliesTheCallSpec(t *testing.T) {
 			if pressed != tt.wantPressed {
 				t.Errorf("pressed = %v, want %v", pressed, tt.wantPressed)
 			}
+			if terminated == tt.guestExits {
+				t.Errorf("terminated = %v, want %v", terminated, !tt.guestExits)
+			}
 			if elapsed := time.Since(start); elapsed < tt.minWait {
 				t.Errorf("Stop took %s, want at least %s", elapsed, tt.minWait)
+			}
+			if rec := recordOf(t, b, id); rec.State != types.VMStateStopped || rec.LastTransitionReason != types.TransitionStopUser {
+				t.Errorf("state = %s, reason = %s; want stopped/stop-user", rec.State, rec.LastTransitionReason)
+			}
+		})
+	}
+}
+
+func TestStopLeavesTheVMRunningWhenItNeverEscalates(t *testing.T) {
+	pressErr := errors.New("vmm api down")
+	tests := []struct {
+		name    string
+		spec    StopSpec
+		press   error
+		cancel  bool
+		wantErr error
+	}{
+		{name: "no-escalate leaves a guest that ignores the press", spec: StopSpec{NoEscalate: true, Timeout: 50 * time.Millisecond}, wantErr: ErrStateConflict},
+		{name: "no-escalate leaves a VM whose press fails", spec: StopSpec{NoEscalate: true}, press: pressErr, wantErr: pressErr},
+		{name: "an interrupted wait leaves the VM running", spec: StopSpec{Timeout: time.Hour}, cancel: true, wantErr: context.Canceled},
+		{name: "an interrupted wait leaves the VM running under no-escalate", spec: StopSpec{NoEscalate: true, Timeout: time.Hour}, cancel: true, wantErr: context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, id := newHibernateTestVM(t)
+			rec := recordOf(t, b, id)
+			sock := SocketPath(rec.RunDir)
+			pid, err := utils.ReadPIDFile(b.PIDFilePath(rec.RunDir))
+			if err != nil {
+				t.Fatalf("read stub pid: %v", err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			b.Press = func(context.Context, *http.Client) error {
+				if tt.cancel {
+					cancel()
+				}
+				return tt.press
+			}
+			b.Terminate = func(context.Context, string, int) error {
+				t.Error("Stop terminated the VMM")
+				return nil
+			}
+
+			_, err = b.Stop(ctx, []string{id}, tt.spec)
+			if !errors.Is(err, tt.wantErr) || !errors.Is(err, errLeftRunning) {
+				t.Fatalf("Stop = %v, want %v and errLeftRunning", err, tt.wantErr)
+			}
+			if !utils.VerifyProcessCmdline(pid, sock) {
+				t.Errorf("vmm pid %d is gone", pid)
+			}
+			if got := recordOf(t, b, id); got.State != types.VMStateRunning || got.TransitionGeneration != rec.TransitionGeneration {
+				t.Errorf("state = %s generation = %d; want running/%d", got.State, got.TransitionGeneration, rec.TransitionGeneration)
 			}
 		})
 	}
