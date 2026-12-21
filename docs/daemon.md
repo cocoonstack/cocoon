@@ -249,6 +249,13 @@ backend does not support, and 409 every conflict with the current state: a name
 taken, something already attached, a state that does not allow the operation. A
 busy meta store answers 503 with `Retry-After`, a full one 507.
 
+`GET /v1/vms/{vm}` still answers 200 when cocoon cannot read the VMM of a
+running VM, and so does a start that succeeded: the VM then has neither
+`attached_devices` nor `balloon`, and `vmm_read_error` holds the reason. A block
+missing without `vmm_read_error` means none. The read waits up to the 30 s VMM
+client timeout per request: one request on Cloud Hypervisor, up to two on
+Firecracker.
+
 A request runs to completion even when its client disconnects. After a lost
 answer, read the resource before retrying: a repeated restore applies the
 snapshot again and discards what the guest did since. Creating again under a
