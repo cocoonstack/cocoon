@@ -170,7 +170,7 @@ func TestTerminateProcessKillsOnlyAfterTheGrace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command("bash", "-c", `trap "" TERM; echo ready; exec -a vmm-sock sleep 60`, "vmm-sock")
+			cmd := exec.Command("bash", "-c", `trap "" TERM; echo ready; exec sleep 60`)
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatalf("stdout pipe: %v", err)
@@ -184,7 +184,7 @@ func TestTerminateProcessKillsOnlyAfterTheGrace(t *testing.T) {
 				_ = cmd.Wait()
 				t.Fatalf("child did not install its TERM trap: %q, %v", line, readErr)
 			}
-			waitForExec(t, pid, "vmm-sock")
+			waitForExec(t, pid, "60")
 
 			waitDone := reapChild(t, cmd)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -194,7 +194,7 @@ func TestTerminateProcessKillsOnlyAfterTheGrace(t *testing.T) {
 			}
 
 			start := time.Now()
-			if err := TerminateProcess(ctx, pid, "vmm-sock", grace); err != nil {
+			if err := TerminateProcess(ctx, pid, "60", grace); err != nil {
 				t.Fatalf("TerminateProcess: %v", err)
 			}
 			if elapsed := time.Since(start); elapsed < grace {
