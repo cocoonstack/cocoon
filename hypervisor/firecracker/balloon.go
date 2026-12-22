@@ -19,14 +19,6 @@ func (fc *Firecracker) BalloonResize(ctx context.Context, vmRef string, spec bal
 	return resizeBalloon(ctx, hc, &rec, spec)
 }
 
-func (fc *Firecracker) BalloonStatus(ctx context.Context, vmRef string) (*balloon.Status, error) {
-	cfg, rec, err := fc.RunningQuery(ctx, vmRef, getVMConfig)
-	if cfg == nil || cfg.Balloon == nil {
-		return nil, err
-	}
-	return new(balloonStatus(&rec, cfg.Balloon.AmountMiB)), nil
-}
-
 // resizeBalloon refuses a paused guest instead of resuming it and rounds the target down to MiB, the unit of the Firecracker balloon API.
 func resizeBalloon(ctx context.Context, hc *http.Client, rec *hypervisor.VMRecord, spec balloon.Spec) (balloon.Status, error) {
 	info, err := getInstanceInfo(ctx, hc)

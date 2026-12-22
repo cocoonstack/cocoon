@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
@@ -35,6 +36,13 @@ func TestStartVMsRoutesEachRefToItsBackend(t *testing.T) {
 	}
 	if ids == nil || len(ids) != 0 {
 		t.Errorf("IDs = %#v, want an empty list from a batch that ran", ids)
+	}
+}
+
+func TestStopVMsRefusesForceWithNoEscalateBeforeResolvingAnyRef(t *testing.T) {
+	ids, err := StopVMs(t.Context(), testConf(t), []string{"ghost"}, hypervisor.StopSpec{Force: true, NoEscalate: true})
+	if !errors.Is(err, utils.ErrInvalid) || ids != nil {
+		t.Fatalf("StopVMs = %v, %v; want nil IDs and ErrInvalid", ids, err)
 	}
 }
 

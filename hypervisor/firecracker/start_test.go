@@ -2,18 +2,13 @@ package firecracker
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
-	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestStartCompletesInterruptedConfiguration(t *testing.T) {
@@ -21,21 +16,7 @@ func TestStartCompletesInterruptedConfiguration(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			fc := newTestFC(t)
 			const id = "interrupted-start"
-			runDir, err := os.MkdirTemp("/tmp", "fc-start-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(runDir) })
-			cfg := &types.VMConfig{Name: id, CPU: 1, Memory: 128 << 20, NoBalloon: true}
-			if err := fc.ReserveVM(t.Context(), id, cfg, nil, runDir, runDir); err != nil {
-				t.Fatal(err)
-			}
-			if err := fc.UpdateRecord(t.Context(), id, func(rec *hypervisor.VMRecord) error {
-				rec.State = state
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
+			runDir := reserveVM(t, fc, &types.VMConfig{Name: id, CPU: 1, Memory: 128 << 20, NoBalloon: true}, state)
 
 			var mu sync.Mutex
 			liveState := vmStateNotStarted
@@ -68,22 +49,7 @@ func TestStartCompletesInterruptedConfiguration(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			cmd := exec.Command("bash", "-c", fmt.Sprintf("exec -a %s tail -f /dev/null %q", fc.Conf.BinaryName(), sock))
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-			})
-			if err := utils.WaitFor(t.Context(), 2*time.Second, 10*time.Millisecond, func() (bool, error) {
-				return utils.VerifyProcessCmdline(cmd.Process.Pid, sock), nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := utils.WritePIDFile(fc.PIDFilePath(runDir), cmd.Process.Pid); err != nil {
-				t.Fatal(err)
-			}
+			startFakeVMM(t, fc, runDir, sock)
 
 			if err := fc.startOne(t.Context(), id, nil); err == nil {
 				t.Fatal("start succeeded without completing configuration")

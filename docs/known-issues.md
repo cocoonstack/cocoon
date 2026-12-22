@@ -160,7 +160,7 @@ ssh cocoon@<vm-ip> "shutdown /s /t 0"
 cocoon vm stop <vm>
 ```
 
-Or use `cocoon vm stop --force` to skip the ACPI timeout and immediately kill the process.
+Or use `cocoon vm stop --force` to skip the ACPI wait: cocoon sends SIGTERM, then SIGKILL after the grace.
 
 The Windows image's `autounattend.xml` includes defensive power-button configuration (`PBUTTONACTION=3`) and shutdown optimization (`WaitToKillServiceTimeout=5000`, `shutdownwithoutlogon=1`) which remain useful with any firmware.
 
@@ -223,7 +223,7 @@ On CNI plugins with strict per-veth MAC enforcement (Cilium eBPF, Calico eBPF), 
 
 `snapshot save`, `vm hibernate` and `vm migrate capture` pause the guest for the capture. A canceled or timed-out capture attempts to resume the guest with a separate 10 minute timeout. If the cocoon process dies or that resume fails, the guest can remain paused: the VM record reads `running`, the guest is frozen, and `vm exec` hangs. SIGKILL does this. SIGPIPE does too: when the process that reads cocoon's stderr exits, cocoon dies on its next log line, and for a hibernate that line comes after the snapshot persists and before the VMM stops.
 
-`cocoon vm start VM` resumes it, except after `vm migrate capture --final`: that pause is the handoff, `vm start` refuses it, and `vm migrate abort` resumes the guest. The hypervisor API does not answer during a dump, so until the dump ends the command fails after 30 s; retry it. `vm inspect` also waits on that API, up to 30 s per device list, then prints without the attached devices; `vm list` does not call it.
+`cocoon vm start VM` resumes it, except after `vm migrate capture --final`: that pause is the handoff, `vm start` refuses it, and `vm migrate abort` resumes the guest. The hypervisor API does not answer during a dump, so until the dump ends the command fails after 30 s; retry it. `vm inspect` also waits on that API: it prints the whole view once the dump ends, or, after 30 s, without the attached devices and the balloon and with `vmm_read_error` set; `vm list` does not call it.
 
 A killed capture also leaves its files. A `snapshot-*` directory under the VM's run dir stays until `vm rm` or a `gc` 24 hours later; `gc` keeps a migrate series dir that took its final round. A hibernate or `snapshot save` killed while it persists leaves a hidden pending snapshot that keeps its `--name` taken until the next `gc` or `snapshot rm <name>`. A hibernate killed after it persists leaves a listed snapshot that keeps its `--name` until `snapshot rm`.
 

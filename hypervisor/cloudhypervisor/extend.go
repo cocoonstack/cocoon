@@ -115,14 +115,6 @@ func (ch *CloudHypervisor) DiskDetach(ctx context.Context, vmRef, name string) e
 	})
 }
 
-func (ch *CloudHypervisor) DiskList(ctx context.Context, vmRef string) ([]disk.Attached, error) {
-	info, _, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
-	if info == nil {
-		return nil, err
-	}
-	return disksAttached(info), nil
-}
-
 func (ch *CloudHypervisor) FsAttach(ctx context.Context, vmRef string, spec fs.Spec) (string, error) {
 	if err := spec.Normalize(); err != nil {
 		return "", err

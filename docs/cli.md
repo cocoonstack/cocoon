@@ -27,7 +27,7 @@ cocoon
 │   ├── reseed [--machine-id] VM   Force a CRNG reseed inside the guest (fresh entropy over vsock)
 │   ├── resize [flags] VM          Set a stopped VM's vCPUs, memory and disk size for its next cold boot
 │   ├── logs [-f] [--tail N] VM    Print the per-VM hypervisor log file
-│   ├── rm [flags] VM [VM...]      Delete VM(s) (--force kills running VMs immediately)
+│   ├── rm [flags] VM [VM...]      Delete VM(s) (--force terminates running VMs: no graceful shutdown)
 │   ├── reconcile-stale-create VM  Reclaim an ownerless creating placeholder (JSON outcome)
 │   ├── restore [flags] VM [SNAP] Restore a VM (running, stopped or error) to a snapshot (or --from-dir)
 │   ├── hibernate [flags] VM       Atomically snapshot a running VM and stop it
@@ -339,7 +339,7 @@ the printed command carries no `queue_affinity` whatever `--cpuset-cpus` says.
 | ---------------- | -------- | ------------------------------------------------- |
 | `--escape-char`  | `^]`     | Escape character (single char or `^X` caret notation) |
 
-For a running VM, `cocoon vm inspect` reports the console resolved at boot (start, clone, restore) as `console_path`: the `console.sock` UDS (UEFI serial, Firecracker relay) or the Cloud Hypervisor-allocated PTY (`/dev/pts/N`, direct-boot OCI). External supervisors can read the console from there without opening the owner-only API socket. A direct-boot VM booted by an older cocoon reports it from its next start. The Firecracker relay serves one console client at a time. It also reports the resolved placement as `cpuset` and `queue_cpus`, both absent once the VM is stopped, and, for a VM with a balloon device, the `balloon` block (`target`, `actual`, `default`; see [Runtime Balloon Target](vm.md#runtime-balloon-target)).
+For a running VM, `cocoon vm inspect` reports the console resolved at boot (start, clone, restore) as `console_path`: the `console.sock` UDS (UEFI serial, Firecracker relay) or the Cloud Hypervisor-allocated PTY (`/dev/pts/N`, direct-boot OCI). External supervisors can read the console from there without opening the owner-only API socket. A direct-boot VM booted by an older cocoon reports it from its next start. The Firecracker relay serves one console client at a time. It also reports the resolved placement as `cpuset` and `queue_cpus`, both absent once the VM is stopped, and, for a VM with a balloon device, the `balloon` block (`target`, `actual`, `default`; see [Runtime Balloon Target](vm.md#runtime-balloon-target)). When cocoon cannot read the VMM of a running VM, `vm inspect` still answers, without the `balloon` and `attached_devices` blocks and with `vmm_read_error` holding the reason; a block missing without `vmm_read_error` means none. The read waits up to the 30 s VMM client timeout.
 
 ### Exec Flags
 

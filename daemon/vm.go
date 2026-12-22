@@ -25,6 +25,7 @@ type createBody struct {
 type stopBody struct {
 	TimeoutSeconds int  `json:"timeout_seconds"`
 	Force          bool `json:"force"`
+	NoEscalate     bool `json:"no_escalate"`
 }
 
 type diskBody struct {
@@ -94,7 +95,7 @@ func (v verbs) startVM(ctx context.Context, _ *http.Request, id string, _ struct
 }
 
 func (v verbs) stopVM(ctx context.Context, _ *http.Request, id string, body stopBody) (any, error) {
-	spec := hypervisor.StopSpec{Force: body.Force, Timeout: time.Duration(body.TimeoutSeconds) * time.Second}
+	spec := hypervisor.StopSpec{Force: body.Force, NoEscalate: body.NoEscalate, Timeout: time.Duration(body.TimeoutSeconds) * time.Second}
 	if _, err := api.StopVMs(ctx, v.conf, []string{id}, spec); err != nil {
 		return nil, err
 	}

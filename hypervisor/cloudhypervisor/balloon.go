@@ -23,14 +23,6 @@ func (ch *CloudHypervisor) BalloonResize(ctx context.Context, vmRef string, spec
 	return resizeBalloon(ctx, hc, &rec, info, spec)
 }
 
-func (ch *CloudHypervisor) BalloonStatus(ctx context.Context, vmRef string) (*balloon.Status, error) {
-	info, rec, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
-	if info == nil || info.Config.Balloon == nil {
-		return nil, err
-	}
-	return new(balloonStatus(&rec, info)), nil
-}
-
 // resizeBalloon refuses a paused guest instead of resuming it: a migration source or receiver is paused on purpose.
 func resizeBalloon(ctx context.Context, hc *http.Client, rec *hypervisor.VMRecord, info *chVMInfoResponse, spec balloon.Spec) (balloon.Status, error) {
 	if info.State != chStateRunning {

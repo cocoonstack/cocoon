@@ -26,6 +26,9 @@ func StartVMs(ctx context.Context, conf *config.Config, refs []string) ([]string
 }
 
 func StopVMs(ctx context.Context, conf *config.Config, refs []string, spec hypervisor.StopSpec) ([]string, error) {
+	if spec.Force && spec.NoEscalate {
+		return nil, utils.Invalidf("--force and --no-escalate are mutually exclusive")
+	}
 	return runBatch(ctx, conf, refs, "stop", func(hyper hypervisor.Hypervisor, ctx context.Context, ids []string) ([]string, error) {
 		return hyper.Stop(ctx, ids, spec)
 	})

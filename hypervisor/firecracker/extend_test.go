@@ -4,19 +4,23 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cocoonstack/cocoon/extend/balloon"
 	"github.com/cocoonstack/cocoon/extend/disk"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
@@ -194,6 +198,51 @@ func TestBuildMachineConfig(t *testing.T) {
 	}
 }
 
+func TestRunningView(t *testing.T) {
+	root := fcDrive{DriveID: "drive_0", PathOnHost: "/layer.erofs"}
+	hot := fcDrive{DriveID: hotDiskIDPrefix + "scratch", PathOnHost: "/vols/s.raw", IsReadOnly: true}
+	ballooned := fcVMConfig{Drives: []fcDrive{root, hot}, Balloon: &fcBalloon{AmountMiB: 128}}
+	full := &hypervisor.RunningView{
+		Disks:   []disk.Attached{{ID: hot.DriveID, Name: "scratch", Path: "/vols/s.raw", ReadOnly: true}},
+		Balloon: &balloon.Status{Target: 128 << 20, Default: 256 << 20},
+	}
+	tests := []struct {
+		name    string
+		state   types.VMState
+		cfg     fcVMConfig
+		down    bool
+		want    *hypervisor.RunningView
+		wantErr bool
+	}{
+		{name: "a hot disk and a balloon", state: types.VMStateRunning, cfg: ballooned, want: full},
+		{name: "no hot disk and no balloon", state: types.VMStateRunning, cfg: fcVMConfig{Drives: []fcDrive{root}}, want: &hypervisor.RunningView{}},
+		{name: "a VMM that does not answer", state: types.VMStateRunning, down: true, wantErr: true},
+		{name: "a VM that is not running", state: types.VMStateCreated, cfg: ballooned},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newTestFC(t)
+			const id = "running-view"
+			runDir := reserveVM(t, fc, &types.VMConfig{Name: id, CPU: 1, Memory: 1 << 30, PCI: true}, tt.state)
+			sock := hypervisor.SocketPath(runDir)
+			if !tt.down {
+				mux := http.NewServeMux()
+				mux.HandleFunc("GET /vm/config", func(w http.ResponseWriter, _ *http.Request) { _ = json.MarshalWrite(w, tt.cfg) })
+				serveOnSocket(t, sock, mux)
+			}
+			startFakeVMM(t, fc, runDir, sock)
+
+			view, err := fc.RunningView(t.Context(), id)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("RunningView error = %v, want error %v", err, tt.wantErr)
+			}
+			if !reflect.DeepEqual(view, tt.want) {
+				t.Errorf("view = %+v, want %+v", view, tt.want)
+			}
+		})
+	}
+}
+
 type fcStub struct {
 	client *http.Client
 	sock   string
@@ -349,4 +398,43 @@ func serveOnSocket(t *testing.T, sock string, h http.Handler) {
 	srv.Listener = ln
 	srv.Start()
 	t.Cleanup(srv.Close)
+}
+
+func reserveVM(t *testing.T, fc *Firecracker, cfg *types.VMConfig, state types.VMState) string {
+	t.Helper()
+	runDir, err := os.MkdirTemp("/tmp", "fc-vm-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runDir) })
+	if err := fc.ReserveVM(t.Context(), cfg.Name, cfg, nil, runDir, runDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := fc.UpdateRecord(t.Context(), cfg.Name, func(rec *hypervisor.VMRecord) error {
+		rec.State = state
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return runDir
+}
+
+func startFakeVMM(t *testing.T, fc *Firecracker, runDir, sock string) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", fmt.Sprintf("exec -a %s tail -f /dev/null %q", fc.Conf.BinaryName(), sock))
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start fake VMM: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	if err := utils.WaitFor(t.Context(), 2*time.Second, 10*time.Millisecond, func() (bool, error) {
+		return utils.VerifyProcessCmdline(cmd.Process.Pid, sock), nil
+	}); err != nil {
+		t.Fatalf("fake VMM never execed: %v", err)
+	}
+	if err := utils.WritePIDFile(fc.PIDFilePath(runDir), cmd.Process.Pid); err != nil {
+		t.Fatalf("write pidfile: %v", err)
+	}
 }

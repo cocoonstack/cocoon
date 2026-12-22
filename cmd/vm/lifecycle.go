@@ -100,8 +100,9 @@ func (h Handler) RM(cmd *cobra.Command, args []string) error {
 
 func stopSpecFromFlags(cmd *cobra.Command) hypervisor.StopSpec {
 	return hypervisor.StopSpec{
-		Force:   cliutil.FlagBool(cmd, "force"),
-		Timeout: time.Duration(cliutil.FlagInt(cmd, "timeout")) * time.Second,
+		Force:      cliutil.FlagBool(cmd, "force"),
+		NoEscalate: cliutil.FlagBool(cmd, "no-escalate"),
+		Timeout:    time.Duration(cliutil.FlagInt(cmd, "timeout")) * time.Second,
 	}
 }
 

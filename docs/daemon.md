@@ -226,7 +226,7 @@ positional argument is `image` for a create, `snapshot` (an ID) for a restore an
 - `data_disks` is a list of `{name, size, fstype, mount_point, direct_io}`;
 - `direct_io`, on a data disk and a disk attach, is true, false or null for auto;
 - `from_snapshot` is a snapshot ID, and `--from-dir` has no field;
-- a stop takes `timeout_seconds`;
+- a stop takes `timeout_seconds` and, as `vm stop --no-escalate`, `no_escalate`;
 - a balloon takes `target`, a string with the SIZE of `vm balloon`, such as
   `"50%"` or `"2G"`;
 - `force` of `vm rm` is a query parameter, `?force=true`.
@@ -248,6 +248,15 @@ An error answers `{"error": "<message>"}`. 400 also covers an operation the VM's
 backend does not support, and 409 every conflict with the current state: a name
 taken, something already attached, a state that does not allow the operation. A
 busy meta store answers 503 with `Retry-After`, a full one 507.
+
+A stop with `no_escalate` of a VM still running at the timeout answers 409 and
+leaves it running.
+
+`GET /v1/vms/{vm}` still answers 200 when cocoon cannot read the VMM of a
+running VM, and so does a start that succeeded: the VM then has neither
+`attached_devices` nor `balloon`, and `vmm_read_error` holds the reason. A block
+missing without `vmm_read_error` means none. The read waits up to the 30 s VMM
+client timeout.
 
 A request runs to completion even when its client disconnects. After a lost
 answer, read the resource before retrying: a repeated restore applies the

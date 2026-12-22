@@ -45,7 +45,7 @@ type RunningView struct {
 // Hypervisor manages VM lifecycle.
 type Hypervisor interface {
 	Supervisable
-	disk.Lister
+	RunningViewer
 	netresize.Resizer
 
 	Create(ctx context.Context, vmID string, vmCfg *types.VMConfig, storage []*types.StorageConfig, net types.NetSetup, boot *types.BootConfig) (*types.VM, error)

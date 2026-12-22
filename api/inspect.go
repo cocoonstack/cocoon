@@ -24,12 +24,13 @@ type attachedDevices struct {
 	Disks   []disk.Attached `json:"disks,omitempty"`
 }
 
-// VMView is the JSON shape of one VM; Stale marks a record still reading running whose VMM is gone.
+// VMView is the JSON shape of one VM; Stale marks a record still reading running whose VMM is gone, VMMReadError a running VM whose devices and balloon could not be read.
 type VMView struct {
 	*types.VM
 	Stale           bool             `json:"stale,omitzero"`
 	AttachedDevices *attachedDevices `json:"attached_devices,omitzero"`
 	Balloon         *balloon.Status  `json:"balloon,omitzero"`
+	VMMReadError    string           `json:"vmm_read_error,omitempty"`
 }
 
 // ResolveVMID returns the ID of the VM that ref names by full ID or exact name; an ID prefix names none.
@@ -67,49 +68,21 @@ func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, e
 
 	out := &VMView{VM: info, Stale: stale}
 	if info.State == types.VMStateRunning {
-		if v, ok := hyper.(hypervisor.RunningViewer); ok {
-			out.AttachedDevices, out.Balloon = collectRunningView(ctx, v, ref)
-		} else {
-			out.AttachedDevices = collectAttachedDevices(ctx, hyper, ref)
-			out.Balloon = collectBalloon(ctx, hyper, ref)
+		if out.AttachedDevices, out.Balloon, err = readRunning(ctx, hyper, ref); err != nil {
+			log.WithFunc("api.InspectVM").Warnf(ctx, "read running state of %s: %v", ref, err)
+			out.VMMReadError = err.Error()
 		}
 	}
 	return out, nil
 }
 
-func collectBalloon(ctx context.Context, hyper hypervisor.Hypervisor, ref string) *balloon.Status {
-	r, ok := hyper.(balloon.Resizer)
-	if !ok {
-		return nil
-	}
-	st, err := r.BalloonStatus(ctx, ref)
-	if err != nil {
-		log.WithFunc("api.collectBalloon").Warnf(ctx, "read balloon for %s: %v", ref, err)
-	}
-	return st
-}
-
-func collectRunningView(ctx context.Context, v hypervisor.RunningViewer, ref string) (*attachedDevices, *balloon.Status) {
-	view, err := v.RunningView(ctx, ref)
-	if err != nil {
-		log.WithFunc("api.collectRunningView").Warnf(ctx, "read running state for %s: %v", ref, err)
-	}
-	if view == nil {
-		return nil, nil
+func readRunning(ctx context.Context, hyper hypervisor.Hypervisor, ref string) (*attachedDevices, *balloon.Status, error) {
+	view, err := hyper.RunningView(ctx, ref)
+	if err != nil || view == nil {
+		return nil, nil, err
 	}
 	if len(view.Fs) == 0 && len(view.Devices) == 0 && len(view.Disks) == 0 {
-		return nil, view.Balloon
+		return nil, view.Balloon, nil
 	}
-	return &attachedDevices{Fs: view.Fs, Devices: view.Devices, Disks: view.Disks}, view.Balloon
-}
-
-func collectAttachedDevices(ctx context.Context, hyper hypervisor.Hypervisor, ref string) *attachedDevices {
-	devs, err := hyper.DiskList(ctx, ref)
-	if err != nil {
-		log.WithFunc("api.collectAttachedDevices").Warnf(ctx, "list hot-attached disks for %s: %v", ref, err)
-	}
-	if len(devs) == 0 {
-		return nil
-	}
-	return &attachedDevices{Disks: devs}
+	return &attachedDevices{Fs: view.Fs, Devices: view.Devices, Disks: view.Disks}, view.Balloon, nil
 }

@@ -14,30 +14,40 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
+var errLeftRunning = errors.New("shutdown left the VMM running")
+
 type StopSpec struct {
 	// Force terminates the VMM without asking the guest to shut down: FC guests without i8042 never answer CtrlAltDel.
 	Force bool
+	// NoEscalate fails the stop and leaves the VMM running when the press fails or the guest has not shut down by the timeout, instead of terminating it.
+	NoEscalate bool
 	// Timeout is the guest-shutdown grace window; zero or less uses the configured stop timeout.
 	Timeout time.Duration
 }
 
-func (b *Backend) GracefulStop(force bool, timeout time.Duration, press PressHook, terminate TerminateHook) ProcessHook {
+func (b *Backend) GracefulStop(spec StopSpec, press PressHook, terminate TerminateHook) ProcessHook {
 	return func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
-		if force {
+		if spec.Force {
 			return terminate(ctx, sockPath, pid)
 		}
 		logger := log.WithFunc(b.Typ + ".GracefulStop")
 		if err := press(ctx, utils.NewSocketHTTPClient(sockPath)); err != nil {
+			if spec.NoEscalate || ctx.Err() != nil {
+				return utils.WithKind(errLeftRunning, fmt.Errorf("shutdown signal %s: %w", rec.ID, err))
+			}
 			logger.Warnf(ctx, "shutdown signal %s: %v — escalating", rec.ID, err)
 			return terminate(ctx, sockPath, pid)
 		}
-		if err := utils.WaitProcessExit(ctx, pid, timeout); err == nil {
+		if err := utils.WaitProcessExit(ctx, pid, spec.Timeout); err == nil {
 			return nil
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return utils.WithKind(errLeftRunning, ctx.Err())
 		}
-		logger.Warnf(ctx, "VM %s did not shut down within %s, escalating", rec.ID, timeout)
+		if spec.NoEscalate {
+			return utils.WithKind(errLeftRunning, utils.WithKind(ErrStateConflict, fmt.Errorf("vm %s is still running after %s", rec.ID, spec.Timeout)))
+		}
+		logger.Warnf(ctx, "VM %s did not shut down within %s, escalating", rec.ID, spec.Timeout)
 		return terminate(ctx, sockPath, pid)
 	}
 }
@@ -92,11 +102,10 @@ func (b *Backend) Delete(ctx context.Context, refs []string, force bool) ([]stri
 }
 
 func (b *Backend) stopHook(spec StopSpec) ProcessHook {
-	timeout := b.Conf.StopTimeout()
-	if spec.Timeout > 0 {
-		timeout = spec.Timeout
+	if spec.Timeout <= 0 {
+		spec.Timeout = b.Conf.StopTimeout()
 	}
-	return b.GracefulStop(spec.Force, timeout, b.Press, b.Terminate)
+	return b.GracefulStop(spec, b.Press, b.Terminate)
 }
 
 // stopOneSequence stops id under its ops lock; a VMM that is down with its record or plumbing unsettled fails the stop, and a rerun settles it.
@@ -124,7 +133,9 @@ func (b *Backend) stopOne(ctx context.Context, id string, shutdown ProcessHook) 
 	})
 	settled := errors.Is(shutdownErr, ErrNotRunning) && rec.State == types.VMStateStopped && !hasOpenComputeInterval(&rec)
 	if shutdownErr != nil && !errors.Is(shutdownErr, ErrNotRunning) {
-		b.markError(ctx, id)
+		if !errors.Is(shutdownErr, errLeftRunning) {
+			b.markError(ctx, id)
+		}
 		return nil, shutdownErr
 	}
 	return b.landStopped(ctx, id, &rec, settled), nil

@@ -58,9 +58,7 @@ type Status struct {
 	Default int64  `json:"default"`
 }
 
-// Resizer sets and reads a running VM's balloon target.
+// Resizer sets a running VM's balloon target.
 type Resizer interface {
 	BalloonResize(ctx context.Context, vmRef string, spec Spec) (Status, error)
-	// BalloonStatus returns nil (not error) for stopped VMs and VMs without a balloon device so inspect can omit the field.
-	BalloonStatus(ctx context.Context, vmRef string) (*Status, error)
 }
