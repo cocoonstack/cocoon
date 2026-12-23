@@ -85,12 +85,15 @@ func TestVMIPsAndEventSnapshot(t *testing.T) {
 	if snap.id != "1" || snap.name != "earlier" || snap.image != "img-a" {
 		t.Fatalf("takeSnapshot() = %+v", snap)
 	}
-	for field, change := range map[string]func(*types.VMConfig){
-		"storage":    func(c *types.VMConfig) { c.Storage += 10 << 30 },
-		"cpu weight": func(c *types.VMConfig) { c.CPUWeight = 400 },
+	for field, change := range map[string]func(*types.VM){
+		"storage":    func(vm *types.VM) { vm.Config.Storage += 10 << 30 },
+		"cpu weight": func(vm *types.VM) { vm.Config.CPUWeight = 400 },
+		"a NIC without a recorded IP": func(vm *types.VM) {
+			vm.NetworkConfigs = append(slices.Clone(vm.NetworkConfigs), &types.NetworkConfig{})
+		},
 	} {
 		changed := *vms[1]
-		change(&changed.Config)
+		change(&changed)
 		if takeSnapshot(&changed, "running") == snap {
 			t.Errorf("a change of %s alone leaves the event snapshot equal, so vm status --event stays silent", field)
 		}
@@ -211,6 +214,9 @@ func TestStatusWatchRefreshesThrottlingWithoutVMChanges(t *testing.T) {
 	})
 	if writeErr != nil {
 		t.Fatalf("update cpu.stat: %v", writeErr)
+	}
+	if strings.Contains(out, "Every ") {
+		t.Errorf("watch header %q names an interval", strings.SplitN(out, "\n", 2)[0])
 	}
 	for _, want := range []string{"1/1ms", "2/2ms"} {
 		if !strings.Contains(out, want) {
