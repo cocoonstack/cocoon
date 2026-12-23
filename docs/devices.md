@@ -67,6 +67,7 @@ the same name, path and mode succeeds and returns its existing id; the same
 name with a different path or mode is refused. Detaching a name that is not
 attached succeeds and logs a warning; on Cloud Hypervisor, a retry while the
 guest has not yet ejected an earlier removal requests the eject again and waits for it.
+Until that eject, attaching the same name again is refused.
 
 Flags:
 
