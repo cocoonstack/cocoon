@@ -133,7 +133,8 @@ If you do build a restart policy on top, trigger it on the `unexpected-exit`
 transition rather than on your own kill. `cocoon vm start` issued in the same
 instant a VMM is killed races that VMM's teardown and fails its launch timeout —
 with or without a daemon. Waiting for the transition costs about 30ms and makes
-the restart reliable.
+the restart reliable. A guest that shuts down after its `no_escalate` stop timed
+out also ends as `unexpected-exit`: skip a VM you asked to stop.
 
 ## Transition tracking
 
