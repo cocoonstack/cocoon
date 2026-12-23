@@ -23,7 +23,7 @@ const (
 	socketProbeTimeout = 500 * time.Millisecond
 
 	// persistTimeout bounds uncancelable bookkeeping writes (quarantine, rollback): losing them to Ctrl-C leaves half-cleaned state authoritative.
-	persistTimeout = 30 * time.Second
+	persistTimeout = time.Minute
 )
 
 // WithRunningVM calls fn if rec still points to a live VM process.
