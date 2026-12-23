@@ -114,15 +114,21 @@ func buildSnapshotMeta(rec *hypervisor.VMRecord, tmpDir string) (*snapshot.Snaps
 }
 
 func hotAttachedError(info *chVMInfoResponse) error {
+	if shares := info.Config.Fs; len(shares) > 0 {
+		return fmt.Errorf("hot-attached vhost-user-fs %q: %w", shares[0].Tag, hypervisor.ErrHotAttached)
+	}
 	if devices := info.Config.Devices; len(devices) > 0 {
 		return fmt.Errorf("hot-attached device %q: %w", devices[0].Path, hypervisor.ErrHotAttached)
 	}
-	for id := range info.DeviceTree {
-		if name := disk.NameFromID(id); name != "" {
+	for _, d := range info.Config.Disks {
+		if name := disk.NameFromID(d.ID); name != "" {
 			return fmt.Errorf("hot-attached disk %q: %w", name, hypervisor.ErrHotAttached)
 		}
-		if tag, ok := strings.CutPrefix(id, fs.DeriveID("")); ok {
-			return fmt.Errorf("hot-attached vhost-user-fs %q: %w", tag, hypervisor.ErrHotAttached)
+	}
+	for node := range info.DeviceTree {
+		id, pci := strings.CutPrefix(node, virtioPCINodePrefix)
+		if pci && (disk.NameFromID(id) != "" || strings.HasPrefix(id, fs.DeriveID(""))) {
+			return fmt.Errorf("the guest has not ejected %q: %w", id, hypervisor.ErrHotAttached)
 		}
 	}
 	return nil

@@ -22,22 +22,23 @@ func TestSnapshotPauseRefusesHotAttachedBeforePausing(t *testing.T) {
 	tests := []struct {
 		name    string
 		config  chVMConfig
-		tree    string
+		tree    map[string]jsontext.Value
 		wantErr bool
 	}{
-		{"vhost-user-fs", chVMConfig{Fs: []chFs{{ID: "cocoon-fs-data", Tag: "data"}}}, "cocoon-fs-data", true},
-		{"vfio device", chVMConfig{Devices: []chDevice{{ID: "gpu", Path: "/sys/bus/pci/devices/0000:01:00.0"}}}, "gpu", true},
-		{"hot-attached disk", chVMConfig{Disks: []chDisk{{ID: "cocoon-disk-vol1", Path: "/vols/a.raw"}}}, "cocoon-disk-vol1", true},
-		{"a detached disk the guest has not ejected", chVMConfig{}, "cocoon-disk-vol1", true},
-		{"a detached share the guest has not ejected", chVMConfig{}, "cocoon-fs-data", true},
-		{"only recorded disks", chVMConfig{Disks: []chDisk{{ID: "_disk0", Path: "/run/vm/cow.raw"}}}, "_disk0", false},
+		{"vhost-user-fs", chVMConfig{Fs: []chFs{{ID: "cocoon-fs-data", Tag: "data"}}}, nil, true},
+		{"vfio device", chVMConfig{Devices: []chDevice{{ID: "gpu", Path: "/sys/bus/pci/devices/0000:01:00.0"}}}, nil, true},
+		{"hot-attached disk", chVMConfig{Disks: []chDisk{{ID: "cocoon-disk-vol1", Path: "/vols/a.raw"}}}, nil, true},
+		{"a detached disk the guest has not ejected", chVMConfig{}, virtioNodes("cocoon-disk-vol1"), true},
+		{"a detached share the guest has not ejected", chVMConfig{}, virtioNodes("cocoon-fs-data"), true},
+		{"the node of a failed disk hotplug", chVMConfig{}, map[string]jsontext.Value{"cocoon-disk-vol1": jsontext.Value(`{}`)}, false},
+		{"only recorded disks", chVMConfig{Disks: []chDisk{{ID: "_disk0", Path: "/run/vm/cow.raw"}}}, virtioNodes("_disk0"), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pauses := 0
 			mux := http.NewServeMux()
 			mux.HandleFunc("/api/v1/vm.info", func(w http.ResponseWriter, _ *http.Request) {
-				_ = json.MarshalWrite(w, chVMInfoResponse{State: chStateRunning, Config: tt.config, DeviceTree: map[string]jsontext.Value{tt.tree: jsontext.Value(`{}`)}})
+				_ = json.MarshalWrite(w, chVMInfoResponse{State: chStateRunning, Config: tt.config, DeviceTree: tt.tree})
 			})
 			mux.HandleFunc("/api/v1/vm.pause", func(w http.ResponseWriter, _ *http.Request) {
 				pauses++

@@ -30,10 +30,7 @@ import (
 
 func TestDiskAttached(t *testing.T) {
 	id := disk.DeriveID("db")
-	info := &chVMInfoResponse{DeviceTree: map[string]jsontext.Value{
-		id:                    jsontext.Value(`{}`),
-		disk.DeriveID("held"): jsontext.Value(`{}`),
-	}}
+	info := &chVMInfoResponse{DeviceTree: virtioNodes(id, disk.DeriveID("held"))}
 	info.Config.Disks = []chDisk{
 		{ID: "_disk0", Path: "/vm/cow.raw", Serial: "root"},
 		{ID: id, Path: "/vols/db.raw", ReadOnly: true, Serial: "db"},
@@ -68,7 +65,7 @@ func TestDiskAttached(t *testing.T) {
 }
 
 func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
-	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]},"device_tree":{"`+disk.DeriveID("db")+`":{}}}`)
+	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]},"device_tree":{"`+disk.DeriveID("db")+`":{},"_virtio-pci-`+fs.DeriveID("held")+`":{}}}`)
 	ctx := t.Context()
 	tests := []struct {
 		name   string
@@ -80,6 +77,10 @@ func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
 			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "data", Socket: "/run/other.sock"})
 			return err
 		}, hypervisor.ErrAttachConflict, `fs tag "data" already attached`},
+		{"an fs tag the guest has not ejected", func() error {
+			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "held", Socket: "/run/held.sock"})
+			return err
+		}, hypervisor.ErrAttachConflict, `the guest has not ejected "cocoon-fs-held"; detach it again first`},
 		{"an fs tag never attached", func() error { return ch.FsDetach(ctx, id, "cache") }, hypervisor.ErrNotAttached, `fs tag "cache" not attached`},
 		{"a device never attached", func() error { return ch.DeviceDetach(ctx, id, "gpu0") }, hypervisor.ErrNotAttached, `device id "gpu0" not attached`},
 		{"a disk detached as a device", func() error { return ch.DeviceDetach(ctx, id, disk.DeriveID("db")) }, hypervisor.ErrNotAttached, `device id "cocoon-disk-db" not attached`},
@@ -328,6 +329,14 @@ func newRunningCHVM(t *testing.T, vmInfo string) (*CloudHypervisor, string) {
 		t.Fatalf("write pidfile: %v", err)
 	}
 	return ch, id
+}
+
+func virtioNodes(ids ...string) map[string]jsontext.Value {
+	tree := map[string]jsontext.Value{}
+	for _, id := range ids {
+		tree[id], tree["_virtio-pci-"+id] = jsontext.Value(`{}`), jsontext.Value(`{}`)
+	}
+	return tree
 }
 
 func writeRunFiles(t *testing.T, dir string, names ...string) {
