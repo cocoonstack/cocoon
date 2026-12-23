@@ -47,13 +47,9 @@ func NewSocketHTTPClientWithTimeout(socketPath string, timeout time.Duration) *h
 	}
 }
 
-// DoAPI sends one request; successCodes defaults to 204, and any code after the first returns a nil body and no error.
+// DoAPI sends one request and returns the body of a reply in successCodes, which defaults to 204.
 func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte, successCodes ...int) ([]byte, error) {
-	var reqBody io.Reader
-	if body != nil {
-		reqBody = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("build request %s %s: %w", method, url, err)
 	}
@@ -66,14 +62,10 @@ func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	rb, readErr := io.ReadAll(resp.Body)
-	primary := http.StatusNoContent
-	if len(successCodes) > 0 {
-		primary = successCodes[0]
+	if len(successCodes) == 0 {
+		successCodes = []int{http.StatusNoContent}
 	}
-	if resp.StatusCode != primary {
-		if len(successCodes) > 1 && slices.Contains(successCodes[1:], resp.StatusCode) {
-			return nil, nil
-		}
+	if !slices.Contains(successCodes, resp.StatusCode) {
 		msg := fmt.Sprintf("%s %s → %d: %s", method, url, resp.StatusCode, rb)
 		if readErr != nil {
 			msg += fmt.Sprintf(" (body read error: %v)", readErr)
