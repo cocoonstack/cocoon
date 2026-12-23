@@ -59,7 +59,7 @@ func printFCDebug(configs []*types.StorageConfig, boot *types.BootConfig, vmCfg 
 
 	cmdline := firecracker.DebugCmdline(configs, vmCfg.Name)
 
-	printPrepareCOWDisk(vmCfg.Storage>>30, cowPath)
+	printPrepareCOWDisk(vmCfg.Storage, cowPath)
 
 	fmt.Printf("# Launch Firecracker: %s (image: %s)\n", vmCfg.Name, vmCfg.Image)
 	pciFlag := ""
@@ -121,7 +121,7 @@ func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConf
 		diskArgs := cloudhypervisor.DebugDiskCLIArgs(debugConfigs, cpu, diskQueueSize, noDirectIO)
 		cmdline := cloudhypervisor.DebugCmdline(configs, vmCfg.Name)
 
-		printPrepareCOWDisk(vmCfg.Storage>>30, cowPath)
+		printPrepareCOWDisk(vmCfg.Storage, cowPath)
 		fmt.Printf("# Launch VM: %s (image: %s, boot: direct kernel)\n", vmCfg.Name, vmCfg.Image)
 		fmt.Printf("%s \\\n", chBin)
 		if boot.FirmwarePath != "" {
@@ -142,7 +142,7 @@ func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConf
 		fmt.Println("# Prepare COW overlay")
 		fmt.Printf("qemu-img create -f qcow2 -F qcow2 -b %s %s\n", basePath, cowPath)
 		if vmCfg.Storage > 0 {
-			fmt.Printf("qemu-img resize %s %dG\n", cowPath, vmCfg.Storage>>30)
+			fmt.Printf("qemu-img resize %s %d\n", cowPath, vmCfg.Storage)
 		}
 		fmt.Println()
 		fmt.Printf("# Launch VM: %s (image: %s, boot: UEFI firmware)\n", vmCfg.Name, vmCfg.Image)
@@ -155,9 +155,9 @@ func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConf
 	printCommonCHArgs(cmd, vmCfg)
 }
 
-func printPrepareCOWDisk(sizeGB int64, path string) {
+func printPrepareCOWDisk(size int64, path string) {
 	fmt.Println("# Prepare COW disk")
-	fmt.Printf("truncate -s %dG %s\n", sizeGB, path)
+	fmt.Printf("truncate -s %d %s\n", size, path)
 	fmt.Printf("mkfs.ext4 -F -m 0 -q -E lazy_itable_init=1,lazy_journal_init=1,discard %s\n", path)
 	fmt.Println()
 }
