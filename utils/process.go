@@ -9,9 +9,15 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
-const killWaitTimeout = 5 * time.Second
+const (
+	killWaitTimeout = 5 * time.Second
+	// pidfdPollSlice bounds one poll so ctx cancellation is honored.
+	pidfdPollSlice = 100 * time.Millisecond
+)
 
 // WritePIDFile writes pid to path atomically.
 func WritePIDFile(path string, pid int) error {
@@ -54,55 +60,66 @@ func VerifyProcessCmdline(pid int, expectArg string) bool {
 // TerminateProcess verifies pid matches expectArg, sends SIGTERM, waits gracePeriod, then SIGKILLs; a canceled ctx shortens neither wait.
 func TerminateProcess(ctx context.Context, pid int, expectArg string, gracePeriod time.Duration) error {
 	ctx = context.WithoutCancel(ctx)
-	if handled, err := terminateWithPidfd(ctx, pid, expectArg, gracePeriod); handled {
-		return err
-	}
-
-	match, err := verifyProcessForTermination(pid, expectArg)
-	if err != nil {
-		return err
-	}
-	if !match {
-		return nil
-	}
+	// Opened before the match: on Linux proc holds a pidfd, so no signal reaches a recycled pid.
 	proc, err := os.FindProcess(pid)
 	if err != nil {
 		return fmt.Errorf("find process %d: %w", pid, err)
 	}
+	defer proc.Release() //nolint:errcheck
 
-	if err := proc.Signal(syscall.SIGTERM); err != nil {
-		if !IsProcessAlive(pid) {
-			return nil
-		}
-		return killAndWait(ctx, proc, pid, expectArg)
-	}
-
-	if err := waitDead(ctx, pid, gracePeriod); err == nil {
-		return nil
-	}
-
-	return killAndWait(ctx, proc, pid, expectArg)
-}
-
-// WaitProcessExit blocks until pid exits, the timeout elapses, or ctx ends; a pidfd makes the wait kernel-driven where the OS has one.
-func WaitProcessExit(ctx context.Context, pid int, timeout time.Duration) error {
-	if handled, err := waitExitWithPidfd(ctx, pid, timeout); handled {
-		return err
-	}
-	return waitDead(ctx, pid, timeout)
-}
-
-func killAndWait(ctx context.Context, proc *os.Process, pid int, expectArg string) error {
 	match, err := verifyProcessForTermination(pid, expectArg)
 	if err != nil || !match {
 		return err
 	}
+	if proc.Signal(syscall.SIGTERM) == nil && waitExit(ctx, proc, pid, gracePeriod) == nil {
+		return nil
+	}
+	if errors.Is(proc.WithHandle(func(uintptr) {}), os.ErrNoHandle) {
+		if match, err = verifyProcessForTermination(pid, expectArg); err != nil || !match {
+			return err
+		}
+	}
 	_ = proc.Kill()
-	return waitDead(ctx, pid, killWaitTimeout)
+	return waitExit(ctx, proc, pid, killWaitTimeout)
 }
 
-func waitDead(ctx context.Context, pid int, timeout time.Duration) error {
+// WaitProcessExit blocks until pid exits, the timeout elapses, or ctx ends.
+func WaitProcessExit(ctx context.Context, pid int, timeout time.Duration) error {
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return fmt.Errorf("find process %d: %w", pid, err)
+	}
+	defer proc.Release() //nolint:errcheck
+	return waitExit(ctx, proc, pid, timeout)
+}
+
+// waitExit lets the kernel report the exit through proc's pidfd, and polls the pid where the OS has none.
+func waitExit(ctx context.Context, proc *os.Process, pid int, timeout time.Duration) error {
+	var waitErr error
+	if err := proc.WithHandle(func(fd uintptr) { waitErr = waitPidfd(ctx, int32(fd), timeout) }); err == nil { //nolint:gosec // a pidfd is a small non-negative descriptor
+		return waitErr
+	}
 	return WaitFor(ctx, timeout, time.Millisecond, func() (bool, error) {
 		return !IsProcessAlive(pid), nil
 	})
+}
+
+func waitPidfd(ctx context.Context, fd int32, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("timeout after %s", timeout)
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := unix.Poll([]unix.PollFd{{Fd: fd, Events: unix.POLLIN}}, int(min(remaining, pidfdPollSlice).Milliseconds()))
+		if err != nil && !errors.Is(err, unix.EINTR) {
+			return fmt.Errorf("poll pidfd: %w", err)
+		}
+		if n > 0 {
+			return nil
+		}
+	}
 }

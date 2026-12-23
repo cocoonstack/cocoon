@@ -66,7 +66,7 @@ func (w *procWatcher) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, entry := range w.byKey {
-		utils.CloseFD(entry.fd)
+		closeFD(entry.fd)
 	}
 	clear(w.byKey)
 	clear(w.byFD)
@@ -84,20 +84,20 @@ func (w *procWatcher) ensure(key watchKey, proc utils.ProcRef, gen uint64) {
 	}
 	w.mu.Unlock()
 
-	fd, err := utils.OpenPidfd(proc.PID)
+	fd, err := openPidfd(proc.PID)
 	if err != nil {
 		return
 	}
 	// Re-verify after the open: a pid recycled in between would bind the wrong process.
 	if again, err := utils.ProcRefOf(proc.PID); err != nil || again != proc {
-		utils.CloseFD(fd)
+		closeFD(fd)
 		return
 	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := w.poll.add(fd); err != nil {
-		utils.CloseFD(fd)
+		closeFD(fd)
 		return
 	}
 	w.byKey[key] = watchEntry{proc: proc, gen: gen, fd: fd}
@@ -167,5 +167,5 @@ func (w *procWatcher) evictLocked(key watchKey, fd int) {
 	delete(w.byKey, key)
 	delete(w.byFD, fd)
 	_ = w.poll.remove(fd)
-	utils.CloseFD(fd)
+	closeFD(fd)
 }
