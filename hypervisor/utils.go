@@ -273,6 +273,10 @@ func VerifyBaseFiles(storageConfigs []*types.StorageConfig, boot *types.BootConf
 
 // CloneSnapshotFiles copies snapshot files by kind: COW-class copies fan out concurrently, links and small meta stay serial.
 func CloneSnapshotFiles(ctx context.Context, dstDir, srcDir string, classify func(name string) SnapshotFileKind) error {
+	srcDir, err := filepath.Abs(srcDir)
+	if err != nil {
+		return fmt.Errorf("resolve srcDir: %w", err)
+	}
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return fmt.Errorf("read srcDir: %w", err)
