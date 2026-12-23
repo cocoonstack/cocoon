@@ -51,12 +51,16 @@ func sniffHead(head []byte) error {
 }
 
 func inspectImage(ctx context.Context, path string) (*sourceImageInfo, error) {
-	info, isQcow2, err := inspectQcow2Header(path)
+	hdr, isQcow2, err := utils.ReadQcow2Header(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
 	if isQcow2 {
-		return info, nil
+		compat, compatErr := qcow2Compat(hdr)
+		if compatErr != nil {
+			return nil, compatErr
+		}
+		return &sourceImageInfo{Format: "qcow2", Compat: compat}, nil
 	}
 	// Treating non-qcow2 as raw would corrupt the blob, so qemu-img distinguishes raw from vmdk/vdi/vhd.
 	log.WithFunc("cloudimg.inspectImage").Debugf(ctx, "exec qemu-img info %s", path)
@@ -77,26 +81,16 @@ func inspectImage(ctx context.Context, path string) (*sourceImageInfo, error) {
 	return &sourceImageInfo{Format: "raw"}, nil
 }
 
-// inspectQcow2Header parses qcow2 header fields without forking qemu-img; (info, true, nil) on qcow2, (nil, false, nil) if not qcow2.
-func inspectQcow2Header(path string) (*sourceImageInfo, bool, error) {
-	hdr, ok, err := utils.ReadQcow2Header(path)
-	if err != nil {
-		return nil, false, fmt.Errorf("open %s: %w", path, err)
-	}
-	if !ok {
-		return nil, false, nil
-	}
+func qcow2Compat(hdr utils.Qcow2Header) (string, error) {
 	if hdr.HasBackingFile {
-		return nil, true, errors.New("qcow2 image has a backing file, which would pull a path it names on this host into the blob; flatten it with qemu-img convert first")
+		return "", errors.New("qcow2 image has a backing file, which would pull a path it names on this host into the blob; flatten it with qemu-img convert first")
 	}
-	var compat string
 	switch hdr.Version {
 	case 2:
-		compat = "0.10"
+		return "0.10", nil
 	case 3:
-		compat = "1.1"
+		return "1.1", nil
 	default:
-		return nil, true, fmt.Errorf("unsupported qcow2 version %d", hdr.Version)
+		return "", fmt.Errorf("unsupported qcow2 version %d", hdr.Version)
 	}
-	return &sourceImageInfo{Format: "qcow2", Compat: compat}, true, nil
 }

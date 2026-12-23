@@ -122,18 +122,14 @@ func pull(ctx context.Context, conf *Config, store *images.Store[imageEntry], ur
 	if !force {
 		var skip bool
 		if err := store.View(ctx, func(idx *imageIndex) error {
-			if _, entry, ok := images.LookupOne(idx.Images, url); ok {
-				blobPath := conf.BlobPath(entry.ContentSum.Hex())
-				if utils.ValidFile(blobPath) {
-					logger.Debugf(ctx, "image %s already cached, skipping", url)
-					skip = true
-				}
-			}
+			_, entry, ok := images.LookupOne(idx.Images, url)
+			skip = ok && utils.ValidFile(conf.BlobPath(entry.ContentSum.Hex()))
 			return nil
 		}); err != nil {
 			return err
 		}
 		if skip {
+			logger.Debugf(ctx, "image %s already cached, skipping", url)
 			return nil
 		}
 	}
