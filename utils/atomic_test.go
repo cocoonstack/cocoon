@@ -97,15 +97,16 @@ func TestAtomicWriteFileBadDir(t *testing.T) {
 
 func TestAtomicWriteFileNoTempLeftBehind(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "clean.dat")
-
-	if err := AtomicWriteFile(path, []byte("data"), 0o644, Sync); err != nil {
+	path := filepath.Join(dir, "occupied")
+	if err := os.MkdirAll(filepath.Join(path, "child"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Errorf("expected 1 file, got %d", len(entries))
+	if err := AtomicWriteFile(path, []byte("data"), 0o644, Sync); err == nil {
+		t.Fatal("AtomicWriteFile over a directory = nil, want the rename to fail")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Errorf("the failed write left %v (%v), want only the directory", entries, err)
 	}
 }
 

@@ -63,13 +63,20 @@ func TestTarFileMaybeSparsePreservesSparsePathForSmallMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tr := tar.NewReader(tarMaybeSparse(t, path, "small-sparse"))
-	hdr, err := tr.Next()
+	archived := tarMaybeSparse(t, path, "small-sparse")
+	hdr, err := tar.NewReader(bytes.NewReader(archived.Bytes())).Next()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := hdr.PAXRecords[paxSparseMap]; !ok {
 		t.Error("expected sparse PAX record for small fragmentation, got none")
+	}
+	dst := t.TempDir()
+	if err := ExtractTar(dst, archived); err != nil {
+		t.Fatalf("ExtractTar: %v", err)
+	}
+	if !bytes.Equal(readFull(t, filepath.Join(dst, "small-sparse")), readFull(t, path)) {
+		t.Error("the sparse round trip changed the content")
 	}
 }
 

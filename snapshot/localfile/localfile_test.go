@@ -354,6 +354,9 @@ func TestCreateInvalidStream(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid stream")
 	}
+	if _, held, err := lf.NameOwner(ctx, "bad"); err != nil || held {
+		t.Fatalf("NameOwner = (%v, %v), want the name of the failed create released", held, err)
+	}
 }
 
 func TestListEmpty(t *testing.T) {
@@ -631,6 +634,13 @@ func TestDeleteRefusesASnapshotUnderARead(t *testing.T) {
 	_, err = lf.Delete(ctx, []string{id})
 	if want := "snapshot " + id + " is in use by an active clone/restore/export"; !errors.Is(err, snapshot.ErrInUse) || err.Error() != want {
 		t.Fatalf("Delete under a read lease = %v, want ErrInUse with %q", err, want)
+	}
+	if _, err := lf.lookupRecord(ctx, id, false); err != nil {
+		t.Fatalf("record must survive the refused delete: %v", err)
+	}
+	release()
+	if _, err := lf.Delete(ctx, []string{id}); err != nil {
+		t.Fatalf("delete after release: %v", err)
 	}
 }
 
@@ -1145,33 +1155,6 @@ func TestCreateSameIDRetryKeepsExistingSnapshot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(lf.conf.SnapshotDataDir(id), "x")); err != nil {
 		t.Fatalf("original data dir must survive the retry: %v", err)
-	}
-}
-
-func TestDeleteRejectsLeasedSnapshot(t *testing.T) {
-	lf := newTestLF(t)
-	ctx := t.Context()
-	id := utils.GenerateID()
-	if _, err := lf.Create(ctx, &types.SnapshotConfig{ID: id, Name: "leased"},
-		makeTar(t, map[string][]byte{"x": []byte("1")})); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-
-	release, err := lf.acquireReadLease(ctx, id)
-	if err != nil {
-		t.Fatalf("lease: %v", err)
-	}
-	if _, err := lf.Delete(ctx, []string{id}); err == nil || !strings.Contains(err.Error(), "in use") {
-		release()
-		t.Fatalf("delete must fail while a reader holds the lease, got: %v", err)
-	}
-	if _, err := lf.lookupRecord(ctx, id, false); err != nil {
-		release()
-		t.Fatalf("record must survive the refused delete: %v", err)
-	}
-	release()
-	if _, err := lf.Delete(ctx, []string{id}); err != nil {
-		t.Fatalf("delete after release: %v", err)
 	}
 }
 

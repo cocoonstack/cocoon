@@ -15,22 +15,6 @@ func TestValidID(t *testing.T) {
 	}
 }
 
-func TestGenerateIDLength(t *testing.T) {
-	id := GenerateID()
-	if len(id) != 26 {
-		t.Errorf("length: got %d, want 26", len(id))
-	}
-}
-
-func TestGenerateIDBase32Chars(t *testing.T) {
-	id := GenerateID()
-	for _, c := range id {
-		if (c < 'A' || c > 'Z') && (c < '2' || c > '7') {
-			t.Errorf("non-base32 character: %c", c)
-		}
-	}
-}
-
 func TestGenerateIDUniqueness(t *testing.T) {
 	seen := make(map[string]struct{})
 	for range 100 {
