@@ -75,16 +75,13 @@ func (b *Backend) PeekRecord(ctx context.Context, vmID string) (*VMRecord, error
 
 // PinnedBlobIDs reports every image blob pinned by a VM record — image GC's under-digest-lock recheck source.
 func (b *Backend) PinnedBlobIDs(ctx context.Context) (map[string]struct{}, error) {
-	pins := map[string]struct{}{}
-	if err := b.view(ctx, func(t *vmTx) error {
-		return t.Scan(func(_ string, rec *VMRecord) error {
+	return b.viewValue(ctx, func(t *vmTx) (map[string]struct{}, error) {
+		pins := map[string]struct{}{}
+		return pins, t.Scan(func(_ string, rec *VMRecord) error {
 			maps.Copy(pins, rec.ImageBlobIDs)
 			return nil
 		})
-	}); err != nil {
-		return nil, err
-	}
-	return pins, nil
+	})
 }
 
 func (b *Backend) PIDFilePath(runDir string) string {
