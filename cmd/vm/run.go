@@ -62,6 +62,9 @@ func (h Handler) Clone(cmd *cobra.Command, args []string) error {
 }
 
 func (h Handler) Restore(cmd *cobra.Command, args []string) error {
+	if cliutil.FlagBool(cmd, "force") && cliutil.FlagStr(cmd, "from-dir") == "" {
+		return fmt.Errorf("--force only applies with --from-dir")
+	}
 	ctx, conf := h.Init(cmd)
 	fromDir, snapRef, err := snapshotSource(cmd, args, 1)
 	if err != nil {

@@ -2,8 +2,6 @@
 package vm
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/cocoonstack/cocoon/api"
@@ -149,13 +147,7 @@ func Command(h Handler) *cobra.Command {
 		Use:   "restore [flags] VM [SNAPSHOT]",
 		Short: "Restore a running, stopped or error VM to a previous snapshot (or a directory via --from-dir)",
 		Args:  cobra.RangeArgs(1, 2),
-		PreRunE: func(cmd *cobra.Command, _ []string) error {
-			if cliutil.FlagBool(cmd, "force") && cliutil.FlagStr(cmd, "from-dir") == "" {
-				return fmt.Errorf("--force only applies with --from-dir")
-			}
-			return nil
-		},
-		RunE: h.Restore,
+		RunE:  h.Restore,
 	}
 	addRestoreModeFlag(restoreCmd)
 	restoreCmd.Flags().String("from-dir", "", "restore from a snapshot directory (must contain snapshot.json) instead of the local snapshot DB; mutually exclusive with positional SNAPSHOT")

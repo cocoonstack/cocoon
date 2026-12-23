@@ -84,14 +84,11 @@ func printFCDebug(configs []*types.StorageConfig, boot *types.BootConfig, vmCfg 
 	fmt.Println()
 
 	fmt.Println("# 3. Drives")
-	for i, sc := range configs {
+	for i, sc := range slices.Concat(configs, []*types.StorageConfig{{Path: cowPath}}) {
 		fmt.Printf("curl --unix-socket %s -X PUT http://localhost/drives/drive_%d \\\n", sock, i)
 		fmt.Printf("  -d '{\"drive_id\": \"drive_%d\", \"path_on_host\": \"%s\", \"is_root_device\": false, \"is_read_only\": %t}'\n",
 			i, sc.Path, sc.RO)
 	}
-	fmt.Printf("curl --unix-socket %s -X PUT http://localhost/drives/drive_%d \\\n", sock, len(configs))
-	fmt.Printf("  -d '{\"drive_id\": \"drive_%d\", \"path_on_host\": \"%s\", \"is_root_device\": false, \"is_read_only\": false}'\n",
-		len(configs), cowPath)
 	fmt.Println()
 
 	if size, ok := hypervisor.BalloonSize(vmCfg.Config); ok {
@@ -109,16 +106,13 @@ func printFCDebug(configs []*types.StorageConfig, boot *types.BootConfig, vmCfg 
 func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConfig, boot *types.BootConfig, vmCfg *types.VMConfig) {
 	cowPath := cliutil.FlagStr(cmd, "cow")
 	chBin = cmp.Or(cliutil.FlagStr(cmd, "ch"), chBin)
-	cpu := vmCfg.CPU
-	diskQueueSize := vmCfg.DiskQueueSize
-	noDirectIO := vmCfg.NoDirectIO
 
 	if hypervisor.IsDirectBoot(boot) {
 		cowPath = cmp.Or(cowPath, fmt.Sprintf("cow-%s.raw", vmCfg.Name))
 		debugConfigs := slices.Concat(configs, []*types.StorageConfig{
 			{Path: cowPath, RO: false, Serial: hypervisor.CowSerial},
 		})
-		diskArgs := cloudhypervisor.DebugDiskCLIArgs(debugConfigs, cpu, diskQueueSize, noDirectIO)
+		diskArgs := cloudhypervisor.DebugDiskCLIArgs(debugConfigs, &vmCfg.Config)
 		cmdline := cloudhypervisor.DebugCmdline(configs, vmCfg.Name)
 
 		printPrepareCOWDisk(vmCfg.Storage, cowPath)
@@ -141,15 +135,13 @@ func printCHDebug(cmd *cobra.Command, chBin string, configs []*types.StorageConf
 		basePath := configs[0].Path
 		fmt.Println("# Prepare COW overlay")
 		fmt.Printf("qemu-img create -f qcow2 -F qcow2 -b %s %s\n", basePath, cowPath)
-		if vmCfg.Storage > 0 {
-			fmt.Printf("qemu-img resize %s %d\n", cowPath, vmCfg.Storage)
-		}
+		fmt.Printf("qemu-img resize %s %d\n", cowPath, vmCfg.Storage)
 		fmt.Println()
 		fmt.Printf("# Launch VM: %s (image: %s, boot: UEFI firmware)\n", vmCfg.Name, vmCfg.Image)
 		fmt.Printf("%s \\\n", chBin)
 		fmt.Printf("  --firmware %s \\\n", boot.FirmwarePath)
 		fmt.Print("  --disk \\\n")
-		diskArgs := cloudhypervisor.DebugDiskCLIArgs([]*types.StorageConfig{{Path: cowPath, RO: false}}, cpu, diskQueueSize, noDirectIO)
+		diskArgs := cloudhypervisor.DebugDiskCLIArgs([]*types.StorageConfig{{Path: cowPath}}, &vmCfg.Config)
 		fmt.Printf("    \"%s\" \\\n", diskArgs[0])
 	}
 	printCommonCHArgs(cmd, vmCfg)

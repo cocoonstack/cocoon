@@ -3,7 +3,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -104,9 +103,7 @@ func newRootCmd() *cobra.Command {
 func initConfig(ctx context.Context) error {
 	if cfgFile != "" {
 		viper.SetConfigFile(cfgFile)
-	}
-	if err := viper.ReadInConfig(); err != nil {
-		if _, ok := errors.AsType[viper.ConfigFileNotFoundError](err); !ok {
+		if err := viper.ReadInConfig(); err != nil {
 			return fmt.Errorf("read config: %w", err)
 		}
 	}

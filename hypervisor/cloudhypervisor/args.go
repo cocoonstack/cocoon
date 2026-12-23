@@ -33,10 +33,10 @@ func (b *kvBuilder) addIf(cond bool, kv string) {
 }
 
 // DebugDiskCLIArgs uses the same storage-to-disk mapping as launch, minus the queue placement a launch derives from the store.
-func DebugDiskCLIArgs(storageConfigs []*types.StorageConfig, cpuCount, diskQueueSize int, noDirectIO bool) []string {
+func DebugDiskCLIArgs(storageConfigs []*types.StorageConfig, cfg *types.Config) []string {
 	args := make([]string, 0, len(storageConfigs))
 	for _, storageConfig := range storageConfigs {
-		args = append(args, diskToCLIArg(storageConfigToDisk(storageConfig, cpuCount, diskQueueSize, noDirectIO, nil)))
+		args = append(args, diskToCLIArg(storageConfigToDisk(storageConfig, cfg.CPU, cfg.DiskQueueSize, cfg.NoDirectIO, nil)))
 	}
 	return args
 }
