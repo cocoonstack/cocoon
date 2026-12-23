@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
@@ -23,19 +24,20 @@ func TestRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
 
 func TestStartVMsRoutesEachRefToItsBackend(t *testing.T) {
 	conf := testConf(t)
-	id := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
-
 	ids, err := StartVMs(t.Context(), conf, []string{"ghost"})
 	if !errors.Is(err, hypervisor.ErrNotFound) || ids != nil {
 		t.Fatalf("StartVMs(ghost) = %v, %v; want nil IDs and ErrNotFound", ids, err)
 	}
 
-	ids, err = StartVMs(t.Context(), conf, []string{id})
-	if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.HasPrefix(err.Error(), "start: ") {
-		t.Fatalf("err = %v, want a state conflict that names the verb", err)
-	}
-	if ids == nil || len(ids) != 0 {
-		t.Errorf("IDs = %#v, want an empty list from a batch that ran", ids)
+	for _, backend := range []config.HypervisorType{config.HypervisorCloudHypervisor, config.HypervisorFirecracker} {
+		id := reserveVMOn(t, conf, backend, func(*hypervisor.VMRecord) {})
+		ids, err = StartVMs(t.Context(), conf, []string{id})
+		if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.HasPrefix(err.Error(), "start: ") {
+			t.Fatalf("%s: err = %v, want a state conflict that names the verb", backend, err)
+		}
+		if ids == nil || len(ids) != 0 {
+			t.Errorf("%s: IDs = %#v, want an empty list from a batch that ran", backend, ids)
+		}
 	}
 }
 

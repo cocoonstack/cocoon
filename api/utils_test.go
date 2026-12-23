@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -8,10 +9,13 @@ import (
 
 	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
-	"github.com/cocoonstack/cocoon/hypervisor/cloudhypervisor"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
 )
+
+type recordUpdater interface {
+	UpdateRecord(context.Context, string, hypervisor.RecordHook) error
+}
 
 func testConf(t *testing.T) *config.Config {
 	resetMetaStore()
@@ -43,7 +47,12 @@ func writeFile(t *testing.T, path, content string) {
 // reserveVM records a Cloud Hypervisor VM in Creating, then applies change to the record.
 func reserveVM(t *testing.T, conf *config.Config, change func(*hypervisor.VMRecord)) string {
 	t.Helper()
-	hyper, err := initHypervisor(t.Context(), conf, config.HypervisorCloudHypervisor)
+	return reserveVMOn(t, conf, config.HypervisorCloudHypervisor, change)
+}
+
+func reserveVMOn(t *testing.T, conf *config.Config, backend config.HypervisorType, change func(*hypervisor.VMRecord)) string {
+	t.Helper()
+	hyper, err := initHypervisor(t.Context(), conf, backend)
 	if err != nil {
 		t.Fatalf("init hypervisor: %v", err)
 	}
@@ -51,7 +60,7 @@ func reserveVM(t *testing.T, conf *config.Config, change func(*hypervisor.VMReco
 	if err := hyper.PrereserveVM(t.Context(), id, &types.VMConfig{Name: "vm-" + id[:8]}, nil); err != nil {
 		t.Fatalf("reserve: %v", err)
 	}
-	if err := hyper.(*cloudhypervisor.CloudHypervisor).UpdateRecord(t.Context(), id, func(r *hypervisor.VMRecord) error {
+	if err := hyper.(recordUpdater).UpdateRecord(t.Context(), id, func(r *hypervisor.VMRecord) error {
 		change(r)
 		return nil
 	}); err != nil {

@@ -107,8 +107,9 @@ func TestReconcileCollectsOwnerlessCreating(t *testing.T) {
 func TestReconcileLeavesInFlightCreating(t *testing.T) {
 	f := newFake().put(&hypervisor.VMRecord{ID: "vm1", State: types.VMStateCreating})
 	f.busy["vm1"] = struct{}{}
-	newTestDaemon(t, f).reconcile(t.Context())
-
+	if newTestDaemon(t, f).reconcile(t.Context()) {
+		t.Error("an in-flight create counted as a VM that could not converge")
+	}
 	if len(f.collected) != 0 {
 		t.Errorf("got collected %v, want an in-flight create untouched", f.collected)
 	}
@@ -130,8 +131,10 @@ func TestReconcileRetriesPendingQuiesce(t *testing.T) {
 
 func TestReconcileLeavesSettledVMAlone(t *testing.T) {
 	f := newFake().put(&hypervisor.VMRecord{ID: "vm1", State: types.VMStateStopped, TransitionGeneration: 2})
-	newTestDaemon(t, f).reconcile(t.Context())
-
+	f.lockErr = errors.New("ops lock taken")
+	if newTestDaemon(t, f).reconcile(t.Context()) {
+		t.Error("the pass took the ops lock of a settled VM")
+	}
 	if len(f.converged)+len(f.quiesced)+len(f.adopted) != 0 {
 		t.Error("a settled record was rewritten")
 	}
@@ -349,7 +352,7 @@ func (f *fakeSupervisor) ReconcileToRunning(_ context.Context, vmID string) (uin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec := f.records[vmID]
-	if rec == nil || rec.Quarantine != "" || rec.State == types.VMStateCreating {
+	if rec == nil || rec.State == types.VMStateCreating {
 		return 0, nil
 	}
 	f.adopted = append(f.adopted, vmID)
