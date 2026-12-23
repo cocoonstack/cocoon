@@ -217,11 +217,7 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 func TestStopSettlesWhenCanceledDuringTheTerminateGrace(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	seedCNINetSetup(t, b, id)
-	quiesced := 0
-	b.SetNetwork(stubNetwork{quiesce: func(ctx context.Context, _ *types.VM) error {
-		quiesced++
-		return ctx.Err()
-	}})
+	quiesced := countQuiesces(b)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
@@ -236,8 +232,26 @@ func TestStopSettlesWhenCanceledDuringTheTerminateGrace(t *testing.T) {
 	if rec.State != types.VMStateStopped || rec.LastTransitionReason != types.TransitionStopUser {
 		t.Errorf("state = %s, reason = %s; want stopped/stop-user", rec.State, rec.LastTransitionReason)
 	}
-	if quiesced != 1 || rec.QuiescePending {
-		t.Errorf("quiesced = %d, pending = %v; want 1/false", quiesced, rec.QuiescePending)
+	if *quiesced != 1 || rec.QuiescePending {
+		t.Errorf("quiesced = %d, pending = %v; want 1/false", *quiesced, rec.QuiescePending)
+	}
+}
+
+func TestStopMarksErrorWhenCanceledWhileTheVMMSurvivesTheKill(t *testing.T) {
+	b, id := newHibernateTestVM(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	killErr := errors.New("still alive after SIGKILL")
+
+	err := b.stopOneSequence(ctx, id, func(context.Context, *VMRecord, string, int) error {
+		cancel()
+		return killErr
+	})
+	if !errors.Is(err, killErr) {
+		t.Fatalf("stopOneSequence = %v, want %v", err, killErr)
+	}
+	if rec := recordOf(t, b, id); rec.State != types.VMStateError {
+		t.Errorf("state = %s, want error", rec.State)
 	}
 }
 

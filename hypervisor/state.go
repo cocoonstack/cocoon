@@ -102,6 +102,8 @@ func (b *Backend) updateState(ctx context.Context, id string, state types.VMStat
 }
 
 func (b *Backend) markError(ctx context.Context, id string) {
+	ctx, cancel := detachedWrite(ctx)
+	defer cancel()
 	if err := b.updateState(ctx, id, types.VMStateError); err != nil {
 		log.WithFunc(b.Typ+".markError").Errorf(ctx, err, "mark VM %s error", id)
 	}
