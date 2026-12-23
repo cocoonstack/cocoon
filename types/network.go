@@ -15,7 +15,7 @@ const (
 type NetworkConfig struct {
 	TAP       string `json:"tap"`
 	MAC       string `json:"mac"`
-	NumQueues int    `json:"num_queues"` // virtio queue count (= CPU * 2 for multi-queue)
+	NumQueues int    `json:"num_queues"` // virtio queue count at create; a CH launch takes a multi-queue count from the vCPUs
 	QueueSize int    `json:"queue_size"`
 	MTU       int    `json:"mtu,omitzero"`
 
@@ -31,7 +31,7 @@ type NetworkConfig struct {
 	Network *Network `json:"network,omitzero"`
 }
 
-// Network is the guest-visible IP config for a NIC; DHCP NICs serialize empty.
+// Network is the guest-visible IP config for a NIC; nil for a DHCP NIC.
 type Network struct {
 	IP      string `json:"ip,omitempty"`      // dotted decimal, e.g. "10.0.0.2"
 	Gateway string `json:"gateway,omitempty"` // dotted decimal, e.g. "10.0.0.1"
