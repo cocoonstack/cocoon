@@ -214,6 +214,33 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	}
 }
 
+func TestStopSettlesWhenCanceledDuringTheTerminateGrace(t *testing.T) {
+	b, id := newHibernateTestVM(t)
+	seedCNINetSetup(t, b, id)
+	quiesced := 0
+	b.SetNetwork(stubNetwork{quiesce: func(ctx context.Context, _ *types.VM) error {
+		quiesced++
+		return ctx.Err()
+	}})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	err := b.stopOneSequence(ctx, id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+		cancel()
+		return terminateFakeVMM(ctx, sockPath, pid)
+	})
+	if err != nil {
+		t.Fatalf("stopOneSequence = %v, want the finished kill settled", err)
+	}
+	rec := recordOf(t, b, id)
+	if rec.State != types.VMStateStopped || rec.LastTransitionReason != types.TransitionStopUser {
+		t.Errorf("state = %s, reason = %s; want stopped/stop-user", rec.State, rec.LastTransitionReason)
+	}
+	if quiesced != 1 || rec.QuiescePending {
+		t.Errorf("quiesced = %d, pending = %v; want 1/false", quiesced, rec.QuiescePending)
+	}
+}
+
 func TestStopSequenceFailsWhenTheStoppedFlipFails(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	store := b.Meta

@@ -143,6 +143,8 @@ func (b *Backend) stopOne(ctx context.Context, id string, shutdown ProcessHook) 
 
 // landStopped settles a VM whose VMM is gone, under the caller's ops lock; the quiesce runs even when the flip fails (#130).
 func (b *Backend) landStopped(ctx context.Context, id string, rec *VMRecord, settled bool) error {
+	ctx, cancel := detachedWrite(ctx)
+	defer cancel()
 	CleanupRuntimeFiles(ctx, rec.RunDir, b.RuntimeFiles)
 	b.removeCgroupScope(ctx, id)
 	var flipErr error
