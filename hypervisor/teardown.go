@@ -95,10 +95,8 @@ func (b *Backend) deleteVMProtocol(ctx context.Context, id string, rec *VMRecord
 	}
 	var leaseID string
 	if err := b.update(ctx, func(t *vmTx) error {
-		if r, err := t.Get(id); err != nil {
+		if _, err := t.getRecord(id); err != nil {
 			return err
-		} else if r == nil {
-			return ErrNotFound
 		}
 		var resumed *tombstone.Record
 		var err error
