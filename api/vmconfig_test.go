@@ -84,7 +84,11 @@ func TestRestoreVMConfigRejectsKnobsUnfitForSnapshotCPU(t *testing.T) {
 	if _, err := restoreVMConfig(vm, snapCfg, ""); !errors.Is(err, utils.ErrInvalid) {
 		t.Fatalf("err = %v, want ErrInvalid: kept burst 150000 exceeds the 1-CPU derived quota 100000", err)
 	}
-	vm.NetworkConfigs = []*types.NetworkConfig{{}}
+}
+
+func TestRestoreVMConfigRefusesANICCountMismatch(t *testing.T) {
+	vm := &types.VM{Config: types.VMConfig{Name: "v", CPU: 1}, NetworkConfigs: []*types.NetworkConfig{{}}}
+	snapCfg := types.SnapshotConfig{CPU: 1, Memory: 1 << 30, Storage: 10 << 30}
 	if _, err := restoreVMConfig(vm, snapCfg, ""); !errors.Is(err, utils.ErrInvalid) || err.Error() != "nic count mismatch: vm has 1, snapshot has 0" {
 		t.Fatalf("err = %v, want the NIC count rejection", err)
 	}
@@ -289,9 +293,8 @@ func TestSanitizeVMName(t *testing.T) {
 
 func TestSanitizeVMNameTruncation(t *testing.T) {
 	long := "ghcr.io/" + strings.Repeat("a", 80) + ":latest"
-	got := sanitizeVMName(long)
-	if len(got) > 63 {
-		t.Errorf("name too long (%d chars): %q", len(got), got)
+	if got, want := sanitizeVMName(long), "cocoon-"+strings.Repeat("a", 56); got != want {
+		t.Errorf("sanitizeVMName = %q, want %q", got, want)
 	}
 }
 

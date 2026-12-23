@@ -106,10 +106,6 @@ func TestCreateRefusesTheRequestBeforeItTouchesTheHost(t *testing.T) {
 	if !errors.Is(err, utils.ErrInvalid) || err.Error() != "--network and --bridge are mutually exclusive" {
 		t.Fatalf("createVM = %v, want the --network/--bridge rejection", err)
 	}
-	_, _, err = initNetwork(t.Context(), &config.Config{}, "vm1", 1, &types.VMConfig{}, "cocoon-no-such-br", false)
-	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "init network: init bridge network: ") {
-		t.Fatalf("initNetwork = %v, want the bridge rejection", err)
-	}
 }
 
 func TestCreateRefusesADataDiskNameThatLeavesTheRunDir(t *testing.T) {

@@ -193,22 +193,6 @@ func TestJSONTargetNotFreshRefused(t *testing.T) {
 	}
 }
 
-func TestOrdinaryOpenRefusedDuringConversion(t *testing.T) {
-	spec := testSpec(t, "vms")
-	if err := os.MkdirAll(spec.MetaRoot, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(spec.MetaRoot, metasqlite.ManifestName), []byte(`{}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := metasqlite.Open(spec.DBPath, spec.Decls...); err == nil || !strings.Contains(err.Error(), "conversion is in flight") {
-		t.Fatalf("want in-flight refusal, got %v", err)
-	}
-	if err := metasqlite.Init(t.Context(), spec.DBPath, spec.Decls...); err == nil || !strings.Contains(err.Error(), "conversion is in flight") {
-		t.Fatalf("want init refusal, got %v", err)
-	}
-}
-
 func TestConvertRefusesUnsupportedFS(t *testing.T) {
 	spec := testSpec(t, "vms")
 	seedJSON(t, spec, "vms")

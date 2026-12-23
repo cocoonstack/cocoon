@@ -113,7 +113,6 @@ func TestCheckSnapshotNameMarksATakenName(t *testing.T) {
 	}
 }
 
-// directErrSnap fails CreateFromDir; any other call panics on the nil embedded Snapshot.
 type directErrSnap struct {
 	snapshot.Snapshot
 }

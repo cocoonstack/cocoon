@@ -225,6 +225,17 @@ func TestInitIfMissingRepairsInPlaceUnderAnOpenProbe(t *testing.T) {
 	}
 }
 
+func TestOpenAndInitRefuseARootInConversion(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, DBFileName)
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(path, testDecls()...)
+	requireErrContains(t, err, "conversion is in flight")
+	requireErrContains(t, Init(t.Context(), path, testDecls()...), "conversion is in flight")
+}
+
 func testDecls() []Namespace {
 	return []Namespace{{Name: "vms", Tables: []string{"records", "names"}}}
 }
