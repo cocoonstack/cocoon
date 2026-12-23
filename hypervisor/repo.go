@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 type vmTxFunc func(*vmTx) error
@@ -52,7 +53,7 @@ func (t *vmTx) getRecord(id string) (*VMRecord, error) {
 		return nil, err
 	}
 	if rec == nil {
-		return nil, fmt.Errorf("vm %s disappeared from index", id)
+		return nil, utils.WithKind(ErrNotFound, fmt.Errorf("vm %s disappeared from index", id))
 	}
 	return rec, nil
 }
