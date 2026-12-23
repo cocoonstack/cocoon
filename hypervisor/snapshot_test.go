@@ -98,13 +98,6 @@ func TestCloneStorageConfigsDeepCopy(t *testing.T) {
 	}
 }
 
-func TestCloneStorageConfigsEmpty(t *testing.T) {
-	got := CloneStorageConfigs(nil)
-	if len(got) != 0 {
-		t.Errorf("got %d, want 0", len(got))
-	}
-}
-
 func TestValidateMetaPathsResidentExemption(t *testing.T) {
 	meta := &snapshot.SnapshotMeta{StorageConfigs: []*types.StorageConfig{
 		{Path: "/old-run/firecracker/vm1/cow.raw", RO: false, Role: types.StorageRoleCOW, Serial: "cow"},

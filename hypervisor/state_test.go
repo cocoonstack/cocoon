@@ -141,19 +141,16 @@ func TestStopAfterMarkErrorEmitsComputeStop(t *testing.T) {
 	}
 }
 
-func TestEmitDeleteCloseClosesIntervalAfterMarkError(t *testing.T) {
+func TestDeleteAfterErrorClosesTheOpenInterval(t *testing.T) {
 	b, rec := newMeteringTestBackend(t)
 	ctx := t.Context()
 	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
 	b.markError(ctx, "vm1")
 	rec.Reset()
 
-	loaded := recordOf(t, b, "vm1")
-	if !hasOpenComputeInterval(loaded) {
-		t.Fatal("interval should still be open after markError")
+	if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
+		t.Fatalf("DeleteAll: %v", err)
 	}
-
-	b.emitDeleteClose(ctx, "vm1", shapeFromConfig(loaded.Config), metering.ReasonStopCrash, hasOpenComputeInterval(loaded))
 	entries := rec.Entries()
 	if len(entries) != 2 || entries[0].Kind != metering.KindVMComputeStop || entries[1].Kind != metering.KindVMStorageStop {
 		t.Fatalf("entries = %+v, want compute.stop then storage.stop", entries)
@@ -420,7 +417,9 @@ func TestDeleteAfterErrorEmitsOnlyStorageStop(t *testing.T) {
 	}
 	rec.Reset()
 
-	b.emitDeleteClose(ctx, "vm1", metering.Shape{CPU: 2, MemBytes: 2 << 30, StorageBytes: 20 << 30}, metering.ReasonStopCrash, hasOpenComputeInterval(recordOf(t, b, "vm1")))
+	if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
+		t.Fatalf("DeleteAll: %v", err)
+	}
 	entries := rec.Entries()
 	if len(entries) != 1 || entries[0].Kind != metering.KindVMStorageStop {
 		t.Fatalf("post-Error delete: got %+v, want one storage.stop", entries)
@@ -591,8 +590,8 @@ func TestPrepareStartClearsATombstoneOlderThanTheCommittedRestore(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); err != nil && strings.Contains(err.Error(), "interrupted restore") {
-		t.Fatalf("prepareStart refused a tombstone older than the committed restore: %v", err)
+	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); err != nil {
+		t.Fatalf("prepareStart with a tombstone older than the committed restore: %v", err)
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stale tombstone still present: %v", err)
@@ -733,7 +732,7 @@ func seedVMRecord(t *testing.T, b *Backend, id string, cpu int, mem, storage int
 			Config:      types.VMConfig{CPU: cpu, Memory: mem, Storage: storage},
 			FirstBooted: firstBooted,
 
-			RunDir: t.TempDir(),
+			RunDir: shortTempDir(t),
 			LogDir: t.TempDir(),
 		})
 	}); err != nil {

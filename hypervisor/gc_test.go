@@ -72,12 +72,19 @@ func TestSweepStaleCaptureDirsReclaimsAgedStaging(t *testing.T) {
 	if err := os.Chtimes(stale, past, past); err != nil {
 		t.Fatalf("age staging: %v", err)
 	}
+	fresh := filepath.Join(oldRunDir, captureDirPrefix+"live")
+	if err := os.Mkdir(fresh, 0o750); err != nil {
+		t.Fatalf("mk capture: %v", err)
+	}
 
 	for _, err := range b.sweepStaleCaptureDirs(t.Context(), []string{oldRunDir}) {
 		t.Fatalf("sweep: %v", err)
 	}
 	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("aged staging must be reclaimed")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("fresh capture dir: %v", err)
 	}
 }
 

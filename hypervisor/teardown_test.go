@@ -136,6 +136,9 @@ func TestRecoverLeasedRollsBack(t *testing.T) {
 	if _, err := os.Stat(rec.RunDir); err != nil {
 		t.Fatalf("run dir must survive a leased rollback: %v", err)
 	}
+	if after := tombstoneOf(t, b, "vmproto3"); after != nil {
+		t.Fatalf("tombstone = %+v, want it gone", after)
+	}
 }
 
 func TestTombstoneFencingABA(t *testing.T) {
@@ -151,6 +154,7 @@ func TestTombstoneFencingABA(t *testing.T) {
 	if err != nil || !done {
 		t.Fatalf("recover: done=%v err=%v", done, err)
 	}
+	leaseTombstone(t, b, rec)
 
 	err = b.update(ctx, func(tx *vmTx) error {
 		return ts.Finalize(ctx, tx.w, "vmproto4", leaseA)
