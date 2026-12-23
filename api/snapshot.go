@@ -52,24 +52,17 @@ func ListSnapshots(ctx context.Context, conf *config.Config, vmRef string) ([]*t
 	if err != nil {
 		return nil, err
 	}
-	var filterIDs map[string]struct{}
+	snapshots, err := snapBackend.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list: %w", err)
+	}
 	if vmRef != "" {
 		_, vm, findErr := findVM(ctx, conf, vmRef)
 		if findErr != nil {
 			return nil, findErr
 		}
-		filterIDs = vm.SnapshotIDs
-		if len(filterIDs) == 0 {
-			return nil, nil
-		}
-	}
-	snapshots, err := snapBackend.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
-	if filterIDs != nil {
 		snapshots = slices.DeleteFunc(snapshots, func(s *types.Snapshot) bool {
-			_, ok := filterIDs[s.ID]
+			_, ok := vm.SnapshotIDs[s.ID]
 			return !ok
 		})
 	}

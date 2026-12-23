@@ -112,22 +112,15 @@ func ensureFirmwarePath(conf *config.Config, bootCfg *types.BootConfig, typ conf
 }
 
 func sanitizeVMName(image string) string {
-	ref, err := name.ParseReference(image)
-	if err != nil {
-		n := strings.ReplaceAll(image, "/", "-")
-		n = strings.ReplaceAll(n, ":", "-")
-		n = "cocoon-" + n
-		return n[:min(len(n), 63)]
+	n := image
+	if ref, err := name.ParseReference(image); err == nil {
+		n = strings.TrimPrefix(ref.Context().RepositoryStr(), "library/")
+		// Skip digest — too long for a VM name.
+		if tag, ok := ref.(name.Tag); ok && tag.TagStr() != "latest" {
+			n += "-" + tag.TagStr()
+		}
 	}
-
-	repo := strings.TrimPrefix(ref.Context().RepositoryStr(), "library/")
-	n := "cocoon-" + strings.ReplaceAll(repo, "/", "-")
-
-	// Skip digest — too long for a VM name.
-	if tag, ok := ref.(name.Tag); ok && tag.TagStr() != "latest" {
-		n += "-" + tag.TagStr()
-	}
-
+	n = "cocoon-" + strings.NewReplacer("/", "-", ":", "-").Replace(n)
 	return n[:min(len(n), 63)]
 }
 
@@ -154,15 +147,9 @@ func normalizeDataDiskSpecs(specs []types.DataDiskSpec) error {
 		if specs[i].FSType != types.FSTypeExt4 && specs[i].FSType != types.FSTypeNone {
 			return utils.Invalidf("--data-disk: unsupported fstype %q", specs[i].FSType)
 		}
-		if specs[i].Name == "" {
-			for {
-				candidate := fmt.Sprintf("data%d", autoIdx)
-				autoIdx++
-				if !used[candidate] {
-					specs[i].Name = candidate
-					used[candidate] = true
-					break
-				}
+		for ; specs[i].Name == ""; autoIdx++ {
+			if auto := fmt.Sprintf("data%d", autoIdx); !used[auto] {
+				specs[i].Name = auto
 			}
 		}
 		if specs[i].MountPoint == nil && specs[i].FSType != types.FSTypeNone {
