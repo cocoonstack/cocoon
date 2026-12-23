@@ -144,6 +144,30 @@ func TestRefusalsOfTheRequestAreInvalid(t *testing.T) {
 	}
 }
 
+func TestRunningViewListsWhatTheVMMHolds(t *testing.T) {
+	ch, id := newRunningCHVM(t, `{"state":"Running","memory_actual_size":536870912,"config":{
+		"memory":{"size":1073741824},"balloon":{"size":536870912},
+		"disks":[{"id":"_disk0","path":"/layer.erofs","readonly":true},{"id":"cocoon-disk-db","path":"/v/db.raw","serial":"db"}],
+		"fs":[{"id":"cocoon-fs-src","tag":"src","socket":"/s.sock"}],
+		"devices":[{"id":"gpu0","path":"/sys/bus/pci/devices/0000:01:00.0/"}]}}`)
+	view, err := ch.RunningView(t.Context(), id)
+	if err != nil {
+		t.Fatalf("RunningView: %v", err)
+	}
+	if want := []disk.Attached{{ID: "cocoon-disk-db", Name: "db", Path: "/v/db.raw"}}; !slices.Equal(view.Disks, want) {
+		t.Errorf("disks = %+v, want %+v", view.Disks, want)
+	}
+	if want := []fs.Attached{{ID: "cocoon-fs-src", Tag: "src", Socket: "/s.sock"}}; !slices.Equal(view.Fs, want) {
+		t.Errorf("fs = %+v, want %+v", view.Fs, want)
+	}
+	if len(view.Devices) != 1 || view.Devices[0].ID != "gpu0" {
+		t.Errorf("devices = %+v, want gpu0", view.Devices)
+	}
+	if view.Balloon == nil || view.Balloon.Target != 512<<20 {
+		t.Errorf("balloon = %+v, want a 512 MiB target", view.Balloon)
+	}
+}
+
 func TestCheckSnapshotImage(t *testing.T) {
 	rec := &hypervisor.VMRecord{
 		ID: "target-vm",

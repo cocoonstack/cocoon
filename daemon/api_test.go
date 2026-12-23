@@ -207,6 +207,7 @@ func TestRoutesOverAStore(t *testing.T) {
 		{"unknown view", http.MethodGet, "/v1/vms?view=all", "", http.StatusBadRequest, "view must be full"},
 		{"start a creating VM", http.MethodPost, "/v1/vms/" + name + "/start", "", http.StatusConflict, ""},
 		{"stop without a body", http.MethodPost, "/v1/vms/" + name + "/stop", "", http.StatusConflict, ""},
+		{"stop with force and no_escalate", http.MethodPost, "/v1/vms/" + name + "/stop", `{"force":true,"no_escalate":true}`, http.StatusBadRequest, ""},
 		{"reconcile an id prefix", http.MethodPost, "/v1/vms/" + id[:8] + "/reconcile-stale-create", "", http.StatusOK, `{"outcome":"not-found"}`},
 		{"remove with an unreadable force", http.MethodDelete, "/v1/vms/" + name + "?force=maybe", "", http.StatusBadRequest, "query force"},
 		{"remove an unknown VM", http.MethodDelete, "/v1/vms/ghost", "", http.StatusNotFound, "vm not found"},
