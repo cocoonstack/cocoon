@@ -63,6 +63,9 @@ type Hypervisor interface {
 	// Resize sets a stopped VM's size for its next cold boot.
 	Resize(ctx context.Context, ref string, spec ResizeSpec) (*types.VM, error)
 
+	// SetCPUWeight sets a VM's cgroup cpu.weight in its record and, when it has one, its live scope; zero restores the default.
+	SetCPUWeight(ctx context.Context, ref string, weight int) (*types.VM, error)
+
 	// DirectClone and DirectRestore read a local snapshot directory.
 	DirectClone(ctx context.Context, vmID string, vmCfg *types.VMConfig, net types.NetSetup, snapshotConfig *types.SnapshotConfig, srcDir string) (*types.VM, error)
 	DirectRestore(ctx context.Context, vmRef string, vmCfg *types.VMConfig, srcDir, sourceSnapshotID string) (*types.VM, error)

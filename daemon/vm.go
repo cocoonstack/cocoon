@@ -37,6 +37,10 @@ type balloonBody struct {
 	Target string `json:"target"`
 }
 
+type cgroupBody struct {
+	CPUWeight *int `json:"cpu_weight"`
+}
+
 type netBody struct {
 	NICs *int `json:"nics"`
 }
@@ -175,6 +179,13 @@ func (v verbs) balloonVM(ctx context.Context, _ *http.Request, id string, body b
 		return nil, err
 	}
 	return api.BalloonVM(ctx, v.conf, id, spec)
+}
+
+func (v verbs) cgroupVM(ctx context.Context, _ *http.Request, id string, body cgroupBody) (any, error) {
+	if body.CPUWeight == nil {
+		return nil, utils.Invalidf("cpu_weight is required")
+	}
+	return api.SetCPUWeight(ctx, v.conf, id, *body.CPUWeight)
 }
 
 func (v verbs) netResizeVM(ctx context.Context, _ *http.Request, id string, body netBody) (any, error) {

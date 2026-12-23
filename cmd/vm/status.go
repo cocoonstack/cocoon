@@ -30,7 +30,7 @@ type vmEvent struct {
 
 type vmSnapshot struct {
 	id, name, state, ip, image string
-	cpu                        int
+	cpu, weight                int
 	memory, storage            int64
 }
 
@@ -199,6 +199,7 @@ func takeSnapshot(vm *types.VM, state string) vmSnapshot {
 		name:    vm.Config.Name,
 		state:   state,
 		cpu:     vm.Config.CPU,
+		weight:  vm.Config.CPUWeight,
 		memory:  vm.Config.Memory,
 		storage: vm.Config.Storage,
 		ip:      vmIPs(vm),

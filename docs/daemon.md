@@ -206,7 +206,7 @@ Each write does what the CLI verb beside it does:
 |---|---|
 | `POST /v1/vms` | `vm create` |
 | `DELETE /v1/vms/{vm}` | `vm rm` |
-| `POST /v1/vms/{vm}/{verb}` | `vm {verb}`, one of `start`, `stop`, `resize`, `balloon`, `net`, `hibernate`, `restore`, `reconcile-stale-create` |
+| `POST /v1/vms/{vm}/{verb}` | `vm {verb}`, one of `start`, `stop`, `resize`, `balloon`, `cgroup`, `net`, `hibernate`, `restore`, `reconcile-stale-create` |
 | `POST /v1/vms/{vm}/fs`, `DELETE /v1/vms/{vm}/fs/{tag}` | `vm fs attach`, `vm fs detach` |
 | `POST /v1/vms/{vm}/disks`, `DELETE /v1/vms/{vm}/disks/{name}` | `vm disk attach`, `vm disk detach` |
 | `POST /v1/vms/{vm}/devices`, `DELETE /v1/vms/{vm}/devices/{id}` | `vm device attach`, `vm device detach` |

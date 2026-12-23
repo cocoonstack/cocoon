@@ -141,6 +141,7 @@ func TestWriteRoutesNeedTheWriteAPI(t *testing.T) {
 		"POST /v1/vms/web/hibernate", "POST /v1/vms/web/restore", "POST /v1/vms/web/reconcile-stale-create",
 		"POST /v1/vms/web/fs", "DELETE /v1/vms/web/fs/t", "POST /v1/vms/web/disks", "DELETE /v1/vms/web/disks/d",
 		"POST /v1/vms/web/devices", "DELETE /v1/vms/web/devices/i", "POST /v1/vms/web/balloon", "POST /v1/vms/web/net",
+		"POST /v1/vms/web/cgroup",
 		"POST /v1/vms/web/snapshots", "DELETE /v1/snapshots/s1", "POST /v1/snapshots/s1/clone", "POST /v1/images", "DELETE /v1/images/i",
 	}
 	d := &Daemon{state: newCache()}
@@ -215,6 +216,8 @@ func TestRoutesOverAStore(t *testing.T) {
 		{"create below the memory floor", http.MethodPost, "/v1/vms", `{"name":"x","image":"img","memory":1}`, http.StatusBadRequest, "--memory must be at least 512M"},
 		{"create with an unknown hypervisor", http.MethodPost, "/v1/vms", `{"name":"x","image":"img","hypervisor":"qemu"}`, http.StatusBadRequest, "unknown hypervisor"},
 		{"net without nics", http.MethodPost, "/v1/vms/" + name + "/net", `{}`, http.StatusBadRequest, "nics is required"},
+		{"cgroup without a weight", http.MethodPost, "/v1/vms/" + name + "/cgroup", `{}`, http.StatusBadRequest, "cpu_weight is required"},
+		{"cgroup of a creating VM", http.MethodPost, "/v1/vms/" + name + "/cgroup", `{"cpu_weight":400}`, http.StatusConflict, "still being created"},
 		{"snapshot without a name", http.MethodPost, "/v1/vms/" + name + "/snapshots", `{}`, http.StatusBadRequest, "name is required"},
 		{"clone without a name", http.MethodPost, "/v1/snapshots/nope/clone", `{}`, http.StatusBadRequest, "name is required"},
 		{"balloon without a target", http.MethodPost, "/v1/vms/" + name + "/balloon", `{}`, http.StatusBadRequest, "balloon size"},

@@ -82,6 +82,14 @@ cocoon vm clone golden --name c2 --cpu-weight 10  # explicit share
 
 Rules of thumb: density → weight overcommit; single-VM performance → raised quota; billing semantics → quota + burst; pinning only when NUMA or isolation demands it. `cocoon vm list`'s `THROTTLED` column (count/total time from `cpu.stat`) shows who is hitting their cap.
 
+### Changing the weight of an existing VM
+
+`cocoon vm cgroup VM --cpu-weight N` sets the weight of a VM that already exists; `0` restores the default, the vCPU count. A running VM, a paused one included, gets the new share at once and keeps running. A stopped or hibernated VM gets it at its next `vm start` or `vm restore`. Stop, start, hibernate and restore keep it. A VM still being created is refused.
+
+The command waits for any other operation on the same VM, such as a hibernate or a snapshot save, to finish. It writes the live scope before the record, so after a failure or a kill part-way the record still shows the old weight, and running the command again settles both.
+
+The weight is a share relative to the other VMs, not a priority: under contention for a core, weight 16 gets four times the CPU time of weight 4. The default grows with the vCPU count, so give a favored VM a multiple of its vCPU count.
+
 ### Reserving CPU for the control plane
 
 The fence bounds the VMs; the caller's own work (clone, restore, the API consumer) is deliberately not cocoon's to manage — set it on the invoking service's systemd unit, which writes the same cgroup v2 files:
