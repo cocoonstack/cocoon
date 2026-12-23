@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocoonstack/cocoon/images"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestCommitBlobsKeepsPublishedBlob(t *testing.T) {
@@ -32,5 +33,29 @@ func TestCommitBlobsKeepsPublishedBlob(t *testing.T) {
 	}
 	if string(got) != "first" {
 		t.Fatalf("published blob = %q, want %q", got, "first")
+	}
+}
+
+func TestCommitBlobsPublishesTheBlobAfterItsBootFiles(t *testing.T) {
+	conf := NewConfig(t.TempDir(), 1)
+	if err := conf.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	digestHex, dir := blobHex("layer"), t.TempDir()
+	result := pullLayerResult{
+		digest:     images.NewDigest(digestHex),
+		erofsPath:  filepath.Join(dir, "layer.erofs"),
+		initrdPath: filepath.Join(dir, "initrd.img"),
+	}
+	for _, path := range []string{result.erofsPath, result.initrdPath, conf.BootDir(digestHex)} {
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := commitBlobs(conf, []pullLayerResult{result}); err == nil {
+		t.Fatal("commitBlobs = nil, want the boot dir to fail")
+	}
+	if utils.ValidFile(conf.BlobPath(digestHex)) {
+		t.Error("the layer reads as cached without its boot files")
 	}
 }

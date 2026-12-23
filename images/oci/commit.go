@@ -63,17 +63,17 @@ func commitBlobs(conf *Config, results []pullLayerResult) error {
 		r := &results[i]
 		layerDigestHex := r.digest.Hex()
 
-		if r.erofsPath != conf.BlobPath(layerDigestHex) && !utils.ValidFile(conf.BlobPath(layerDigestHex)) {
-			if err := os.Rename(r.erofsPath, conf.BlobPath(layerDigestHex)); err != nil {
-				return fmt.Errorf("move layer %d erofs: %w", r.index, err)
-			}
-		}
-
 		if err := moveBootFile(r.kernelPath, conf.KernelPath(layerDigestHex), conf.BootDir(layerDigestHex), r.index, "kernel"); err != nil {
 			return err
 		}
 		if err := moveBootFile(r.initrdPath, conf.InitrdPath(layerDigestHex), conf.BootDir(layerDigestHex), r.index, "initrd"); err != nil {
 			return err
+		}
+
+		if r.erofsPath != conf.BlobPath(layerDigestHex) && !utils.ValidFile(conf.BlobPath(layerDigestHex)) {
+			if err := os.Rename(r.erofsPath, conf.BlobPath(layerDigestHex)); err != nil {
+				return fmt.Errorf("move layer %d erofs: %w", r.index, err)
+			}
 		}
 	}
 	return nil
