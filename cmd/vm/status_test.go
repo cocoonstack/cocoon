@@ -85,10 +85,15 @@ func TestVMIPsAndEventSnapshot(t *testing.T) {
 	if snap.id != "1" || snap.name != "earlier" || snap.image != "img-a" {
 		t.Fatalf("takeSnapshot() = %+v", snap)
 	}
-	grown := *vms[1]
-	grown.Config.Storage += 10 << 30
-	if takeSnapshot(&grown, "running") == snap {
-		t.Fatal("a storage-only resize leaves the event snapshot equal, so vm status --event stays silent")
+	for field, change := range map[string]func(*types.VMConfig){
+		"storage":    func(c *types.VMConfig) { c.Storage += 10 << 30 },
+		"cpu weight": func(c *types.VMConfig) { c.CPUWeight = 400 },
+	} {
+		changed := *vms[1]
+		change(&changed.Config)
+		if takeSnapshot(&changed, "running") == snap {
+			t.Errorf("a change of %s alone leaves the event snapshot equal, so vm status --event stays silent", field)
+		}
 	}
 }
 

@@ -2,7 +2,7 @@
 
 Every command, with its flags or a link to the guide that documents them. Concept guides: [VM lifecycle](vm.md), [networking](networking.md), [snapshots](snapshots.md), [devices](devices.md), [GC](gc.md).
 
-Guides that document specific verbs and flags: `vm stop`/`vm rm` in [Shutdown Behavior](vm.md#shutdown-behavior), `vm net` in [NIC hot-resize](networking.md#nic-hot-resize-cloud-hypervisor-or-firecracker-with---pci), `vm balloon` in [Runtime Balloon Target](vm.md#runtime-balloon-target), `vm resize` in [Resizing a Stopped VM](vm.md#resizing-a-stopped-vm), `vm fs`/`device`/`disk` in [Runtime Device Attach](devices.md), `gc` flags in [GC](gc.md), and `daemon` flags in [Daemon](daemon.md#running-it).
+Guides that document specific verbs and flags: `vm stop`/`vm rm` in [Shutdown Behavior](vm.md#shutdown-behavior), `vm net` in [NIC hot-resize](networking.md#nic-hot-resize-cloud-hypervisor-or-firecracker-with---pci), `vm balloon` in [Runtime Balloon Target](vm.md#runtime-balloon-target), `vm cgroup` in [Changing the Weight of an Existing VM](vm.md#changing-the-weight-of-an-existing-vm), `vm resize` in [Resizing a Stopped VM](vm.md#resizing-a-stopped-vm), `vm fs`/`device`/`disk` in [Runtime Device Attach](devices.md), `gc` flags in [GC](gc.md), and `daemon` flags in [Daemon](daemon.md#running-it).
 
 ## CLI Commands
 
@@ -43,6 +43,7 @@ cocoon
 │   │   └── detach [flags] VM     Detach a hot-attached disk by --name (keeps a --path file, removes a snapshot copy)
 │   ├── net [flags] VM             Resize NIC count on a running VM (CH, or FC with --pci)
 │   ├── balloon VM SIZE            Set a running VM's balloon target: NN% of memory or a byte size
+│   ├── cgroup --cpu-weight N VM   Set the cgroup cpu.weight of an existing VM, running or not
 │   ├── migrate
 │   │   ├── capture [flags] VM     Start a migration series, or add a delta with --series (CH only)
 │   │   ├── receive [flags]        Restore a transferred series into a new VM, guest paused
@@ -111,7 +112,7 @@ spellings — `level`, `filename`, `usejson`, `maxsize`, `maxage`, `maxbackups`
 (not `use_json` / `max_age` / `max_backups`). A dotted key maps to its env
 variable by replacing `.` with `_`, hence `COCOON_LOG_MAXSIZE` for `log.maxsize`.
 
-Mutating `vm` verbs (`create`, `run`, `clone`, `start`, `stop`, `rm`, `resize`, `restore`, `hibernate`, `reconcile-stale-create`, `net`, `balloon`, `fs`/`device`/`disk` `attach`/`detach`, `migrate capture`/`receive`), `snapshot save` and `image pull` take `-o, --output json` for machine-readable output; `list` and `status` use `-o, --format`; `snapshot export -o` is the output file path.
+Mutating `vm` verbs (`create`, `run`, `clone`, `start`, `stop`, `rm`, `resize`, `restore`, `hibernate`, `reconcile-stale-create`, `net`, `balloon`, `cgroup`, `fs`/`device`/`disk` `attach`/`detach`, `migrate capture`/`receive`), `snapshot save` and `image pull` take `-o, --output json` for machine-readable output; `list` and `status` use `-o, --format`; `snapshot export -o` is the output file path.
 
 ## VM Flags
 
@@ -297,6 +298,16 @@ Applies to `cocoon vm resize`; at least one flag is required, and an omitted one
 | `--storage` | keep | COW disk size; it only grows |
 
 With `--output json` it prints the resized VM; when a Linux cloud image's disk grew, `hints` holds the guest command that extends the usual first partition. A grown Windows disk has no hint; its steps are in [Growing the Disk](windows.md#growing-the-disk).
+
+### Cgroup Flags
+
+Applies to `cocoon vm cgroup`:
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--cpu-weight` | required | cgroup `cpu.weight`, 1..10000; `0` restores the default, the vCPU count |
+
+With `--output json` it prints the VM; `config.cpu_weight` is absent at the default.
 
 ### Status Flags
 

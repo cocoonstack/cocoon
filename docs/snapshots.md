@@ -187,6 +187,7 @@ Rules for the caller:
 - A VM cloned or received seconds ago may still eject its old NICs. A capture waits up to 30 seconds for that, then goes on with a warning; if an eject lands during a series, the next delta fails, so start again.
 - Pull the image on the target before `--final`. A receive that has to pull does it during the pause.
 - The receive uses the source's CNI network name. When the target has no conflist of that name, pass `--network`.
+- The receive does not take the source's [cgroup knobs](vm.md#cpu-isolation-cgroup-v2). Read them from `vm inspect` on the source, because `vm cgroup` can have changed the weight since the create, and pass them as flags.
 - Once the target runs, remove the source with `vm rm --force`; never `vm migrate abort` it, even when the target cold-booted, or the same guest runs twice.
 - Without `--id` the receive generates an ID. With `--id`, a retry after a killed receive reclaims what it left. A retry after a finished receive fails with `vm <id> already exists`; `vm inspect` shows the VM. Only `vm migrate receive` reads a series directory: `vm clone --from-dir` would pair the last memory with the baseline disks.
 

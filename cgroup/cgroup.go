@@ -172,7 +172,7 @@ func Prepare(ctx context.Context, parentDir, fence, vmID string, k Knobs, deferQ
 	if err := placeScope(parentDir, dir, k.CPUSet); err != nil {
 		return nil, err
 	}
-	if err := writeControl(dir, weightName, strconv.Itoa(k.Weight)); err != nil {
+	if err := SetWeight(parentDir, vmID, k.Weight); err != nil {
 		return nil, err
 	}
 	if deferQuota {
@@ -187,6 +187,11 @@ func Prepare(ctx context.Context, parentDir, fence, vmID string, k Knobs, deferQ
 		return nil, fmt.Errorf("open scope: %w", err)
 	}
 	return scope, nil
+}
+
+// SetWeight writes cpu.weight of vmID's scope; a missing scope is fs.ErrNotExist.
+func SetWeight(parentDir, vmID string, weight int) error {
+	return writeControl(ScopeDir(parentDir, vmID), weightName, strconv.Itoa(weight))
 }
 
 // Arm sets the finite quota on a scope prepared with deferQuota.

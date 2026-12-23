@@ -236,6 +236,22 @@ func TestExplainFenceWriteNamesLiveVMs(t *testing.T) {
 	}
 }
 
+func TestSetWeight(t *testing.T) {
+	parent := t.TempDir()
+	if err := SetWeight(parent, "A", 400); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("SetWeight without a scope = %v, want ErrNotExist", err)
+	}
+	path := filepath.Join(ScopeDir(parent, "A"), "cpu.weight")
+	mkdir(t, filepath.Dir(path))
+	writeFile(t, path, "4\n")
+	if err := SetWeight(parent, "A", 400); err != nil {
+		t.Fatalf("SetWeight: %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "400" {
+		t.Errorf("cpu.weight = %q, %v; want 400", got, err)
+	}
+}
+
 func TestArmWritesQuotaAndBurst(t *testing.T) {
 	parent := t.TempDir()
 	dir := ScopeDir(parent, "A")

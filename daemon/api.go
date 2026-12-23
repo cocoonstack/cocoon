@@ -124,6 +124,7 @@ func (d *Daemon) routes() http.Handler {
 	mux.HandleFunc("POST /v1/vms/{vm}/devices", writeVerb(http.StatusCreated, v.onVM(v.attachDevice)))
 	mux.HandleFunc("DELETE /v1/vms/{vm}/devices/{id}", writeVerb(http.StatusNoContent, v.onVM(v.detachDevice)))
 	mux.HandleFunc("POST /v1/vms/{vm}/balloon", writeVerb(http.StatusOK, v.onVM(v.balloonVM)))
+	mux.HandleFunc("POST /v1/vms/{vm}/cgroup", writeVerb(http.StatusOK, v.onVM(v.cgroupVM)))
 	mux.HandleFunc("POST /v1/vms/{vm}/net", writeVerb(http.StatusOK, v.onVM(v.netResizeVM)))
 	mux.HandleFunc("POST /v1/vms/{vm}/snapshots", writeVerb(http.StatusCreated, v.onVM(v.capture(api.SaveSnapshot))))
 	mux.HandleFunc("DELETE /v1/snapshots/{id}", writeVerb(http.StatusNoContent, v.deleteByID(api.SnapshotByID, api.DeleteSnapshots)))

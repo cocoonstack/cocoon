@@ -213,24 +213,14 @@ func Command(h Handler) *cobra.Command {
 		buildFsCommand(h),
 		buildDeviceCommand(h),
 		buildDiskCommand(h),
-		buildNetCommand(h),
+		requiredIntCommand("net VM", "Resize a running VM's NIC count (CH, or FC created with --pci); quiesce in-guest NIC state before reducing",
+			"nics", "target NIC count (required, >= 0)", h.NetResize),
 		buildBalloonCommand(h),
+		requiredIntCommand("cgroup VM", "Set a VM's cgroup cpu.weight: at once on a running VM, at the next launch on a stopped one",
+			"cpu-weight", "cgroup cpu.weight, 1..10000 (required; 0 = vCPU count)", h.Cgroup),
 		buildMigrateCommand(h),
 	)
 	return vmCmd
-}
-
-func buildNetCommand(h Handler) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "net VM",
-		Short: "Resize a running VM's NIC count (CH, or FC created with --pci); quiesce in-guest NIC state before reducing",
-		Args:  cobra.ExactArgs(1),
-		RunE:  h.NetResize,
-	}
-	cmd.Flags().Int("nics", 0, "target NIC count (required, >= 0)")
-	_ = cmd.MarkFlagRequired("nics")
-	cliutil.AddOutputFlag(cmd)
-	return cmd
 }
 
 func buildBalloonCommand(h Handler) *cobra.Command {
@@ -356,6 +346,14 @@ func buildDeviceCommand(h Handler) *cobra.Command {
 func detachCommand(short, key, usage string, run func(*cobra.Command, []string) error) *cobra.Command {
 	cmd := &cobra.Command{Use: useDetachVM, Short: short, Args: cobra.ExactArgs(1), RunE: run}
 	cmd.Flags().String(key, "", usage)
+	_ = cmd.MarkFlagRequired(key)
+	cliutil.AddOutputFlag(cmd)
+	return cmd
+}
+
+func requiredIntCommand(use, short, key, usage string, run func(*cobra.Command, []string) error) *cobra.Command {
+	cmd := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(1), RunE: run}
+	cmd.Flags().Int(key, 0, usage)
 	_ = cmd.MarkFlagRequired(key)
 	cliutil.AddOutputFlag(cmd)
 	return cmd

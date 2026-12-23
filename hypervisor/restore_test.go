@@ -457,6 +457,27 @@ func TestRestoreStopsWhenTheStopAfterTheKillDoesNotCommit(t *testing.T) {
 	}
 }
 
+func TestPrepareRestoreTakesTheKnobsFromTheLockedRecord(t *testing.T) {
+	b, _ := newMeteringTestBackend(t)
+	const id = "vm-restore-knobs"
+	seedStoppedVMWithDirs(t, b, id)
+	built := recordOf(t, b, id).Config
+	if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
+		r.Config.CPUWeight = 400
+		return nil
+	}); err != nil {
+		t.Fatalf("change the weight: %v", err)
+	}
+	_, _, unlock, err := b.prepareRestore(t.Context(), id, &built)
+	if err != nil {
+		t.Fatalf("prepareRestore: %v", err)
+	}
+	unlock()
+	if built.CPUWeight != 400 {
+		t.Errorf("the restore launches and records weight %d, want the 400 committed after its config was built", built.CPUWeight)
+	}
+}
+
 func tarWithFiles(t *testing.T, names ...string) io.Reader {
 	t.Helper()
 	var buf bytes.Buffer
