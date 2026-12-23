@@ -14,6 +14,9 @@ func TestValidate(t *testing.T) {
 		{"empty dns", func(*Config) {}, false},
 		{"invalid dns", func(c *Config) { c.DNS = "not-an-ip" }, true},
 		{"missing root_dir", func(c *Config) { c.RootDir = "" }, true},
+		{"relative root_dir", func(c *Config) { c.RootDir = "data" }, true},
+		{"relative run_dir", func(c *Config) { c.RunDir = "data/run" }, true},
+		{"relative log_dir", func(c *Config) { c.LogDir = "./log" }, true},
 		{"bad timeout", func(c *Config) { c.StopTimeoutSeconds = 0 }, true},
 	}
 	for _, tt := range tests {

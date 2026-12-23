@@ -121,14 +121,10 @@ func (c *Config) CgroupCPUFence() string { return c.CgroupCPUs }
 
 // Validate checks that all config fields are within acceptable ranges; call once at startup after unmarshalling.
 func (c *Config) Validate() error {
-	if c.RootDir == "" {
-		return fmt.Errorf("root_dir must not be empty")
-	}
-	if c.RunDir == "" {
-		return fmt.Errorf("run_dir must not be empty")
-	}
-	if c.LogDir == "" {
-		return fmt.Errorf("log_dir must not be empty")
+	for _, d := range [][2]string{{"root_dir", c.RootDir}, {"run_dir", c.RunDir}, {"log_dir", c.LogDir}} {
+		if !filepath.IsAbs(d[1]) {
+			return fmt.Errorf("%s must be an absolute path, got %q", d[0], d[1])
+		}
 	}
 	if c.StopTimeoutSeconds <= 0 {
 		return fmt.Errorf("stop_timeout_seconds must be > 0, got %d", c.StopTimeoutSeconds)
