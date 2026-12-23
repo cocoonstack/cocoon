@@ -440,17 +440,10 @@ func TestReconcileToRunningLeavesAnUncommittedRestore(t *testing.T) {
 	ctx := t.Context()
 	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
 	b.markError(ctx, "vm1")
-	runDir := t.TempDir()
-	if err := b.UpdateRecord(ctx, "vm1", func(r *VMRecord) error {
-		r.RunDir = runDir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(runDir, restoreDirtyName), nil, 0o600); err != nil {
+	before := recordOf(t, b, "vm1")
+	if err := os.WriteFile(filepath.Join(before.RunDir, restoreDirtyName), nil, 0o600); err != nil {
 		t.Fatalf("mk tombstone: %v", err)
 	}
-	before := recordOf(t, b, "vm1")
 
 	b.ReconcileToRunning(ctx, "vm1")
 
@@ -530,7 +523,7 @@ func TestPrepareStartRefusesQuarantined(t *testing.T) {
 	ctx := t.Context()
 	seedVMRecord(t, b, "vm1", 1, 1<<30, 10<<30, true)
 
-	b.quarantineVM(ctx, "vm1", "partial snapshot merge")
+	b.quarantineVM(ctx, "vm1", "partial restore populate")
 	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "quarantined") {
 		t.Fatalf("prepareStart = %v, want the quarantine refusal", err)
 	}

@@ -154,13 +154,15 @@ func TestTombstoneFencingABA(t *testing.T) {
 	if err != nil || !done {
 		t.Fatalf("recover: done=%v err=%v", done, err)
 	}
+	staleFinalize := func() error {
+		return b.update(ctx, func(tx *vmTx) error { return ts.Finalize(ctx, tx.w, "vmproto4", leaseA) })
+	}
+	if err = staleFinalize(); !errors.Is(err, tombstone.ErrLost) {
+		t.Fatalf("A's finalize after the recovery = %v, want a lost fence", err)
+	}
 	leaseTombstone(t, b, rec)
-
-	err = b.update(ctx, func(tx *vmTx) error {
-		return ts.Finalize(ctx, tx.w, "vmproto4", leaseA)
-	})
-	if !errors.Is(err, tombstone.ErrLost) {
-		t.Fatalf("A's stale finalize must lose its fence, got %v", err)
+	if err = staleFinalize(); !errors.Is(err, tombstone.ErrLost) {
+		t.Fatalf("A's finalize under the next lease = %v, want a lost fence", err)
 	}
 }
 

@@ -21,8 +21,12 @@ func TestCloneSnapshotFilesLinksARelativeDirOnAnotherFilesystem(t *testing.T) {
 	if err = CloneSnapshotFiles(t.Context(), filepath.Dir(dst), filepath.Base(srcDir), func(string) SnapshotFileKind { return SnapshotFileMemory }); err != nil {
 		t.Fatalf("CloneSnapshotFiles: %v", err)
 	}
-	if fi, statErr := os.Lstat(dst); statErr != nil || fi.Mode()&fs.ModeSymlink == 0 {
-		t.Skipf("the memory file is not a symlink (%v): the temp dir shares the filesystem", statErr)
+	fi, err := os.Lstat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode()&fs.ModeSymlink == 0 {
+		t.Skip("the memory file is not a symlink: the temp dir shares the filesystem")
 	}
 	if got, readErr := os.ReadFile(dst); readErr != nil || string(got) != "ram" {
 		t.Errorf("memory file through the link = %q, %v", got, readErr)

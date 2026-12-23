@@ -68,14 +68,7 @@ func TestDirectRestoreFailureKeepsOriginContract(t *testing.T) {
 			b, _ := newMeteringTestBackend(t)
 			const id = "vm-direct-fail"
 			seedVMRecord(t, b, id, 1, 512, 1024, true)
-			runDir := t.TempDir()
-			if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
-				r.State = tt.origin
-				r.RunDir = runDir
-				return nil
-			}); err != nil {
-				t.Fatalf("seed state: %v", err)
-			}
+			setVMState(t, b, id, tt.origin)
 
 			spec := RestoreSpec{
 				VMCfg:      &types.VMConfig{CPU: 1, Memory: 512, Storage: 1024},
