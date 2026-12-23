@@ -85,11 +85,13 @@ func TestHibernateSequenceTerminateFailureMarksError(t *testing.T) {
 
 	spec := hibernateStubSpec(b, calls)
 	b.Terminate = func(context.Context, string, int) error { return errors.New("kill refused") }
-	err := b.HibernateSequence(t.Context(), id, spec, func(_ *types.SnapshotConfig, srcDir string) error {
+	var snapID string
+	err := b.HibernateSequence(t.Context(), id, spec, func(cfg *types.SnapshotConfig, srcDir string) error {
+		snapID = cfg.ID
 		return os.RemoveAll(srcDir)
 	})
-	if err == nil || !strings.Contains(err.Error(), "terminate") {
-		t.Fatalf("HibernateSequence: %v, want terminate error", err)
+	if err == nil || !strings.Contains(err.Error(), "terminate") || !strings.Contains(err.Error(), snapID) {
+		t.Fatalf("HibernateSequence: %v, want a terminate error that names snapshot %s", err, snapID)
 	}
 	if calls.resumed {
 		t.Error("VM was resumed after the snapshot was already persisted")

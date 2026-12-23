@@ -1,6 +1,7 @@
 package cloudhypervisor
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net"
@@ -29,7 +30,7 @@ import (
 
 func TestDiskAttached(t *testing.T) {
 	id := disk.DeriveID("db")
-	info := &chVMInfoResponse{}
+	info := &chVMInfoResponse{DeviceTree: virtioNodes(id, disk.DeriveID("held"))}
 	info.Config.Disks = []chDisk{
 		{ID: "_disk0", Path: "/vm/cow.raw", Serial: "root"},
 		{ID: id, Path: "/vols/db.raw", ReadOnly: true, Serial: "db"},
@@ -44,6 +45,7 @@ func TestDiskAttached(t *testing.T) {
 		{"same name other path", "db", "/vols/other.raw", true, "", "different path or mode"},
 		{"same name other mode", "db", "/vols/db.raw", false, "", "different path or mode"},
 		{"serial in use", "root", "/vols/root.raw", false, "", "serial"},
+		{"detached but not ejected", "held", "/vols/held.raw", false, "", "has not ejected"},
 		{"same path other name", "db2", "/vols/db.raw", true, "", "already attached as"},
 	}
 	for _, tt := range tests {
@@ -63,7 +65,7 @@ func TestDiskAttached(t *testing.T) {
 }
 
 func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
-	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]}}`)
+	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]},"device_tree":{"`+disk.DeriveID("db")+`":{},"_virtio-pci-`+fs.DeriveID("held")+`":{}}}`)
 	ctx := t.Context()
 	tests := []struct {
 		name   string
@@ -75,8 +77,13 @@ func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
 			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "data", Socket: "/run/other.sock"})
 			return err
 		}, hypervisor.ErrAttachConflict, `fs tag "data" already attached`},
+		{"an fs tag the guest has not ejected", func() error {
+			_, err := ch.FsAttach(ctx, id, fs.Spec{Tag: "held", Socket: "/run/held.sock"})
+			return err
+		}, hypervisor.ErrAttachConflict, `the guest has not ejected "cocoon-fs-held"; detach it again first`},
 		{"an fs tag never attached", func() error { return ch.FsDetach(ctx, id, "cache") }, hypervisor.ErrNotAttached, `fs tag "cache" not attached`},
 		{"a device never attached", func() error { return ch.DeviceDetach(ctx, id, "gpu0") }, hypervisor.ErrNotAttached, `device id "gpu0" not attached`},
+		{"a disk detached as a device", func() error { return ch.DeviceDetach(ctx, id, disk.DeriveID("db")) }, hypervisor.ErrNotAttached, `device id "cocoon-disk-db" not attached`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -135,6 +142,30 @@ func TestRefusalsOfTheRequestAreInvalid(t *testing.T) {
 				t.Fatalf("err = %v, want ErrInvalid with %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunningViewListsWhatTheVMMHolds(t *testing.T) {
+	ch, id := newRunningCHVM(t, `{"state":"Running","memory_actual_size":536870912,"config":{
+		"memory":{"size":1073741824},"balloon":{"size":536870912},
+		"disks":[{"id":"_disk0","path":"/layer.erofs","readonly":true},{"id":"cocoon-disk-db","path":"/v/db.raw","serial":"db"}],
+		"fs":[{"id":"cocoon-fs-src","tag":"src","socket":"/s.sock"}],
+		"devices":[{"id":"gpu0","path":"/sys/bus/pci/devices/0000:01:00.0/"}]}}`)
+	view, err := ch.RunningView(t.Context(), id)
+	if err != nil {
+		t.Fatalf("RunningView: %v", err)
+	}
+	if want := []disk.Attached{{ID: "cocoon-disk-db", Name: "db", Path: "/v/db.raw"}}; !slices.Equal(view.Disks, want) {
+		t.Errorf("disks = %+v, want %+v", view.Disks, want)
+	}
+	if want := []fs.Attached{{ID: "cocoon-fs-src", Tag: "src", Socket: "/s.sock"}}; !slices.Equal(view.Fs, want) {
+		t.Errorf("fs = %+v, want %+v", view.Fs, want)
+	}
+	if len(view.Devices) != 1 || view.Devices[0].ID != "gpu0" {
+		t.Errorf("devices = %+v, want gpu0", view.Devices)
+	}
+	if view.Balloon == nil || view.Balloon.Target != 512<<20 {
+		t.Errorf("balloon = %+v, want a 512 MiB target", view.Balloon)
 	}
 }
 
@@ -298,6 +329,14 @@ func newRunningCHVM(t *testing.T, vmInfo string) (*CloudHypervisor, string) {
 		t.Fatalf("write pidfile: %v", err)
 	}
 	return ch, id
+}
+
+func virtioNodes(ids ...string) map[string]jsontext.Value {
+	tree := map[string]jsontext.Value{}
+	for _, id := range ids {
+		tree[id], tree["_virtio-pci-"+id] = jsontext.Value(`{}`), jsontext.Value(`{}`)
+	}
+	return tree
 }
 
 func writeRunFiles(t *testing.T, dir string, names ...string) {

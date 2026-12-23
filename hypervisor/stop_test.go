@@ -43,8 +43,8 @@ func TestDeleteAllStoppedVM(t *testing.T) {
 	if len(deleted) != 1 || deleted[0] != id {
 		t.Fatalf("deleted = %v, want [%s]", deleted, id)
 	}
-	if _, err := b.LoadRecord(ctx, id); err == nil {
-		t.Error("record should be gone after delete")
+	if err := b.stopOneSequence(ctx, id, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("stop that waited out the delete = %v, want ErrNotFound", err)
 	}
 	for _, dir := range []string{runDir, logDir} {
 		if _, statErr := os.Stat(dir); !errors.Is(statErr, fs.ErrNotExist) {
@@ -201,9 +201,9 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	quiesced := countQuiesces(b)
 	store := b.Meta
 
-	err := b.StopOneLocked(ctx, id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.StopOneLocked(ctx, id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
-		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+		return terminateVMM(ctx, rec, sockPath, pid)
 	})
 	b.Meta = store
 	if err != nil {
@@ -214,13 +214,54 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	}
 }
 
+func TestStopSettlesWhenCanceledDuringTheTerminateGrace(t *testing.T) {
+	b, id := newHibernateTestVM(t)
+	seedCNINetSetup(t, b, id)
+	quiesced := countQuiesces(b)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	err := b.stopOneSequence(ctx, id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
+		cancel()
+		return terminateVMM(ctx, rec, sockPath, pid)
+	})
+	if err != nil {
+		t.Fatalf("stopOneSequence = %v, want the finished kill settled", err)
+	}
+	rec := recordOf(t, b, id)
+	if rec.State != types.VMStateStopped || rec.LastTransitionReason != types.TransitionStopUser {
+		t.Errorf("state = %s, reason = %s; want stopped/stop-user", rec.State, rec.LastTransitionReason)
+	}
+	if *quiesced != 1 || rec.QuiescePending {
+		t.Errorf("quiesced = %d, pending = %v; want 1/false", *quiesced, rec.QuiescePending)
+	}
+}
+
+func TestStopMarksErrorWhenCanceledWhileTheVMMSurvivesTheKill(t *testing.T) {
+	b, id := newHibernateTestVM(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	killErr := errors.New("still alive after SIGKILL")
+
+	err := b.stopOneSequence(ctx, id, func(context.Context, *VMRecord, string, int) error {
+		cancel()
+		return killErr
+	})
+	if !errors.Is(err, killErr) {
+		t.Fatalf("stopOneSequence = %v, want %v", err, killErr)
+	}
+	if rec := recordOf(t, b, id); rec.State != types.VMStateError {
+		t.Errorf("state = %s, want error", rec.State)
+	}
+}
+
 func TestStopSequenceFailsWhenTheStoppedFlipFails(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	store := b.Meta
 
-	err := b.stopOneSequence(t.Context(), id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.stopOneSequence(t.Context(), id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
-		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+		return terminateVMM(ctx, rec, sockPath, pid)
 	})
 	b.Meta = store
 	if err == nil || !strings.Contains(err.Error(), "mark stopped") {
@@ -502,7 +543,7 @@ func shortTempDir(t *testing.T) string {
 }
 
 func terminateVMM(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
-	return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+	return terminateFakeVMM(ctx, sockPath, pid)
 }
 
 func stopLockedWith(b *Backend, shutdown ProcessHook) VMOp {

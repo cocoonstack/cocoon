@@ -30,7 +30,7 @@ type vmEvent struct {
 
 type vmSnapshot struct {
 	id, name, state, ip, image string
-	cpu, weight                int
+	cpu, weight, nics          int
 	memory, storage            int64
 }
 
@@ -101,7 +101,6 @@ func renderVMList(views []api.VMView, format, scopeDir string) error {
 	})
 }
 
-// Warn on list errors so a failed tick does not stop the loop.
 func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]api.VMView)) {
 	poll := func() {
 		vms, err := list(ctx)
@@ -129,9 +128,7 @@ func statusRefreshLoop(ctx context.Context, list api.VMListFunc, filters []strin
 		if isTTY {
 			fmt.Print("\033[H\033[2J")
 		}
-		now := time.Now()
-		fmt.Printf("Every %s — press Ctrl+C to quit (%s)\n\n",
-			now.Format(time.TimeOnly), now.Format(time.DateOnly))
+		fmt.Printf("%s — press Ctrl+C to quit\n\n", time.Now().Format(time.DateTime))
 		_ = renderVMList(views, cliutil.FormatTable, scopeDir)
 	})
 }
@@ -202,6 +199,7 @@ func takeSnapshot(vm *types.VM, state string) vmSnapshot {
 		weight:  vm.Config.CPUWeight,
 		memory:  vm.Config.Memory,
 		storage: vm.Config.Storage,
+		nics:    len(vm.NetworkConfigs),
 		ip:      vmIPs(vm),
 		image:   vm.Config.Image,
 	}

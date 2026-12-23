@@ -67,6 +67,7 @@ the same name, path and mode succeeds and returns its existing id; the same
 name with a different path or mode is refused. Detaching a name that is not
 attached succeeds and logs a warning; on Cloud Hypervisor, a retry while the
 guest has not yet ejected an earlier removal requests the eject again and waits for it.
+Until that eject, attaching the same name again is refused.
 
 Flags:
 
@@ -84,7 +85,10 @@ On Cloud Hypervisor, detach blocks until the guest acks the ACPI eject (up to
 backing file are free for immediate reuse; a guest that never acks fails the
 detach with an error naming the device. Windows refuses the eject while a
 process holds a file open on the disk and does not retry it: close the file,
-then detach again. Firecracker detach also waits, with the same 30s bound, until the device leaves the VM config: behind a PCIe root
+then detach again. Until the guest acks, a capture stays refused as if the
+disk or share were attached. An older cocoon did not refuse: a VM restored from
+a snapshot taken in that state lacks the disk, and refuses a capture until it is
+stopped and started. Firecracker detach also waits, with the same 30s bound, until the device leaves the VM config: behind a PCIe root
 port Firecracker removes the device only after the guest releases it.
 
 The block device (`/dev/vdX`, serial visible in `lsblk -o NAME,SERIAL`) is

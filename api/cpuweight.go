@@ -17,5 +17,6 @@ func SetCPUWeight(ctx context.Context, conf *config.Config, ref string, weight i
 	if err != nil {
 		return nil, fmt.Errorf("vm cgroup: %w", err)
 	}
+	updated.State, _ = reconcileState(updated)
 	return updated, nil
 }

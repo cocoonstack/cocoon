@@ -177,7 +177,7 @@ func growCOW(ctx context.Context, path string, size int64) error {
 		cur = st.Size()
 	}
 	if cur > size {
-		return fmt.Errorf("%s is already %d bytes; ask for at least that", path, cur)
+		return utils.Invalidf("%s is already %d bytes; ask for at least that", path, cur)
 	}
 	if qcow2 {
 		return ExpandQcow2(ctx, path, size)

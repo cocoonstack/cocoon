@@ -23,7 +23,7 @@ const (
 	socketProbeTimeout = 500 * time.Millisecond
 
 	// persistTimeout bounds uncancelable bookkeeping writes (quarantine, rollback): losing them to Ctrl-C leaves half-cleaned state authoritative.
-	persistTimeout = 30 * time.Second
+	persistTimeout = time.Minute
 )
 
 // WithRunningVM calls fn if rec still points to a live VM process.
@@ -102,6 +102,8 @@ func (b *Backend) updateState(ctx context.Context, id string, state types.VMStat
 }
 
 func (b *Backend) markError(ctx context.Context, id string) {
+	ctx, cancel := detachedWrite(ctx)
+	defer cancel()
 	if err := b.updateState(ctx, id, types.VMStateError); err != nil {
 		log.WithFunc(b.Typ+".markError").Errorf(ctx, err, "mark VM %s error", id)
 	}

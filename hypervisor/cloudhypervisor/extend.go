@@ -27,6 +27,8 @@ const (
 	chStateRunning = "Running"
 	chStatePaused  = "Paused"
 
+	virtioPCINodePrefix = "_virtio-pci-"
+
 	snapDiskPrefix = "snapdisk-"
 	formatRaw      = "raw"
 	formatQcow2    = "qcow2"
@@ -136,7 +138,7 @@ func (ch *CloudHypervisor) FsAttach(ctx context.Context, vmRef string, spec fs.S
 		if slices.ContainsFunc(info.Config.Fs, func(f chFs) bool { return f.Tag == spec.Tag }) {
 			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("fs tag %q already attached", spec.Tag))
 		}
-		return "", nil
+		return "", refuseUnejected(info, id)
 	})
 }
 
@@ -183,7 +185,7 @@ func (ch *CloudHypervisor) DeviceAttach(ctx context.Context, vmRef string, spec 
 func (ch *CloudHypervisor) DeviceDetach(ctx context.Context, vmRef, id string) error {
 	return ch.detachWith(ctx, vmRef, func(info *chVMInfoResponse) (string, error) {
 		_, present := info.DeviceTree[id]
-		if present || slices.ContainsFunc(info.Config.Devices, func(d chDevice) bool { return d.ID == id }) {
+		if present && !strings.HasPrefix(id, vfio.ReservedIDPrefix) || slices.ContainsFunc(info.Config.Devices, func(d chDevice) bool { return d.ID == id }) {
 			return id, nil
 		}
 		return "", utils.WithKind(hypervisor.ErrNotAttached, fmt.Errorf("device id %q not attached", id))
@@ -192,7 +194,7 @@ func (ch *CloudHypervisor) DeviceDetach(ctx context.Context, vmRef, id string) e
 
 func (ch *CloudHypervisor) RunningView(ctx context.Context, vmRef string) (*hypervisor.RunningView, error) {
 	info, rec, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
-	if info == nil {
+	if err != nil {
 		return nil, err
 	}
 	view := &hypervisor.RunningView{Fs: fsAttached(info), Devices: devicesAttached(info), Disks: disksAttached(info)}
@@ -316,7 +318,14 @@ func findAttachedDisk(info *chVMInfoResponse, id, name, path string, readOnly bo
 			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk path %q already attached as %q", path, ex.ID))
 		}
 	}
-	return "", nil
+	return "", refuseUnejected(info, id)
+}
+
+func refuseUnejected(info *chVMInfoResponse, id string) error {
+	if _, held := info.DeviceTree[virtioPCINodePrefix+id]; held {
+		return utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("the guest has not ejected %q; detach it again first", id))
+	}
+	return nil
 }
 
 // convergeOrphanedPause resumes a pause no capture holds, including a received migration; a final-round source stays paused.

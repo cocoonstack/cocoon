@@ -262,9 +262,9 @@ func (s stubNetwork) Cleanup(ctx context.Context, vmID string) error {
 
 func countQuiesces(b *Backend) *int {
 	n := new(int)
-	b.SetNetwork(stubNetwork{quiesce: func(context.Context, *types.VM) error {
+	b.SetNetwork(stubNetwork{quiesce: func(ctx context.Context, _ *types.VM) error {
 		*n++
-		return nil
+		return ctx.Err()
 	}})
 	return n
 }

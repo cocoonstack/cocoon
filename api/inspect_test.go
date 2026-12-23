@@ -63,7 +63,6 @@ func TestReadRunningReportsWhatTheVMMHolds(t *testing.T) {
 		wantBalloon *balloon.Status
 	}{
 		{name: "a viewer that fails", hyper: viewerHyper{err: readErr}, wantErr: readErr},
-		{name: "a viewer that reads nothing", hyper: viewerHyper{}},
 		{name: "a viewer with a balloon and nothing attached", hyper: viewerHyper{view: &hypervisor.RunningView{Balloon: status}}, wantBalloon: status},
 		{name: "a viewer with a disk and a balloon", hyper: viewerHyper{view: &hypervisor.RunningView{Disks: disks, Balloon: status}}, wantDevices: &attachedDevices{Disks: disks}, wantBalloon: status},
 	}

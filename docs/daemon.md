@@ -133,7 +133,8 @@ If you do build a restart policy on top, trigger it on the `unexpected-exit`
 transition rather than on your own kill. `cocoon vm start` issued in the same
 instant a VMM is killed races that VMM's teardown and fails its launch timeout —
 with or without a daemon. Waiting for the transition costs about 30ms and makes
-the restart reliable.
+the restart reliable. A guest that shuts down after its `no_escalate` stop timed
+out also ends as `unexpected-exit`: skip a VM you asked to stop.
 
 ## Transition tracking
 
@@ -189,7 +190,9 @@ prefixes, which the CLI takes, are not accepted.
   `cocoon image list -o json` prints.
 - `GET /v1/images/{id}` — what `cocoon image inspect` prints.
 - `GET /v1/events` — SSE. Opens with a `sync` snapshot, then streams `change`
-  events whose `type` is `ADDED`, `MODIFIED` or `DELETED`.
+  events whose `type` is `ADDED`, `MODIFIED` or `DELETED`. It carries a VM's
+  state, not its configuration: after a resize, a `vm cgroup`, `vm net` or
+  `vm balloon`, read the VM.
 
 The stream is a hint, not a log: it replays nothing, and the daemon closes the
 stream of a reader that falls 128 events behind. After a reconnect, compare each

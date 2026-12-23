@@ -217,7 +217,7 @@ func TestRunningView(t *testing.T) {
 		{name: "a hot disk and a balloon", state: types.VMStateRunning, cfg: ballooned, want: full},
 		{name: "no hot disk and no balloon", state: types.VMStateRunning, cfg: fcVMConfig{Drives: []fcDrive{root}}, want: &hypervisor.RunningView{}},
 		{name: "a VMM that does not answer", state: types.VMStateRunning, down: true, wantErr: true},
-		{name: "a VM that is not running", state: types.VMStateCreated, cfg: ballooned},
+		{name: "a VM that is not running", state: types.VMStateCreated, cfg: ballooned, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

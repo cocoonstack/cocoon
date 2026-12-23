@@ -128,7 +128,7 @@ func (fc *Firecracker) DiskDetach(ctx context.Context, vmRef, name string) error
 
 func (fc *Firecracker) RunningView(ctx context.Context, vmRef string) (*hypervisor.RunningView, error) {
 	cfg, rec, err := fc.RunningQuery(ctx, vmRef, getVMConfig)
-	if cfg == nil {
+	if err != nil {
 		return nil, err
 	}
 	view := &hypervisor.RunningView{Disks: hotAttachedDisks(cfg)}
