@@ -180,7 +180,7 @@ func Prepare(ctx context.Context, parentDir, fence, vmID string, k Knobs, deferQ
 		if err := writeControl(dir, maxName, fmt.Sprintf("max %d", k.PeriodUs)); err != nil {
 			return nil, err
 		}
-	} else if err := armQuota(dir, k); err != nil {
+	} else if err := Arm(parentDir, vmID, k); err != nil {
 		return nil, err
 	}
 	scope, err := os.Open(dir) //nolint:gosec // path derives from config parent + generated VM ID
@@ -195,9 +195,19 @@ func SetWeight(parentDir, vmID string, weight int) error {
 	return writeControl(ScopeDir(parentDir, vmID), weightName, strconv.Itoa(weight))
 }
 
-// Arm sets the finite quota on a scope prepared with deferQuota.
+// Arm sets the finite quota and the burst of vmID's scope.
 func Arm(parentDir, vmID string, k Knobs) error {
-	return armQuota(ScopeDir(parentDir, vmID), k)
+	dir := ScopeDir(parentDir, vmID)
+	if err := writeControl(dir, maxName, fmt.Sprintf("%d %d", k.QuotaUs, k.PeriodUs)); err != nil {
+		return err
+	}
+	if k.BurstUs <= 0 {
+		return nil
+	}
+	if err := writeControl(dir, burstName, strconv.FormatInt(k.BurstUs, 10)); err != nil && (!k.BurstDefaulted || !burstFileMissing(dir)) {
+		return err
+	}
+	return nil
 }
 
 // Remove kills everything left in an owned scope and removes it; the VMM must already be confirmed dead. ENOENT counts as success.
@@ -393,19 +403,6 @@ func enableControllers(dir string, ctrls []string) error {
 		return nil
 	}
 	return writeControl(dir, subtreeControlName, strings.Join(missing, " "))
-}
-
-func armQuota(dir string, k Knobs) error {
-	if err := writeControl(dir, maxName, fmt.Sprintf("%d %d", k.QuotaUs, k.PeriodUs)); err != nil {
-		return err
-	}
-	if k.BurstUs <= 0 {
-		return nil
-	}
-	if err := writeControl(dir, burstName, strconv.FormatInt(k.BurstUs, 10)); err != nil && (!k.BurstDefaulted || !burstFileMissing(dir)) {
-		return err
-	}
-	return nil
 }
 
 // burstFileMissing detects a kernel without cpu.max.burst (pre-5.14) by stat, since a write to the missing cgroupfs file reports EACCES.

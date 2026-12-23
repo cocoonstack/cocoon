@@ -119,20 +119,16 @@ func (x *NamedTx[R]) Resolve(ref string, notFound error) (string, error) {
 	}
 	if len(ref) >= resolvePrefixMin {
 		match := ""
-		ambiguous := false
 		if err := x.r.ScanRaw(x.ctx, x.recs.ns, x.recs.table, func(id string, _ jsontext.Value) error {
 			if strings.HasPrefix(id, ref) {
 				if match != "" {
-					ambiguous = true
+					return fmt.Errorf("%w %q: multiple matches", ErrAmbiguous, ref)
 				}
 				match = id
 			}
 			return nil
 		}); err != nil {
 			return "", err
-		}
-		if ambiguous {
-			return "", fmt.Errorf("%w %q: multiple matches", ErrAmbiguous, ref)
 		}
 		if match != "" {
 			return match, nil
