@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
@@ -29,8 +28,10 @@ func TestStartVMsRoutesEachRefToItsBackend(t *testing.T) {
 		t.Fatalf("StartVMs(ghost) = %v, %v; want nil IDs and ErrNotFound", ids, err)
 	}
 
-	for _, backend := range []config.HypervisorType{config.HypervisorCloudHypervisor, config.HypervisorFirecracker} {
-		id := reserveVMOn(t, conf, backend, func(*hypervisor.VMRecord) {})
+	ch := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
+	conf.UseFirecracker = true
+	fc := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
+	for backend, id := range map[string]string{"cloud-hypervisor": ch, "firecracker": fc} {
 		ids, err = StartVMs(t.Context(), conf, []string{id})
 		if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.HasPrefix(err.Error(), "start: ") {
 			t.Fatalf("%s: err = %v, want a state conflict that names the verb", backend, err)

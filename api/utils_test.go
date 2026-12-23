@@ -44,15 +44,10 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// reserveVM records a Cloud Hypervisor VM in Creating, then applies change to the record.
+// reserveVM records a VM of the configured backend in Creating, then applies change to the record.
 func reserveVM(t *testing.T, conf *config.Config, change func(*hypervisor.VMRecord)) string {
 	t.Helper()
-	return reserveVMOn(t, conf, config.HypervisorCloudHypervisor, change)
-}
-
-func reserveVMOn(t *testing.T, conf *config.Config, backend config.HypervisorType, change func(*hypervisor.VMRecord)) string {
-	t.Helper()
-	hyper, err := initHypervisor(t.Context(), conf, backend)
+	hyper, err := initHypervisor(t.Context(), conf, conf.Hypervisor())
 	if err != nil {
 		t.Fatalf("init hypervisor: %v", err)
 	}

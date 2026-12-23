@@ -214,15 +214,9 @@ func newHibernateTestVM(t *testing.T) (*Backend, string) {
 	t.Helper()
 	b, _ := newMeteringTestBackend(t)
 	const id = "vm-hibernate-test"
-	runDir := shortTempDir(t)
 	seedVMRecord(t, b, id, 1, 512, 1024, true)
-	if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
-		r.State = types.VMStateRunning
-		r.RunDir = runDir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed state: %v", err)
-	}
+	setVMState(t, b, id, types.VMStateRunning)
+	runDir := recordOf(t, b, id).RunDir
 
 	sock := SocketPath(runDir)
 	if err := os.WriteFile(sock, nil, 0o600); err != nil {

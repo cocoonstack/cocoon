@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -70,26 +69,24 @@ func TestForEachConcurrency(t *testing.T) {
 	tests := []struct {
 		name  string
 		limit []int
-		want  int32
+		want  time.Duration
 	}{
-		{"unlimited", nil, 5},
-		{"limited", []int{2}, 2},
+		{"unlimited", nil, time.Second},
+		{"limited", []int{2}, 3 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var peak, cur atomic.Int32
+				start := time.Now()
 				result := ForEach(t.Context(), []string{"a", "b", "c", "d", "e"}, func(context.Context, string) error {
-					raisePeak(&peak, cur.Add(1))
 					time.Sleep(time.Second)
-					cur.Add(-1)
 					return nil
 				}, tt.limit...)
 				if len(result.Succeeded) != 5 {
 					t.Errorf("succeeded: got %d, want 5", len(result.Succeeded))
 				}
-				if p := peak.Load(); p != tt.want {
-					t.Errorf("peak = %d, want %d", p, tt.want)
+				if got := time.Since(start); got != tt.want {
+					t.Errorf("five one-second items took %s, want %s", got, tt.want)
 				}
 			})
 		})
@@ -176,11 +173,9 @@ func TestMapPreservesOrder(t *testing.T) {
 
 func TestMapWithConcurrencyLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var peak, cur atomic.Int32
+		start := time.Now()
 		results, err := Map(t.Context(), []int{1, 2, 3, 4, 5}, func(_ context.Context, _, n int) (int, error) {
-			raisePeak(&peak, cur.Add(1))
 			time.Sleep(time.Second)
-			cur.Add(-1)
 			return n * 10, nil
 		}, 2)
 		if err != nil {
@@ -189,8 +184,8 @@ func TestMapWithConcurrencyLimit(t *testing.T) {
 		if len(results) != 5 {
 			t.Errorf("results: got %d, want 5", len(results))
 		}
-		if p := peak.Load(); p != 2 {
-			t.Errorf("peak = %d, want the limit 2", p)
+		if got := time.Since(start); got != 3*time.Second {
+			t.Errorf("five one-second items two at a time took %s, want 3s", got)
 		}
 	})
 }
@@ -205,14 +200,5 @@ func TestMapIndexPassedCorrectly(t *testing.T) {
 	}
 	if want := []string{"0:a", "1:b", "2:c"}; !slices.Equal(results, want) {
 		t.Errorf("got %v, want %v", results, want)
-	}
-}
-
-func raisePeak(peak *atomic.Int32, n int32) {
-	for {
-		old := peak.Load()
-		if n <= old || peak.CompareAndSwap(old, n) {
-			return
-		}
 	}
 }

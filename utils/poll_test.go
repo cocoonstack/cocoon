@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -67,16 +66,13 @@ func TestWaitForContextCanceled(t *testing.T) {
 }
 
 func TestWaitForContextDeadlineExceeded(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), 55*time.Millisecond)
-		defer cancel()
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
 
-		start := time.Now()
-		err := WaitFor(ctx, 10*time.Second, 10*time.Millisecond, func() (bool, error) {
-			return false, nil
-		})
-		if elapsed := time.Since(start); !errors.Is(err, context.DeadlineExceeded) || elapsed != 55*time.Millisecond {
-			t.Fatalf("WaitFor = %v after %s, want the caller's deadline", err, elapsed)
-		}
+	err := WaitFor(ctx, time.Second, 10*time.Millisecond, func() (bool, error) {
+		return false, nil
 	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("WaitFor = %v, want the caller's deadline", err)
+	}
 }

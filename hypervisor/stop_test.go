@@ -23,15 +23,8 @@ func TestDeleteAllStoppedVM(t *testing.T) {
 	ctx := t.Context()
 	const id = "vm-del"
 	seedVMRecord(t, b, id, 2, 1<<30, 10<<30, true)
-	runDir, logDir := shortTempDir(t), shortTempDir(t)
-	if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
-		r.State = types.VMStateStopped
-		r.RunDir = runDir
-		r.LogDir = logDir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed dirs: %v", err)
-	}
+	setVMState(t, b, id, types.VMStateStopped)
+	vm := recordOf(t, b, id)
 
 	deleted, err := b.DeleteAll(ctx, []string{id}, false, func(context.Context, string) error {
 		t.Error("stopLocked must not run for a stopped VM")
@@ -46,7 +39,7 @@ func TestDeleteAllStoppedVM(t *testing.T) {
 	if err := b.stopOneSequence(ctx, id, nil); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "vm not found") {
 		t.Errorf("stop that waited out the delete = %v, want ErrNotFound and its text", err)
 	}
-	for _, dir := range []string{runDir, logDir} {
+	for _, dir := range []string{vm.RunDir, vm.LogDir} {
 		if _, statErr := os.Stat(dir); !errors.Is(statErr, fs.ErrNotExist) {
 			t.Errorf("dir %s should be removed, stat err: %v", dir, statErr)
 		}

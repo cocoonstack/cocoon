@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,19 +142,27 @@ func TestStopAfterMarkErrorEmitsComputeStop(t *testing.T) {
 	}
 }
 
-func TestDeleteAfterErrorClosesTheOpenInterval(t *testing.T) {
-	b, rec := newMeteringTestBackend(t)
-	ctx := t.Context()
-	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
-	b.markError(ctx, "vm1")
-	rec.Reset()
+func TestDeleteAfterErrorClosesOnlyAnOpenInterval(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		b, rec := newMeteringTestBackend(t)
+		ctx := t.Context()
+		seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
+		want := []metering.Kind{metering.KindVMComputeStop, metering.KindVMStorageStop}
+		if stopped {
+			if err := b.updateState(ctx, "vm1", types.VMStateStopped); err != nil {
+				t.Fatalf("updateState(stopped): %v", err)
+			}
+			want = want[1:]
+		}
+		b.markError(ctx, "vm1")
+		rec.Reset()
 
-	if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
-		t.Fatalf("DeleteAll: %v", err)
-	}
-	entries := rec.Entries()
-	if len(entries) != 2 || entries[0].Kind != metering.KindVMComputeStop || entries[1].Kind != metering.KindVMStorageStop {
-		t.Fatalf("entries = %+v, want compute.stop then storage.stop", entries)
+		if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
+			t.Fatalf("DeleteAll: %v", err)
+		}
+		if entries := rec.Entries(); !slices.EqualFunc(entries, want, func(e metering.Entry, k metering.Kind) bool { return e.Kind == k }) {
+			t.Errorf("stopped before the error %v: entries = %+v, want %v", stopped, entries, want)
+		}
 	}
 }
 
@@ -399,30 +408,6 @@ func TestFinalizeCreateEmitsStorageStart(t *testing.T) {
 	}
 	if e.Shape.StorageBytes != 20<<30 {
 		t.Errorf("got storage %d, want %d", e.Shape.StorageBytes, int64(20<<30))
-	}
-}
-
-func TestDeleteAfterErrorEmitsOnlyStorageStop(t *testing.T) {
-	b, rec := newMeteringTestBackend(t)
-	ctx := t.Context()
-	seedVMRecord(t, b, "vm1", 2, 2<<30, 20<<30, true)
-	if err := b.markStarted(ctx, "vm1"); err != nil {
-		t.Fatalf("markStarted: %v", err)
-	}
-	if err := b.updateState(ctx, "vm1", types.VMStateStopped); err != nil {
-		t.Fatalf("updateState(stopped): %v", err)
-	}
-	if err := b.updateState(ctx, "vm1", types.VMStateError); err != nil {
-		t.Fatalf("updateState(error): %v", err)
-	}
-	rec.Reset()
-
-	if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
-		t.Fatalf("DeleteAll: %v", err)
-	}
-	entries := rec.Entries()
-	if len(entries) != 1 || entries[0].Kind != metering.KindVMStorageStop {
-		t.Fatalf("post-Error delete: got %+v, want one storage.stop", entries)
 	}
 }
 

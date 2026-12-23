@@ -101,9 +101,7 @@ func TestRunningRestoreFailureSchedulesNetworkConvergence(t *testing.T) {
 	ctx := t.Context()
 	const id = "vm-restore-network-fail"
 	seedRunningVM(t, b, id, 1, 1<<30, 10<<30)
-	runDir := shortTempDir(t)
 	if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
-		r.RunDir = runDir
 		r.NetSetup = types.NetSetup{
 			NetBackend:     types.BackendCNI,
 			NetworkConfigs: []*types.NetworkConfig{{}},
@@ -156,7 +154,6 @@ func TestRestoreHasAQuiescePendingBeforeTheVMM(t *testing.T) {
 			const id = "vm-restore-window"
 			seedRunningVM(t, b, id, 1, 1<<30, 10<<30)
 			if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
-				r.RunDir = shortTempDir(t)
 				r.NetSetup = types.NetSetup{
 					NetBackend:     types.BackendCNI,
 					NetworkConfigs: []*types.NetworkConfig{{}},

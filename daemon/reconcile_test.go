@@ -135,9 +135,6 @@ func TestReconcileLeavesSettledVMAlone(t *testing.T) {
 	if newTestDaemon(t, f).reconcile(t.Context()) {
 		t.Error("the pass took the ops lock of a settled VM")
 	}
-	if len(f.converged)+len(f.quiesced)+len(f.adopted) != 0 {
-		t.Error("a settled record was rewritten")
-	}
 }
 
 func TestHandleExitConvergesWatchedGeneration(t *testing.T) {

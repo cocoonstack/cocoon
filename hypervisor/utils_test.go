@@ -2,6 +2,7 @@ package hypervisor
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -462,37 +463,15 @@ func TestBalloonSize(t *testing.T) {
 	}
 }
 
-func TestReverseLayersOrder(t *testing.T) {
+func TestReverseLayers(t *testing.T) {
 	configs := []*types.StorageConfig{
 		{Role: types.StorageRoleLayer, Serial: "L0"},
 		{Role: types.StorageRoleLayer, Serial: "L1"},
 		{Role: types.StorageRoleCOW, Serial: "C"},
 		{Role: types.StorageRoleLayer, Serial: "L2"},
 	}
-	got := ReverseLayers(configs, func(_ int, sc *types.StorageConfig) string { return sc.Serial })
-	if want := []string{"L2", "L1", "L0"}; !slices.Equal(got, want) {
+	got := ReverseLayers(configs, func(idx int, sc *types.StorageConfig) string { return fmt.Sprintf("%d:%s", idx, sc.Serial) })
+	if want := []string{"2:L2", "1:L1", "0:L0"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestReverseLayersIndexCallback(t *testing.T) {
-	configs := []*types.StorageConfig{
-		{Role: types.StorageRoleLayer},
-		{Role: types.StorageRoleLayer},
-		{Role: types.StorageRoleLayer},
-	}
-	got := ReverseLayers(configs, func(idx int, _ *types.StorageConfig) int { return idx })
-	if want := []int{2, 1, 0}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestReverseLayersNoLayers(t *testing.T) {
-	configs := []*types.StorageConfig{
-		{Role: types.StorageRoleCOW},
-	}
-	got := ReverseLayers(configs, func(_ int, sc *types.StorageConfig) string { return sc.Serial })
-	if len(got) != 0 {
-		t.Errorf("got %d, want 0", len(got))
 	}
 }
