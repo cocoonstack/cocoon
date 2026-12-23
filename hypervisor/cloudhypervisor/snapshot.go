@@ -12,6 +12,7 @@ import (
 	"github.com/projecteru2/core/log"
 
 	"github.com/cocoonstack/cocoon/extend/disk"
+	"github.com/cocoonstack/cocoon/extend/fs"
 	"github.com/cocoonstack/cocoon/hypervisor"
 	"github.com/cocoonstack/cocoon/snapshot"
 	"github.com/cocoonstack/cocoon/types"
@@ -47,7 +48,7 @@ func (ch *CloudHypervisor) snapshotSpec(ctx context.Context) hypervisor.Snapshot
 					return err
 				}
 			}
-			if err := hotAttachedError(info.Config.Fs, info.Config.Devices, info.Config.Disks); err != nil {
+			if err := hotAttachedError(info); err != nil {
 				return err
 			}
 			if len(info.Config.Nets) != len(rec.NetworkConfigs) {
@@ -112,16 +113,16 @@ func buildSnapshotMeta(rec *hypervisor.VMRecord, tmpDir string) (*snapshot.Snaps
 	}, nil
 }
 
-func hotAttachedError(fs []chFs, devices []chDevice, disks []chDisk) error {
-	if len(fs) > 0 {
-		return fmt.Errorf("hot-attached vhost-user-fs %q: %w", fs[0].Tag, hypervisor.ErrHotAttached)
-	}
-	if len(devices) > 0 {
+func hotAttachedError(info *chVMInfoResponse) error {
+	if devices := info.Config.Devices; len(devices) > 0 {
 		return fmt.Errorf("hot-attached device %q: %w", devices[0].Path, hypervisor.ErrHotAttached)
 	}
-	for _, d := range disks {
-		if name := disk.NameFromID(d.ID); name != "" {
+	for id := range info.DeviceTree {
+		if name := disk.NameFromID(id); name != "" {
 			return fmt.Errorf("hot-attached disk %q: %w", name, hypervisor.ErrHotAttached)
+		}
+		if tag, ok := strings.CutPrefix(id, fs.DeriveID("")); ok {
+			return fmt.Errorf("hot-attached vhost-user-fs %q: %w", tag, hypervisor.ErrHotAttached)
 		}
 	}
 	return nil

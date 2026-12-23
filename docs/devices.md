@@ -84,7 +84,8 @@ On Cloud Hypervisor, detach blocks until the guest acks the ACPI eject (up to
 backing file are free for immediate reuse; a guest that never acks fails the
 detach with an error naming the device. Windows refuses the eject while a
 process holds a file open on the disk and does not retry it: close the file,
-then detach again. Firecracker detach also waits, with the same 30s bound, until the device leaves the VM config: behind a PCIe root
+then detach again. Until the guest acks, a capture stays refused as if the
+device were attached. Firecracker detach also waits, with the same 30s bound, until the device leaves the VM config: behind a PCIe root
 port Firecracker removes the device only after the guest releases it.
 
 The block device (`/dev/vdX`, serial visible in `lsblk -o NAME,SERIAL`) is
