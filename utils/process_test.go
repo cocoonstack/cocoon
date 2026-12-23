@@ -216,7 +216,7 @@ func TestWaitProcessExitReturnsOnExit(t *testing.T) {
 		t.Fatalf("start sleep: %v", err)
 	}
 	pid := cmd.Process.Pid
-	go func() { _ = cmd.Wait() }()
+	reapChild(t, cmd)
 
 	const timeout = 5 * time.Second
 	start := time.Now()

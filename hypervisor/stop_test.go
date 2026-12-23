@@ -201,9 +201,9 @@ func TestStopQuiescesWhenTheStoppedFlipFails(t *testing.T) {
 	quiesced := countQuiesces(b)
 	store := b.Meta
 
-	err := b.StopOneLocked(ctx, id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.StopOneLocked(ctx, id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
-		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+		return terminateVMM(ctx, rec, sockPath, pid)
 	})
 	b.Meta = store
 	if err != nil {
@@ -225,9 +225,9 @@ func TestStopSettlesWhenCanceledDuringTheTerminateGrace(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	err := b.stopOneSequence(ctx, id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.stopOneSequence(ctx, id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		cancel()
-		return terminateFakeVMM(ctx, sockPath, pid)
+		return terminateVMM(ctx, rec, sockPath, pid)
 	})
 	if err != nil {
 		t.Fatalf("stopOneSequence = %v, want the finished kill settled", err)
@@ -245,9 +245,9 @@ func TestStopSequenceFailsWhenTheStoppedFlipFails(t *testing.T) {
 	b, id := newHibernateTestVM(t)
 	store := b.Meta
 
-	err := b.stopOneSequence(t.Context(), id, func(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
+	err := b.stopOneSequence(t.Context(), id, func(ctx context.Context, rec *VMRecord, sockPath string, pid int) error {
 		b.Meta = busyStore{store}
-		return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+		return terminateVMM(ctx, rec, sockPath, pid)
 	})
 	b.Meta = store
 	if err == nil || !strings.Contains(err.Error(), "mark stopped") {
@@ -529,7 +529,7 @@ func shortTempDir(t *testing.T) string {
 }
 
 func terminateVMM(ctx context.Context, _ *VMRecord, sockPath string, pid int) error {
-	return utils.TerminateProcess(ctx, pid, sockPath, time.Second)
+	return terminateFakeVMM(ctx, sockPath, pid)
 }
 
 func stopLockedWith(b *Backend, shutdown ProcessHook) VMOp {

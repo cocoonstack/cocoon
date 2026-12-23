@@ -170,7 +170,9 @@ func TestRestoreHasAQuiescePendingBeforeTheVMM(t *testing.T) {
 				t.Fatalf("seed network: %v", err)
 			}
 			pending := func() bool { return recordOf(t, b, id).QuiescePending }
+			recovered := false
 			b.SetNetwork(stubNetwork{recover: func(context.Context, *types.VM) error {
+				recovered = true
 				if got := pending(); got != tt.pendingInApply {
 					t.Errorf("pending during network recovery = %v, want %v", got, tt.pendingInApply)
 				}
@@ -197,6 +199,9 @@ func TestRestoreHasAQuiescePendingBeforeTheVMM(t *testing.T) {
 			}, t.TempDir())
 			if err == nil {
 				t.Fatal("expected the AfterExtract failure")
+			}
+			if !recovered {
+				t.Error("the restore never recovered the network")
 			}
 		})
 	}
