@@ -75,9 +75,9 @@ The meta engine is selected by `meta_backend` in the config; unset auto-resolves
 | Flag              | Env Variable                   | Default            | Description                            |
 | ----------------- | ------------------------------ | ------------------ | -------------------------------------- |
 | `--config`        |                                |                    | Config file path (none is read by default; a missing explicit path is an error) |
-| `--root-dir`      | `COCOON_ROOT_DIR`              | `/var/lib/cocoon`  | Root directory for persistent data     |
-| `--run-dir`       | `COCOON_RUN_DIR`               | `/var/lib/cocoon/run` | Runtime directory for sockets and PIDs |
-| `--log-dir`       | `COCOON_LOG_DIR`               | `/var/log/cocoon`  | Log directory for VM and process logs  |
+| `--root-dir`      | `COCOON_ROOT_DIR`              | `/var/lib/cocoon`  | Root directory for persistent data; the three directories must be absolute paths |
+| `--run-dir`       | `COCOON_RUN_DIR`               | `/var/lib/cocoon/run` | Runtime directory for sockets, PIDs and VM disks; one per `root_dir`, see [Host device namespaces](networking.md#host-device-namespaces) |
+| `--log-dir`       | `COCOON_LOG_DIR`               | `/var/log/cocoon`  | Log directory for VM and process logs; one per `root_dir` |
 | `--log-level`     | `COCOON_LOG_LEVEL`             | `info`             | Log level: debug, info, warn, error    |
 | `--cni-conf-dir`  | `COCOON_CNI_CONF_DIR`          | `/etc/cni/net.d`   | CNI plugin config directory            |
 | `--cni-bin-dir`   | `COCOON_CNI_BIN_DIR`           | `/opt/cni/bin`     | CNI plugin binary directory            |

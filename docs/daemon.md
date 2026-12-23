@@ -230,6 +230,7 @@ positional argument is `image` for a create, `snapshot` (an ID) for a restore an
 - `direct_io`, on a data disk and a disk attach, is true, false or null for auto;
 - `from_snapshot` is a snapshot ID, and `--from-dir` has no field;
 - a stop takes `timeout_seconds` and, as `vm stop --no-escalate`, `no_escalate`;
+- a resize keeps the current value of a field that is 0, as of one left out;
 - a balloon takes `target`, a string with the SIZE of `vm balloon`, such as
   `"50%"` or `"2G"`;
 - `force` of `vm rm` is a query parameter, `?force=true`.
