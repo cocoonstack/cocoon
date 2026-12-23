@@ -225,6 +225,32 @@ func prepareStagingDir(runDir string, snapshot io.Reader) (stagingDir string, cl
 	return stagingDir, cleanup, nil
 }
 
+// mergeDirInto renames entries from src to dst, overwriting existing files.
+func mergeDirInto(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return fmt.Errorf("read staging dir: %w", err)
+	}
+	for _, e := range entries {
+		srcPath := filepath.Join(src, e.Name())
+		dstPath := filepath.Join(dst, e.Name())
+		if err := os.Rename(srcPath, dstPath); err != nil {
+			return fmt.Errorf("rename %s to %s: %w", srcPath, dstPath, err)
+		}
+	}
+	return nil
+}
+
+func populateFromSrc(runDir, srcDir string, clean RunDirHook, clone CloneFilesFunc) error {
+	if err := clean(runDir); err != nil {
+		return fmt.Errorf("clean old snapshot files: %w", err)
+	}
+	if err := clone(runDir, srcDir); err != nil {
+		return fmt.Errorf("clone snapshot files: %w", err)
+	}
+	return nil
+}
+
 // Error is restorable: restore is the recovery path out of a crashed restore.
 func restorableState(vmID string, rec *VMRecord) error {
 	if rec.State != types.VMStateRunning && rec.State != types.VMStateStopped && rec.State != types.VMStateError {

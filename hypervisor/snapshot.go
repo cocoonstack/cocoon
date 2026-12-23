@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/projecteru2/core/log"
@@ -191,18 +190,6 @@ func CloneStorageConfigs(storageConfigs []*types.StorageConfig) []*types.Storage
 	return out
 }
 
-// ReverseLayers projects layer entries through project, topmost layer first (overlayfs lowerdir order).
-func ReverseLayers[T any](storageConfigs []*types.StorageConfig, project func(idx int, sc *types.StorageConfig) T) []T {
-	var out []T
-	for _, sc := range storageConfigs {
-		if sc.Role == types.StorageRoleLayer {
-			out = append(out, project(len(out), sc))
-		}
-	}
-	slices.Reverse(out)
-	return out
-}
-
 func isUnderDir(path, dir string) bool {
 	cleaned := filepath.Clean(path)
 	root := filepath.Clean(dir)
@@ -233,16 +220,6 @@ func validateMetaPaths(meta *snapshot.SnapshotMeta, rootDir, runDir string) erro
 		if b.InitrdPath != "" && !isUnderDir(b.InitrdPath, rootDir) {
 			return fmt.Errorf("untrusted initrd path in snapshot metadata: %s", b.InitrdPath)
 		}
-	}
-	return nil
-}
-
-func populateFromSrc(runDir, srcDir string, clean RunDirHook, clone CloneFilesFunc) error {
-	if err := clean(runDir); err != nil {
-		return fmt.Errorf("clean old snapshot files: %w", err)
-	}
-	if err := clone(runDir, srcDir); err != nil {
-		return fmt.Errorf("clone snapshot files: %w", err)
 	}
 	return nil
 }

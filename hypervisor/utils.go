@@ -176,6 +176,18 @@ func BlobHexFromPath(path string) string {
 	return strings.TrimSuffix(base, filepath.Ext(base))
 }
 
+// ReverseLayers projects layer entries through project, topmost layer first (overlayfs lowerdir order).
+func ReverseLayers[T any](storageConfigs []*types.StorageConfig, project func(idx int, sc *types.StorageConfig) T) []T {
+	var out []T
+	for _, sc := range storageConfigs {
+		if sc.Role == types.StorageRoleLayer {
+			out = append(out, project(len(out), sc))
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
 // BuildBaseCmdline appends cocoon's overlay and per-NIC ip= params to the backend prefix.
 func BuildBaseCmdline(prefix, layers, cow string, networkConfigs []*types.NetworkConfig, vmName string, dnsServers []string) string {
 	var b strings.Builder
@@ -392,22 +404,6 @@ func copyFile(dst, src string) error {
 		_, err = io.Copy(dstFile, srcFile)
 		return err
 	})
-}
-
-// mergeDirInto renames entries from src to dst, overwriting existing files.
-func mergeDirInto(src, dst string) error {
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return fmt.Errorf("read staging dir: %w", err)
-	}
-	for _, e := range entries {
-		srcPath := filepath.Join(src, e.Name())
-		dstPath := filepath.Join(dst, e.Name())
-		if err := os.Rename(srcPath, dstPath); err != nil {
-			return fmt.Errorf("rename %s to %s: %w", srcPath, dstPath, err)
-		}
-	}
-	return nil
 }
 
 func validateHostCPU(cpu int) error {

@@ -105,41 +105,6 @@ func TestCloneStorageConfigsEmpty(t *testing.T) {
 	}
 }
 
-func TestReverseLayersOrder(t *testing.T) {
-	configs := []*types.StorageConfig{
-		{Role: types.StorageRoleLayer, Serial: "L0"},
-		{Role: types.StorageRoleLayer, Serial: "L1"},
-		{Role: types.StorageRoleCOW, Serial: "C"},
-		{Role: types.StorageRoleLayer, Serial: "L2"},
-	}
-	got := ReverseLayers(configs, func(_ int, sc *types.StorageConfig) string { return sc.Serial })
-	if want := []string{"L2", "L1", "L0"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestReverseLayersIndexCallback(t *testing.T) {
-	configs := []*types.StorageConfig{
-		{Role: types.StorageRoleLayer},
-		{Role: types.StorageRoleLayer},
-		{Role: types.StorageRoleLayer},
-	}
-	got := ReverseLayers(configs, func(idx int, _ *types.StorageConfig) int { return idx })
-	if want := []int{2, 1, 0}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestReverseLayersNoLayers(t *testing.T) {
-	configs := []*types.StorageConfig{
-		{Role: types.StorageRoleCOW},
-	}
-	got := ReverseLayers(configs, func(_ int, sc *types.StorageConfig) string { return sc.Serial })
-	if len(got) != 0 {
-		t.Errorf("got %d, want 0", len(got))
-	}
-}
-
 func TestValidateMetaPathsResidentExemption(t *testing.T) {
 	meta := &snapshot.SnapshotMeta{StorageConfigs: []*types.StorageConfig{
 		{Path: "/old-run/firecracker/vm1/cow.raw", RO: false, Role: types.StorageRoleCOW, Serial: "cow"},
