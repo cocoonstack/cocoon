@@ -78,7 +78,7 @@ func InspectVM(ctx context.Context, conf *config.Config, ref string) (*VMView, e
 
 func readRunning(ctx context.Context, hyper hypervisor.Hypervisor, ref string) (*attachedDevices, *balloon.Status, error) {
 	view, err := hyper.RunningView(ctx, ref)
-	if err != nil || view == nil {
+	if err != nil {
 		return nil, nil, err
 	}
 	if len(view.Fs) == 0 && len(view.Devices) == 0 && len(view.Disks) == 0 {

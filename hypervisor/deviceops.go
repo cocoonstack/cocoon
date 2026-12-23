@@ -2,7 +2,6 @@ package hypervisor
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -30,12 +29,9 @@ func (b *Backend) RunningVMClient(ctx context.Context, vmRef string) (*http.Clie
 	return utils.NewSocketHTTPClient(sockPath), rec, nil
 }
 
-// RunningQuery runs query on a running VM's API; a stopped VM yields a nil result, not an error, so inspect can omit the field.
+// RunningQuery runs query on a running VM's API.
 func (b *Backend) RunningQuery[T any](ctx context.Context, vmRef string, query func(context.Context, *http.Client) (*T, error)) (*T, VMRecord, error) {
 	hc, rec, err := b.RunningVMClient(ctx, vmRef)
-	if errors.Is(err, ErrNotRunning) {
-		return nil, rec, nil
-	}
 	if err != nil {
 		return nil, rec, err
 	}

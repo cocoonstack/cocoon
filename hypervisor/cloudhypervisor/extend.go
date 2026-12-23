@@ -193,7 +193,7 @@ func (ch *CloudHypervisor) DeviceDetach(ctx context.Context, vmRef, id string) e
 
 func (ch *CloudHypervisor) RunningView(ctx context.Context, vmRef string) (*hypervisor.RunningView, error) {
 	info, rec, err := ch.RunningQuery(ctx, vmRef, getVMInfo)
-	if info == nil {
+	if err != nil {
 		return nil, err
 	}
 	view := &hypervisor.RunningView{Fs: fsAttached(info), Devices: devicesAttached(info), Disks: disksAttached(info)}
