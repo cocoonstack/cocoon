@@ -120,7 +120,7 @@ func createVM(ctx context.Context, conf *config.Config, req CreateRequest) (*typ
 
 	vmID := utils.GenerateID()
 	blobIDs := hypervisor.ExtractBlobIDs(storageConfigs, bootCfg)
-	// Digest locks span resolve → reserve commit, so image GC cannot collect a blob inside the window.
+	// Digest locks hold until the reserve commits, so image GC cannot collect a pinned blob.
 	releasePins, err := owner.PinBlobs(ctx, blobIDs)
 	if err != nil {
 		return nil, nil, err

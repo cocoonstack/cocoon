@@ -242,7 +242,6 @@ func ensureImage(ctx context.Context, backends []imagebackend.Images, vmCfg *typ
 	}
 }
 
-// validateRefShape rejects URL/OCI ref mismatches before any backend runs.
 func validateRefShape(ref, imageType string) error {
 	switch imageType {
 	case types.ImageTypeCloudImg:

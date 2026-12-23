@@ -18,7 +18,7 @@ const (
 	snapshotNameIDLen  = 8
 )
 
-// ErrUnsupportedBackend signals the backend cannot hot-plug virtio-blk disks (Firecracker on the MMIO transport).
+// ErrUnsupportedBackend signals the backend cannot hot-plug virtio-blk disks (Firecracker on the MMIO transport) or a disk from a snapshot (any Firecracker).
 var ErrUnsupportedBackend = errors.New("backend does not support disk attach")
 
 // Spec is one attach request for an existing raw disk file.
@@ -85,7 +85,7 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// SnapshotName is the disk name of a snapshot-sourced attach; derived from the snapshot so two snapshots never collide on one name.
+// SnapshotName is the disk name of a snapshot-sourced attach: snap- and the start of the snapshot ID.
 func SnapshotName(snapID string) string {
 	return snapshotNamePrefix + strings.ToLower(snapID[:min(len(snapID), snapshotNameIDLen)])
 }

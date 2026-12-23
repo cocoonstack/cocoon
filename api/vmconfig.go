@@ -29,7 +29,6 @@ func completeCreateConfig(cfg *types.VMConfig) error {
 	return cgroup.ResolveKnobs(&cfg.Config).Validate()
 }
 
-// cloneVMConfig builds a clone's VMConfig; cgroup knobs come from req alone, never the snapshot.
 func cloneVMConfig(snapCfg types.SnapshotConfig, req CloneRequest) (*types.VMConfig, error) {
 	if err := validateRestoreMode(req.RestoreMode); err != nil {
 		return nil, err

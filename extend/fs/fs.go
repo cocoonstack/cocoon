@@ -71,7 +71,7 @@ type Attacher interface {
 	FsDetach(ctx context.Context, vmRef, tag string) error
 }
 
-// DeriveID returns the deterministic CH device id for a tag (used by attach + detach so concurrent attaches collide on CH's id check).
+// DeriveID returns the deterministic CH device id for a tag.
 func DeriveID(tag string) string {
 	return fsIDPrefix + tag
 }
