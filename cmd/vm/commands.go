@@ -15,6 +15,8 @@ const (
 	useDetachVM = "detach VM"
 )
 
+type runFunc func(*cobra.Command, []string) error
+
 func Command(h Handler) *cobra.Command {
 	vmCmd := cliutil.GroupCommand("vm", "Manage virtual machines")
 
@@ -343,7 +345,7 @@ func buildDeviceCommand(h Handler) *cobra.Command {
 	return parent
 }
 
-func detachCommand(short, key, usage string, run func(*cobra.Command, []string) error) *cobra.Command {
+func detachCommand(short, key, usage string, run runFunc) *cobra.Command {
 	cmd := &cobra.Command{Use: useDetachVM, Short: short, Args: cobra.ExactArgs(1), RunE: run}
 	cmd.Flags().String(key, "", usage)
 	_ = cmd.MarkFlagRequired(key)
@@ -351,7 +353,7 @@ func detachCommand(short, key, usage string, run func(*cobra.Command, []string) 
 	return cmd
 }
 
-func requiredIntCommand(use, short, key, usage string, run func(*cobra.Command, []string) error) *cobra.Command {
+func requiredIntCommand(use, short, key, usage string, run runFunc) *cobra.Command {
 	cmd := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(1), RunE: run}
 	cmd.Flags().Int(key, 0, usage)
 	_ = cmd.MarkFlagRequired(key)

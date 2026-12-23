@@ -23,10 +23,11 @@ const (
 	// Root is the cgroup v2 unified hierarchy mount point.
 	Root = "/sys/fs/cgroup"
 	// DefaultParent holds every per-VM scope unless cgroup_parent overrides it.
-	DefaultParent   = "cocoon.slice"
-	defaultPeriodUs = 100000
+	DefaultParent = "cocoon.slice"
 	// AutoCPUSet asks launch to place the VM on the least-loaded last-level-cache domain.
 	AutoCPUSet = "auto"
+
+	defaultPeriodUs = 100000
 
 	// minWeight/maxWeight are the kernel's cpu.weight bounds.
 	minWeight = 1

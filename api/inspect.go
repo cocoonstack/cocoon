@@ -18,12 +18,6 @@ import (
 	"github.com/cocoonstack/cocoon/types"
 )
 
-type attachedDevices struct {
-	Fs      []fs.Attached   `json:"fs,omitempty"`
-	Devices []vfio.Attached `json:"devices,omitempty"`
-	Disks   []disk.Attached `json:"disks,omitempty"`
-}
-
 // VMView is the JSON shape of one VM; Stale marks a record still reading running whose VMM is gone, VMMReadError a running VM whose devices and balloon could not be read.
 type VMView struct {
 	*types.VM
@@ -31,6 +25,12 @@ type VMView struct {
 	AttachedDevices *attachedDevices `json:"attached_devices,omitzero"`
 	Balloon         *balloon.Status  `json:"balloon,omitzero"`
 	VMMReadError    string           `json:"vmm_read_error,omitempty"`
+}
+
+type attachedDevices struct {
+	Fs      []fs.Attached   `json:"fs,omitempty"`
+	Devices []vfio.Attached `json:"devices,omitempty"`
+	Disks   []disk.Attached `json:"disks,omitempty"`
 }
 
 // ResolveVMID returns the ID of the VM that ref names by full ID or exact name; an ID prefix names none.

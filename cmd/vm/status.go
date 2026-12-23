@@ -101,7 +101,6 @@ func renderVMList(views []api.VMView, format, scopeDir string) error {
 	})
 }
 
-// Warn on list errors so a failed tick does not stop the loop.
 func runLoop(ctx context.Context, list api.VMListFunc, filters []string, watchCh <-chan struct{}, tick <-chan time.Time, fn func([]api.VMView)) {
 	poll := func() {
 		vms, err := list(ctx)
