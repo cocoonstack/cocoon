@@ -110,7 +110,7 @@ type PressHook func(ctx context.Context, hc *http.Client) error
 
 type TransitionHook func(rec *VMRecord, hc *http.Client) error
 
-// RestoreSpec carries backend hooks for RestoreSequence and DirectRestoreSequence; only the direct form calls CloneFiles.
+// RestoreSpec carries backend hooks for RestoreSequence and DirectRestoreSequence; the stream form replaces CloneFiles with a rename.
 type RestoreSpec struct {
 	VMCfg            *types.VMConfig
 	SourceSnapshotID string

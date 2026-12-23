@@ -66,21 +66,8 @@ func (b *Backend) RestoreSequence(ctx context.Context, vmRef string, spec Restor
 	}
 	defer cleanupStaging()
 
-	if preflightErr := spec.Preflight(stagingDir, rec); preflightErr != nil {
-		return nil, fmt.Errorf("snapshot preflight: %w", preflightErr)
-	}
-	apply := func(rec *VMRecord) error {
-		if err := spec.Clean(rec.RunDir); err != nil {
-			b.quarantineVM(ctx, vmID, "partial restore cleanup")
-			return err
-		}
-		if mergeErr := mergeDirInto(stagingDir, rec.RunDir); mergeErr != nil {
-			b.quarantineVM(ctx, vmID, "partial snapshot merge")
-			return fmt.Errorf("apply staged snapshot: %w", mergeErr)
-		}
-		return nil
-	}
-	return b.restoreCore(ctx, vmID, rec, spec, apply)
+	spec.CloneFiles = mergeDirInto
+	return b.restoreCore(ctx, vmID, rec, spec, stagingDir)
 }
 
 func (b *Backend) DirectRestoreSequence(ctx context.Context, vmRef string, spec RestoreSpec, srcDir string) (*types.VM, error) {
@@ -90,18 +77,7 @@ func (b *Backend) DirectRestoreSequence(ctx context.Context, vmRef string, spec 
 	}
 	defer unlock()
 
-	if preflightErr := spec.Preflight(srcDir, rec); preflightErr != nil {
-		return nil, fmt.Errorf("snapshot preflight: %w", preflightErr)
-	}
-	apply := func(rec *VMRecord) error {
-		if populateErr := populateFromSrc(rec.RunDir, srcDir, spec.Clean, spec.CloneFiles); populateErr != nil {
-			// Populate has no rollback; quarantine any origin on a partial run dir.
-			b.quarantineVM(ctx, vmID, "partial restore populate")
-			return populateErr
-		}
-		return nil
-	}
-	return b.restoreCore(ctx, vmID, rec, spec, apply)
+	return b.restoreCore(ctx, vmID, rec, spec, srcDir)
 }
 
 // failRestore spares a stopped origin so hibernate wake stays retryable.
@@ -112,7 +88,10 @@ func (b *Backend) failRestore(ctx context.Context, vmID string, origin types.VMS
 	b.markError(ctx, vmID)
 }
 
-func (b *Backend) restoreCore(ctx context.Context, vmID string, rec *VMRecord, spec RestoreSpec, apply RecordHook) (*types.VM, error) {
+func (b *Backend) restoreCore(ctx context.Context, vmID string, rec *VMRecord, spec RestoreSpec, srcDir string) (*types.VM, error) {
+	if err := spec.Preflight(srcDir, rec); err != nil {
+		return nil, fmt.Errorf("snapshot preflight: %w", err)
+	}
 	oldShape := shapeFromConfig(rec.Config)
 	if killErr := spec.Kill(ctx, vmID, rec); killErr != nil {
 		return nil, killErr
@@ -126,7 +105,9 @@ func (b *Backend) restoreCore(ctx context.Context, vmID string, rec *VMRecord, s
 		if err := os.WriteFile(filepath.Join(rec.RunDir, restoreDirtyName), nil, 0o600); err != nil {
 			return fmt.Errorf("mark restore dirty: %w", err)
 		}
-		if err := apply(rec); err != nil {
+		if err := populateFromSrc(rec.RunDir, srcDir, spec.Clean, spec.CloneFiles); err != nil {
+			// Populate has no rollback; quarantine any origin on a partial run dir.
+			b.quarantineVM(ctx, vmID, "partial restore populate")
 			return err
 		}
 		// Inside the ops lock, like StartSequence: a hibernate resume after a host reboot finds no plumbing left to un-quiesce.
@@ -225,15 +206,15 @@ func prepareStagingDir(runDir string, snapshot io.Reader) (stagingDir string, cl
 	return stagingDir, cleanup, nil
 }
 
-// mergeDirInto renames entries from src to dst, overwriting existing files.
-func mergeDirInto(src, dst string) error {
-	entries, err := os.ReadDir(src)
+// mergeDirInto renames entries from srcDir to dstDir, overwriting existing files.
+func mergeDirInto(dstDir, srcDir string) error {
+	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return fmt.Errorf("read staging dir: %w", err)
 	}
 	for _, e := range entries {
-		srcPath := filepath.Join(src, e.Name())
-		dstPath := filepath.Join(dst, e.Name())
+		srcPath := filepath.Join(srcDir, e.Name())
+		dstPath := filepath.Join(dstDir, e.Name())
 		if err := os.Rename(srcPath, dstPath); err != nil {
 			return fmt.Errorf("rename %s to %s: %w", srcPath, dstPath, err)
 		}
