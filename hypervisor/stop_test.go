@@ -43,8 +43,8 @@ func TestDeleteAllStoppedVM(t *testing.T) {
 	if len(deleted) != 1 || deleted[0] != id {
 		t.Fatalf("deleted = %v, want [%s]", deleted, id)
 	}
-	if err := b.stopOneSequence(ctx, id, nil); !errors.Is(err, ErrNotFound) {
-		t.Errorf("stop that waited out the delete = %v, want ErrNotFound", err)
+	if err := b.stopOneSequence(ctx, id, nil); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "vm not found") {
+		t.Errorf("stop that waited out the delete = %v, want ErrNotFound and its text", err)
 	}
 	for _, dir := range []string{runDir, logDir} {
 		if _, statErr := os.Stat(dir); !errors.Is(statErr, fs.ErrNotExist) {
