@@ -48,7 +48,7 @@ Multiple FILE arguments are treated as split qcow2 parts or multiple tar layers;
 		importCmd,
 		listCmd,
 		&cobra.Command{
-			Use:   "rm ID [ID...]",
+			Use:   "rm IMAGE [IMAGE...]",
 			Short: "Delete locally stored image(s)",
 			Args:  cobra.MinimumNArgs(1),
 			RunE:  h.RM,

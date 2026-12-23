@@ -11,7 +11,7 @@ cocoon
 ├── image
 │   ├── pull [--force] IMAGE [IMAGE...]  Pull OCI image(s) or cloud image URL(s) (--force re-downloads a cloud-image URL)
 │   ├── list (alias: ls)           List locally stored images
-│   ├── rm ID [ID...]              Delete locally stored image(s)
+│   ├── rm IMAGE [IMAGE...]        Delete locally stored image(s)
 │   ├── import NAME [FILE...]      Import image from file(s) or stdin
 │   └── inspect IMAGE              Show detailed image info (JSON)
 ├── vm
@@ -56,7 +56,7 @@ cocoon
 │   ├── rm SNAPSHOT [SNAPSHOT...]  Delete snapshot(s)
 │   ├── export [flags] SNAPSHOT    Export snapshot to portable archive (or stdout)
 │   └── import [flags] [FILE]      Import snapshot from archive (or stdin)
-├── gc [flags]                     Remove unreferenced blobs, VM dirs; --snapshot for LRU snapshot eviction
+├── gc [flags]                     Remove unreferenced blobs, VM dirs, network devices, orphan VMMs; --snapshot for LRU snapshot eviction
 ├── meta
 │   ├── init                       Initialize a fresh sqlite meta store (normally automatic on fresh roots)
 │   ├── convert                    Convert existing metadata to the configured meta_backend (crash-resumable)

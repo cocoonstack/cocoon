@@ -288,7 +288,7 @@ func buildDiskCommand(h Handler) *cobra.Command {
 	attach.Flags().String("from-dir", "", "attach a read-write copy of the COW disk in this export dir (snapshot.json + its disk_attach_files)")
 	attach.Flags().String("name", "", "disk name: guest /dev/disk/by-id/virtio-<name> and the detach key (required with --path; a snapshot copy is named snap-<snapshot id prefix>)")
 	attach.Flags().Bool("readonly", false, "attach read-only")
-	attach.Flags().String("directio", "auto", "O_DIRECT for the disk: on|off|auto (off for files on tmpfs)")
+	attach.Flags().String("directio", "auto", "O_DIRECT for the disk: on|off|auto (off for files on tmpfs; CH only, ignored by FC)")
 	attach.MarkFlagsOneRequired("path", "from-snapshot", "from-dir")
 	attach.MarkFlagsMutuallyExclusive("path", "from-snapshot", "from-dir")
 	attach.MarkFlagsMutuallyExclusive("name", "from-snapshot", "from-dir")
@@ -400,15 +400,15 @@ func addCloneFlags(cmd *cobra.Command) {
 // addCloneBaseFlags holds the clone flags that need no device op after restore: a device op resumes a received guest.
 func addCloneBaseFlags(cmd *cobra.Command) {
 	cmd.Flags().String("name", "", "VM name (default: cocoon-clone-<id>)")
-	cmd.Flags().Int("queue-size", 0, "virtio-net ring depth per queue (0 = inherit from snapshot)")
-	cmd.Flags().Int("disk-queue-size", 0, "virtio-blk ring depth per device (0 = inherit from snapshot)")
+	cmd.Flags().Int("queue-size", 0, "virtio-net ring depth per queue (0 = inherit from snapshot; CH only, ignored by FC)")
+	cmd.Flags().Int("disk-queue-size", 0, "virtio-blk ring depth per device (0 = inherit from snapshot; CH only, ignored by FC)")
 	cmd.Flags().Int("cpu-weight", 0, "cgroup cpu.weight, 1..10000 (0 = vCPU count; snapshot knobs are never inherited)")
 	addCPUBandwidthFlags(cmd)
 	cmd.Flags().String("cpuset-cpus", "", "pin the clone to host cpus (kernel cpu-list or auto; empty = anywhere inside the cgroup_cpus fence)")
 	cmd.Flags().String("network", "", "CNI conflist name (empty = inherit from source VM)")
 	cmd.Flags().String("bridge", "", "use TAP-on-bridge instead of CNI (value is bridge device, e.g. cni0)")
 	cmd.MarkFlagsMutuallyExclusive("network", "bridge")
-	cmd.Flags().Bool("no-direct-io", false, "disable O_DIRECT on writable disks (inherit from snapshot if not set)")
+	cmd.Flags().Bool("no-direct-io", false, "disable O_DIRECT on writable disks (inherit from snapshot if not set; CH only)")
 	addRestoreModeFlag(cmd)
 	cmd.Flags().Bool("pull", false, "auto-pull base image if not found locally (for cross-node clone)")
 }

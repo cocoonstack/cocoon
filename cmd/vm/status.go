@@ -239,7 +239,7 @@ func printVMTable(w *tabwriter.Writer, views []api.VMView, scopeDir string) {
 	}
 }
 
-// vmThrottled renders cpu.stat throttling as "count/duration"; "-" when the VM is down or the scope is absent (non-Linux).
+// vmThrottled renders cpu.stat throttling as "count/duration"; "-" when the VM is down, was never throttled, or has no scope.
 func vmThrottled(scopeDir string, vm *types.VM) string {
 	if vm.State != types.VMStateRunning {
 		return "-"

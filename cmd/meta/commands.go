@@ -23,7 +23,7 @@ func Command(h Handler) *cobra.Command {
 			RunE:  h.Convert,
 		},
 		&cobra.Command{
-			Use:   "backup <dest>",
+			Use:   "backup DEST",
 			Short: "Back up the sqlite meta store to a single consistent file",
 			Args:  cobra.ExactArgs(1),
 			RunE:  h.Backup,
