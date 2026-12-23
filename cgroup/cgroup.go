@@ -367,7 +367,7 @@ func checkScopePlacements(parentDir, fence string) error {
 	return nil
 }
 
-// explainFenceWrite names the live VMs behind a rejected fence write, which the kernel reports only as ENOSPC.
+// explainFenceWrite adds the live VM count to a rejected fence write, which the kernel reports only as ENOSPC.
 func explainFenceWrite(parentDir, current, fence string, err error) error {
 	if err == nil {
 		return nil

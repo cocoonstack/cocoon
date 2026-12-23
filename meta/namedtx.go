@@ -23,7 +23,7 @@ func NewRecordTx[R any](ctx context.Context, ns, table string, r Reader, w Write
 	return &RecordTx[R]{ctx: ctx, r: r, w: w, recs: NewCollection[R](ns, table)}
 }
 
-// Get mirrors items[id]: nil when absent.
+// Get returns nil when id is absent.
 func (x *RecordTx[R]) Get(id string) (*R, error) {
 	rec, err := x.recs.Get(x.ctx, x.r, id)
 	if errors.Is(err, ErrNotFound) {
@@ -32,7 +32,6 @@ func (x *RecordTx[R]) Get(id string) (*R, error) {
 	return rec, err
 }
 
-// Put mirrors items[id] = rec (upsert).
 func (x *RecordTx[R]) Put(id string, rec *R, opts ...WriteOpt) error {
 	return x.recs.Upsert(x.ctx, x.w, id, rec, opts...)
 }
