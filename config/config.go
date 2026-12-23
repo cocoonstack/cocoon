@@ -43,7 +43,7 @@ type HypervisorType string
 type Config struct {
 	// RootDir: persistent data (images, firmware, VM DB). Default: /var/lib/cocoon.
 	RootDir string `json:"root_dir" mapstructure:"root_dir"`
-	// RunDir: ephemeral runtime state (PID files, sockets). Default: /var/lib/cocoon/run.
+	// RunDir: sockets, PID files and VM disks. Default: /var/lib/cocoon/run.
 	RunDir string `json:"run_dir" mapstructure:"run_dir"`
 	// LogDir: VM and process logs. Default: /var/log/cocoon.
 	LogDir string `json:"log_dir" mapstructure:"log_dir"`
