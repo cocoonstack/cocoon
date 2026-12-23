@@ -177,6 +177,7 @@ func (b *Backend) prepareRestore(ctx context.Context, vmRef string, vmCfg *types
 	if !sameImage(vmCfg, &rec.Config) {
 		return fail(utils.Invalidf("snapshot base image differs from vm %s; use vm clone instead", vmID))
 	}
+	vmCfg.CgroupKnobs = rec.Config.CgroupKnobs
 	return vmID, &rec, unlock, nil
 }
 
