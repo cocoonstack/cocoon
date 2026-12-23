@@ -1,6 +1,7 @@
 package cloudhypervisor
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net"
@@ -29,7 +30,10 @@ import (
 
 func TestDiskAttached(t *testing.T) {
 	id := disk.DeriveID("db")
-	info := &chVMInfoResponse{}
+	info := &chVMInfoResponse{DeviceTree: map[string]jsontext.Value{
+		id:                    jsontext.Value(`{}`),
+		disk.DeriveID("held"): jsontext.Value(`{}`),
+	}}
 	info.Config.Disks = []chDisk{
 		{ID: "_disk0", Path: "/vm/cow.raw", Serial: "root"},
 		{ID: id, Path: "/vols/db.raw", ReadOnly: true, Serial: "db"},
@@ -44,6 +48,7 @@ func TestDiskAttached(t *testing.T) {
 		{"same name other path", "db", "/vols/other.raw", true, "", "different path or mode"},
 		{"same name other mode", "db", "/vols/db.raw", false, "", "different path or mode"},
 		{"serial in use", "root", "/vols/root.raw", false, "", "serial"},
+		{"detached but not ejected", "held", "/vols/held.raw", false, "", "has not ejected"},
 		{"same path other name", "db2", "/vols/db.raw", true, "", "already attached as"},
 	}
 	for _, tt := range tests {

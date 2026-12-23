@@ -316,6 +316,9 @@ func findAttachedDisk(info *chVMInfoResponse, id, name, path string, readOnly bo
 			return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("disk path %q already attached as %q", path, ex.ID))
 		}
 	}
+	if _, held := info.DeviceTree[id]; held {
+		return "", utils.WithKind(hypervisor.ErrAttachConflict, fmt.Errorf("the guest has not ejected disk %q; detach it again first", name))
+	}
 	return "", nil
 }
 
