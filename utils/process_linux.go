@@ -125,12 +125,7 @@ func verifyProcessCmdline(pid int, expectArg string) (bool, error) {
 		return false, err
 	}
 	_, rest, _ := strings.Cut(string(data), "\x00")
-	for arg := range strings.SplitSeq(rest, "\x00") {
-		if arg == expectArg {
-			return true, nil
-		}
-	}
-	return false, nil
+	return slices.Contains(strings.Split(rest, "\x00"), expectArg), nil
 }
 
 // verifyProcessForTermination fails closed when /proc cannot prove the PID's identity.

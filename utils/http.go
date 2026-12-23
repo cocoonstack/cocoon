@@ -47,7 +47,7 @@ func NewSocketHTTPClientWithTimeout(socketPath string, timeout time.Duration) *h
 	}
 }
 
-// DoAPI sends one request; successCodes defaults to 204, and a status in codes[1:] returns a nil body and no error.
+// DoAPI sends one request; successCodes defaults to 204, and any code after the first returns a nil body and no error.
 func DoAPI(ctx context.Context, hc *http.Client, method, url string, body []byte, successCodes ...int) ([]byte, error) {
 	var reqBody io.Reader
 	if body != nil {

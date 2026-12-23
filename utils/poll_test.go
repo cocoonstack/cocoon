@@ -75,8 +75,8 @@ func TestWaitForContextDeadlineExceeded(t *testing.T) {
 		err := WaitFor(ctx, 10*time.Second, 10*time.Millisecond, func() (bool, error) {
 			return false, nil
 		})
-		if elapsed := time.Since(start); err == nil || elapsed != 55*time.Millisecond {
-			t.Fatalf("WaitFor = %v after %s, want an error at the caller's deadline", err, elapsed)
+		if elapsed := time.Since(start); !errors.Is(err, context.DeadlineExceeded) || elapsed != 55*time.Millisecond {
+			t.Fatalf("WaitFor = %v after %s, want the caller's deadline", err, elapsed)
 		}
 	})
 }
