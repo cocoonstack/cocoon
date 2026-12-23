@@ -46,56 +46,41 @@ func healCachedBootFiles(ctx context.Context, conf *Config, layers []v1.Layer, r
 		if results[i].erofsPath != conf.BlobPath(digestHex) {
 			continue
 		}
-		kp, ip := recoverBootFiles(ctx, layer, workDir, i, digestHex)
-		results[i].kernelPath = cmp.Or(results[i].kernelPath, kp)
-		results[i].initrdPath = cmp.Or(results[i].initrdPath, ip)
+		recoverBootFiles(ctx, layer, workDir, i, digestHex, &results[i])
 	}
 }
 
 func selfHealBootFiles(ctx context.Context, j layerJob, digestHex string) {
 	logger := log.WithFunc("oci.selfHealBootFiles")
 
-	if j.result.kernelPath != "" && j.result.initrdPath != "" {
-		return
-	}
-
-	hasEvidence := j.result.kernelPath != "" || j.result.initrdPath != ""
-	if !hasEvidence {
-		_, statErr := os.Stat(j.conf.BootDir(digestHex))
-		hasEvidence = statErr == nil
-	}
-	if !hasEvidence {
-		_, hasEvidence = j.knownBootHexes[digestHex]
-	}
-	if !hasEvidence {
+	if (j.result.kernelPath != "" && j.result.initrdPath != "") || !utils.FileExists(j.conf.BootDir(digestHex)) {
 		return
 	}
 
 	logger.Warnf(ctx, "Layer %d: sha256:%s attempting boot file recovery", j.idx, digestHex[:12])
-	kp, ip := recoverBootFiles(ctx, j.layer, j.workDir, j.idx, digestHex)
-	j.result.kernelPath = cmp.Or(j.result.kernelPath, kp)
-	j.result.initrdPath = cmp.Or(j.result.initrdPath, ip)
+	recoverBootFiles(ctx, j.layer, j.workDir, j.idx, digestHex, j.result)
 }
 
-func recoverBootFiles(ctx context.Context, layer v1.Layer, workDir string, idx int, digestHex string) (kernelPath, initrdPath string) {
+func recoverBootFiles(ctx context.Context, layer v1.Layer, workDir string, idx int, digestHex string, result *pullLayerResult) {
 	logger := log.WithFunc("oci.recoverBootFiles")
 	healDir := filepath.Join(workDir, fmt.Sprintf("heal-%d", idx))
 	if err := os.MkdirAll(healDir, 0o750); err != nil {
 		logger.Warnf(ctx, "Layer %d: cannot create heal dir: %v", idx, err)
-		return "", ""
+		return
 	}
 	rc, err := layer.Uncompressed()
 	if err != nil {
 		logger.Warnf(ctx, "Layer %d: cannot open for boot scan: %v", idx, err)
-		return "", ""
+		return
 	}
 	kp, ip, scanErr := scanBootFiles(ctx, rc, healDir, digestHex)
 	_ = rc.Close()
 	if scanErr != nil {
 		logger.Warnf(ctx, "Layer %d: boot scan failed: %v", idx, scanErr)
-		return "", ""
+		return
 	}
-	return kp, ip
+	result.kernelPath = cmp.Or(result.kernelPath, kp)
+	result.initrdPath = cmp.Or(result.initrdPath, ip)
 }
 
 func scanBootFiles(ctx context.Context, r io.Reader, workDir, namePrefix string) (kernelPath, initrdPath string, err error) {

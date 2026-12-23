@@ -34,10 +34,8 @@ func pull(ctx context.Context, conf *Config, store *images.Store[imageEntry], im
 
 	// Heavy work runs outside any transaction; the racy up-to-date pre-check is benign since the flow is idempotent per digest.
 	var upToDate bool
-	var knownBootHexes map[string]struct{}
 	if err := store.View(ctx, func(idx *imageIndex) error {
 		upToDate = isUpToDate(conf, idx, ref, digestHex, blobHexes)
-		knownBootHexes = collectBootHexes(idx)
 		return nil
 	}); err != nil {
 		return err
@@ -59,7 +57,7 @@ func pull(ctx context.Context, conf *Config, store *images.Store[imageEntry], im
 		var r pullLayerResult
 		err := processLayer(ctx, layerJob{
 			conf: conf, idx: i, total: len(layers), layer: layer, digestHex: blobHexes[i],
-			workDir: workDir, knownBootHexes: knownBootHexes,
+			workDir: workDir,
 			tracker: tracker, result: &r,
 		})
 		return r, err

@@ -9,21 +9,7 @@ import (
 	"github.com/cocoonstack/cocoon/images"
 )
 
-func TestCollectBootHexesAndBootFilesPresent(t *testing.T) {
-	idx := &imageIndex{
-		Images: map[string]*imageEntry{
-			"one": {
-				KernelLayer: images.NewDigest("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-				InitrdLayer: images.NewDigest("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"),
-			},
-		},
-	}
-
-	hexes := collectBootHexes(idx)
-	if len(hexes) != 2 {
-		t.Fatalf("collectBootHexes() len = %d, want 2", len(hexes))
-	}
-
+func TestBootFilesPresent(t *testing.T) {
 	hasKernel, hasInitrd := bootFilesPresent([]pullLayerResult{
 		{kernelPath: "/tmp/kernel"},
 		{initrdPath: "/tmp/initrd"},
