@@ -99,7 +99,7 @@ Config-file / env-only keys (no CLI flag):
 | `log.maxsize` | `COCOON_LOG_MAXSIZE` | `500` | Rotation: max log file size in MB; applies only when `log.filename` is set |
 | `log.maxage` | `COCOON_LOG_MAXAGE` | `28` | Rotation: max age in days of a retained log file; applies only when `log.filename` is set |
 | `log.maxbackups` | `COCOON_LOG_MAXBACKUPS` | `3` | Rotation: max number of retained rotated files; applies only when `log.filename` is set |
-| `use_firecracker` | `COCOON_USE_FIRECRACKER` | `false` | Make Firecracker the default backend, as if every VM command carried `--fc` |
+| `use_firecracker` | `COCOON_USE_FIRECRACKER` | `false` | Make Firecracker the default backend, as if every VM command carried `--fc`; `--fc=false` selects Cloud Hypervisor for one command |
 | `log.filename` | `COCOON_LOG_FILENAME` | empty (stderr) | Log file path; setting it is what switches logging from stderr to a file and enables the `log.maxsize` / `log.maxage` / `log.maxbackups` rotation knobs |
 | `log.usejson` | `COCOON_LOG_USEJSON` | `true` unless stderr is a terminal | Emit JSON-structured log records instead of plain text |
 | `socket_wait_timeout_seconds` | `COCOON_SOCKET_WAIT_TIMEOUT_SECONDS` | `5` | Per-phase launch timeout (API socket up, then VM running, then the vsock UDS on CH); exceeding it aborts the launch and kills the VMM — raise on slow storage |

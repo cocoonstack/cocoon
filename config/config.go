@@ -51,7 +51,7 @@ type Config struct {
 	CHBinary string `json:"ch_binary" mapstructure:"ch_binary"`
 	// FCBinary: path or name of the firecracker executable. Default: "firecracker".
 	FCBinary string `json:"fc_binary" mapstructure:"fc_binary"`
-	// UseFirecracker makes Firecracker the default backend; --fc selects it for one command. Default: false (Cloud Hypervisor).
+	// UseFirecracker makes Firecracker the default backend; --fc or --fc=false picks the backend of one command. Default: false (Cloud Hypervisor).
 	UseFirecracker bool `json:"use_firecracker,omitzero" mapstructure:"use_firecracker"`
 	// StopTimeoutSeconds: guest ACPI grace before SIGTERM/SIGKILL escalation. Default: 30.
 	StopTimeoutSeconds int `json:"stop_timeout_seconds" mapstructure:"stop_timeout_seconds"`

@@ -50,8 +50,11 @@ func createRequestFromFlags(cmd *cobra.Command, image string) (api.CreateRequest
 		PCI:           cliutil.FlagBool(cmd, "pci"),
 		DataDisks:     dataDisks,
 	}
-	if cliutil.FlagBool(cmd, "fc") {
-		req.Hypervisor = config.HypervisorFirecracker
+	if cmd.Flags().Changed("fc") {
+		req.Hypervisor = config.HypervisorCloudHypervisor
+		if cliutil.FlagBool(cmd, "fc") {
+			req.Hypervisor = config.HypervisorFirecracker
+		}
 	}
 	return req, nil
 }

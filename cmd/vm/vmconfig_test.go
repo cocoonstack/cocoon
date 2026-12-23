@@ -71,6 +71,23 @@ func TestCreateFlagDefaultsAreTheRequestDefaults(t *testing.T) {
 	}
 }
 
+func TestCreateRequestTakesTheBackendTheFlagNames(t *testing.T) {
+	conf := &config.Config{UseFirecracker: true}
+	for _, tt := range []struct {
+		flags []string
+		want  config.HypervisorType
+	}{
+		{nil, config.HypervisorFirecracker},
+		{[]string{"--fc"}, config.HypervisorFirecracker},
+		{[]string{"--fc=false"}, config.HypervisorCloudHypervisor},
+	} {
+		req, err := createRequestFromFlags(vmSubcommand(t, Handler{}, "create", tt.flags...), "")
+		if got := req.Backend(conf); err != nil || got != tt.want {
+			t.Errorf("flags %v under use_firecracker = %s, %v, want %s", tt.flags, got, err, tt.want)
+		}
+	}
+}
+
 func TestEveryCreateAndCloneFlagHasARequestField(t *testing.T) {
 	tests := []struct {
 		verb    string
