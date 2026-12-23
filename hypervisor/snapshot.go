@@ -21,17 +21,13 @@ import (
 type IntegrityCheck func(srcDir string, sidecar []*types.StorageConfig) error
 
 // SnapshotSequence is the shared capture skeleton; only capture runs in the pause window, and persist runs under the ops lock.
-func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) (err error) {
+func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) error {
 	vmID, rec, tmpDir, unlock, err := b.prepareSnapshot(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	defer func() {
-		if err != nil {
-			os.RemoveAll(tmpDir) //nolint:errcheck,gosec
-		}
-	}()
+	defer os.RemoveAll(tmpDir) //nolint:errcheck
 
 	hc := utils.NewSocketHTTPClient(SocketPath(rec.RunDir))
 	if err = b.WithRunningVM(ctx, &rec, func(_ int) (captureErr error) {
@@ -55,17 +51,13 @@ func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec Snapsho
 }
 
 // HibernateSequence persists inside the pause window and terminates instead of resuming.
-func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) (err error) {
+func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) error {
 	vmID, rec, tmpDir, unlock, err := b.prepareSnapshot(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	defer func() {
-		if err != nil {
-			os.RemoveAll(tmpDir) //nolint:errcheck,gosec
-		}
-	}()
+	defer os.RemoveAll(tmpDir) //nolint:errcheck
 
 	hc := utils.NewSocketHTTPClient(SocketPath(rec.RunDir))
 	var snapID string
