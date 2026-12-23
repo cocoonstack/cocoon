@@ -136,6 +136,16 @@ func TestResizeGrowsTheRawCOWAndItsFilesystem(t *testing.T) {
 	}
 }
 
+func TestGrowCOWRefusesASizeUnderTheDiskAsInvalid(t *testing.T) {
+	cow := filepath.Join(t.TempDir(), types.COWRawFileName)
+	if err := createSparseFile(cow, 2<<20); err != nil {
+		t.Fatalf("create cow: %v", err)
+	}
+	if err := growCOW(t.Context(), cow, 1<<20); !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "is already 2097152 bytes") {
+		t.Fatalf("growCOW = %v, want ErrInvalid that names the size", err)
+	}
+}
+
 func TestGrowCOWGrowsAQcow2ByVirtualSize(t *testing.T) {
 	requireTools(t, "qemu-img")
 	const gib = int64(1) << 30
