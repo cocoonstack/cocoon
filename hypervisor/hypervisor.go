@@ -71,7 +71,7 @@ type Hypervisor interface {
 	RollbackCreate(ctx context.Context, id, name string)
 	LockVMOps(ctx context.Context, vmID string) (func(), error)
 
-	// Hibernate captures, persists and terminates in one pause window; persist consumes srcDir and returns only once the snapshot is durable.
+	// Hibernate captures, persists and terminates in one pause window; persist returns only once the snapshot is durable.
 	Hibernate(ctx context.Context, ref string, persist PersistFunc) error
 
 	PinnedBlobIDs(context.Context) (map[string]struct{}, error)

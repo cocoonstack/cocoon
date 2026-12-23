@@ -205,6 +205,31 @@ func TestCaptureSequencesResumeWithTheDumpTimeoutAndReportFailure(t *testing.T) 
 	})
 }
 
+func TestCaptureSequencesRemoveTheCaptureDir(t *testing.T) {
+	sequences := map[string]func(*Backend, context.Context, string, SnapshotSpec, PersistFunc) error{
+		"save":      (*Backend).SnapshotSequence,
+		"hibernate": (*Backend).HibernateSequence,
+	}
+	for name, sequence := range sequences {
+		for _, persistErr := range []error{nil, errors.New("store full")} {
+			t.Run(fmt.Sprintf("%s, persist %v", name, persistErr), func(t *testing.T) {
+				b, id := newHibernateTestVM(t)
+				var captured string
+				err := sequence(b, t.Context(), id, hibernateStubSpec(b, &hibernateCalls{}), func(_ *types.SnapshotConfig, srcDir string) error {
+					captured = srcDir
+					return persistErr
+				})
+				if !errors.Is(err, persistErr) {
+					t.Fatalf("got %v, want %v", err, persistErr)
+				}
+				if _, statErr := os.Stat(captured); captured == "" || !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("capture dir %q is left behind: %v", captured, statErr)
+				}
+			})
+		}
+	}
+}
+
 type hibernateCalls struct {
 	resumed    bool
 	terminated bool

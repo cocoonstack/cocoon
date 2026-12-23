@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -96,29 +95,11 @@ func TestSavedSnapshotReadsAfterACancel(t *testing.T) {
 	}
 }
 
-func TestPersistSnapshotDirCleansCaptureOnDirectError(t *testing.T) {
-	srcDir := t.TempDir()
-	if _, err := persistSnapshotDir(t.Context(), directErrSnap{}, &types.SnapshotConfig{}, srcDir, "s", ""); err == nil {
-		t.Fatal("want error from a failed direct save")
-	}
-	if _, err := os.Stat(srcDir); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("capture dir survived a failed direct save: %v", err)
-	}
-}
-
 func TestCheckSnapshotNameMarksATakenName(t *testing.T) {
 	err := checkSnapshotName(t.Context(), heldNameSnap{}, "nightly")
 	if want := `snapshot name "nightly" already exists (held by snap1)`; !errors.Is(err, snapshot.ErrExists) || err.Error() != want {
 		t.Fatalf("checkSnapshotName = %v, want ErrExists with %q", err, want)
 	}
-}
-
-type directErrSnap struct {
-	snapshot.Snapshot
-}
-
-func (directErrSnap) CreateFromDir(context.Context, *types.SnapshotConfig, string) (string, bool, error) {
-	return "", false, errors.New("disk full")
 }
 
 type heldNameSnap struct {
