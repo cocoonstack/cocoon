@@ -11,8 +11,12 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-// SysfsPCIPrefix is the canonical host path for a PCI device.
-const SysfsPCIPrefix = "/sys/bus/pci/devices/"
+const (
+	// SysfsPCIPrefix is the canonical host path for a PCI device.
+	SysfsPCIPrefix = "/sys/bus/pci/devices/"
+
+	ReservedIDPrefix = "cocoon-"
+)
 
 var (
 	// ErrUnsupportedBackend signals the backend cannot hot-plug VFIO devices (e.g. Firecracker).
@@ -37,7 +41,7 @@ func (s *Spec) NormalizedPath() (string, error) {
 	if s.PCI == "" {
 		return "", utils.Invalidf("pci is required")
 	}
-	if s.ID != "" && (strings.HasPrefix(s.ID, "cocoon-") || !validIDRe.MatchString(s.ID)) {
+	if s.ID != "" && (strings.HasPrefix(s.ID, ReservedIDPrefix) || !validIDRe.MatchString(s.ID)) {
 		return "", utils.Invalidf("id %q invalid: must match [A-Za-z0-9][A-Za-z0-9_.-]{0,63} and not start with cocoon-", s.ID)
 	}
 	return normalizePath(s.PCI)

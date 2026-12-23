@@ -68,7 +68,7 @@ func TestDiskAttached(t *testing.T) {
 }
 
 func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
-	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]}}`)
+	ch, id := newRunningCHVM(t, `{"state":"Running","config":{"memory":{"size":1,"shared":true},"fs":[{"id":"`+fs.DeriveID("data")+`","tag":"data","socket":"/run/data.sock"}]},"device_tree":{"`+disk.DeriveID("db")+`":{}}}`)
 	ctx := t.Context()
 	tests := []struct {
 		name   string
@@ -82,6 +82,7 @@ func TestFsAttachAndDetachRefusalsCarryTheirKind(t *testing.T) {
 		}, hypervisor.ErrAttachConflict, `fs tag "data" already attached`},
 		{"an fs tag never attached", func() error { return ch.FsDetach(ctx, id, "cache") }, hypervisor.ErrNotAttached, `fs tag "cache" not attached`},
 		{"a device never attached", func() error { return ch.DeviceDetach(ctx, id, "gpu0") }, hypervisor.ErrNotAttached, `device id "gpu0" not attached`},
+		{"a disk detached as a device", func() error { return ch.DeviceDetach(ctx, id, disk.DeriveID("db")) }, hypervisor.ErrNotAttached, `device id "cocoon-disk-db" not attached`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
