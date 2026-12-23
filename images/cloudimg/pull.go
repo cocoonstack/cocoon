@@ -10,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -254,14 +252,4 @@ func hashDigest(dst *os.File) (string, error) {
 		return "", fmt.Errorf("hash temp file: %w", err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// parseContentRangeSize extracts the total size from a "Content-Range: bytes 0-0/12345" header value.
-func parseContentRangeSize(v string) (int64, bool) {
-	_, total, _ := strings.CutLast(v, "/")
-	size, err := strconv.ParseInt(total, 10, 64)
-	if err != nil || size <= 0 {
-		return 0, false
-	}
-	return size, true
 }
