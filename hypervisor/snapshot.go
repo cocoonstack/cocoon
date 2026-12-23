@@ -92,7 +92,7 @@ func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec Snapsh
 		snapID = cfg.ID
 		if kErr := b.Terminate(ctx, SocketPath(rec.RunDir), pid); kErr != nil {
 			killFailed = true
-			return fmt.Errorf("terminate: %w", kErr)
+			return fmt.Errorf("snapshot %s is saved, terminate: %w", snapID, kErr)
 		}
 		return nil
 	})
