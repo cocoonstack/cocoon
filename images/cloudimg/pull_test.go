@@ -140,8 +140,8 @@ func TestDownloadBlobRejectsOverCapSize(t *testing.T) {
 		w.WriteHeader(http.StatusPartialContent)
 		_, _ = w.Write([]byte{0})
 	})
-	if downloadErr(t, h, 4) == nil {
-		t.Fatal("DownloadBlob() = nil error, want rejection for exceeding max size")
+	if err := downloadErr(t, h, 4); err == nil || !strings.Contains(err.Error(), "exceeded max size") {
+		t.Fatalf("DownloadBlob() = %v, want rejection for exceeding max size", err)
 	}
 }
 
