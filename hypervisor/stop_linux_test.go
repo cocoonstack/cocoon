@@ -39,7 +39,7 @@ func TestForceDeleteStopsAVMMStartedUnderAnotherBinaryName(t *testing.T) {
 	stopLocked := func(ctx context.Context, _ string) error {
 		stopped = true
 		_ = listener.Close()
-		return utils.TerminateProcess(ctx, vmm.Process.Pid, sockPath, time.Second)
+		return terminateFakeVMM(ctx, sockPath, vmm.Process.Pid)
 	}
 	scan, err := utils.ScanProcsByBinary(b.Conf.BinaryName())
 	if err != nil {

@@ -86,11 +86,9 @@ func TestVMIPsAndEventSnapshot(t *testing.T) {
 		t.Fatalf("takeSnapshot() = %+v", snap)
 	}
 	for field, change := range map[string]func(*types.VM){
-		"storage":    func(vm *types.VM) { vm.Config.Storage += 10 << 30 },
-		"cpu weight": func(vm *types.VM) { vm.Config.CPUWeight = 400 },
-		"a NIC without a recorded IP": func(vm *types.VM) {
-			vm.NetworkConfigs = append(slices.Clone(vm.NetworkConfigs), &types.NetworkConfig{})
-		},
+		"storage":                     func(vm *types.VM) { vm.Config.Storage += 10 << 30 },
+		"cpu weight":                  func(vm *types.VM) { vm.Config.CPUWeight = 400 },
+		"a NIC without a recorded IP": func(vm *types.VM) { vm.NetworkConfigs = append(vm.NetworkConfigs, &types.NetworkConfig{}) },
 	} {
 		changed := *vms[1]
 		change(&changed)

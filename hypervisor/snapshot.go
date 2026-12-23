@@ -69,10 +69,7 @@ func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec Snapsh
 	}()
 
 	hc := utils.NewSocketHTTPClient(SocketPath(rec.RunDir))
-	var (
-		killFailed bool
-		snapID     string
-	)
+	var snapID string
 	err = b.WithRunningVM(ctx, &rec, func(pid int) error {
 		if pErr := spec.Pause(&rec, hc); pErr != nil {
 			return fmt.Errorf("pause: %w", pErr)
@@ -91,13 +88,12 @@ func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec Snapsh
 		}
 		snapID = cfg.ID
 		if kErr := b.Terminate(ctx, SocketPath(rec.RunDir), pid); kErr != nil {
-			killFailed = true
 			return fmt.Errorf("snapshot %s is saved, terminate: %w", snapID, kErr)
 		}
 		return nil
 	})
 	if err != nil {
-		if killFailed {
+		if snapID != "" {
 			b.markError(ctx, vmID)
 		}
 		return fmt.Errorf("hibernate VM %s: %w", vmID, err)
