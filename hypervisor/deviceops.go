@@ -50,7 +50,7 @@ func (b *Backend) LockedRunningOp(ctx context.Context, vmRef string) (*http.Clie
 	if err != nil {
 		return nil, VMRecord{}, nil, err
 	}
-	rec, err := b.entryGuardLoad(ctx, vmID)
+	rec, err := b.entryGuard(ctx, vmID)
 	if err == nil {
 		err = requireRunning(vmID, &rec)
 	}
