@@ -189,7 +189,9 @@ prefixes, which the CLI takes, are not accepted.
   `cocoon image list -o json` prints.
 - `GET /v1/images/{id}` — what `cocoon image inspect` prints.
 - `GET /v1/events` — SSE. Opens with a `sync` snapshot, then streams `change`
-  events whose `type` is `ADDED`, `MODIFIED` or `DELETED`.
+  events whose `type` is `ADDED`, `MODIFIED` or `DELETED`. It carries a VM's
+  state, not its configuration: after a resize, a `vm cgroup`, `vm net` or
+  `vm balloon`, read the VM.
 
 The stream is a hint, not a log: it replays nothing, and the daemon closes the
 stream of a reader that falls 128 events behind. After a reconnect, compare each

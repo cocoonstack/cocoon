@@ -86,7 +86,7 @@ Rules of thumb: density → weight overcommit; single-VM performance → raised 
 
 `cocoon vm cgroup VM --cpu-weight N` sets the weight of a VM that already exists; `0` restores the default, the vCPU count. A running VM, a paused one included, gets the new share at once and keeps running. A stopped or hibernated VM gets it at its next `vm start` or `vm restore`. Stop, start, hibernate and restore keep it. A VM still being created is refused.
 
-The command waits for any other operation on the same VM, such as a hibernate or a snapshot save, to finish. It writes the live scope before the record, so after a failure or a kill part-way the record still shows the old weight, and running the command again settles both.
+The command waits for any other operation on the same VM, such as a hibernate or a snapshot save, to finish. It writes the live scope before the record, so after a failure or a kill part-way the record still shows the old weight, and running the command again settles both. The daemon and the CLI need the same `cgroup_parent`: each writes the scope under its own.
 
 The weight is a share relative to the other VMs, not a priority: under contention for a core, weight 16 gets four times the CPU time of weight 4. The default grows with the vCPU count, so give a favored VM a multiple of its vCPU count.
 
