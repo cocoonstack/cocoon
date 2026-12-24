@@ -1,9 +1,8 @@
 package cloudhypervisor
 
 import (
+	"context"
 	"encoding/json/v2"
-	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -17,30 +16,42 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-func TestIsAlreadyInStateError(t *testing.T) {
-	chPaused := `PUT http://localhost/api/v1/vm.pause → 500: ["Error from API","The VM could not be paused","Cannot pause VM","Failed to pause migratable component","Invalid transition: InvalidStateTransition(Paused, Paused)"]`
-	chRunning := `PUT http://localhost/api/v1/vm.resume → 500: ["Error from API","Cannot resume VM","Failed","Invalid transition: InvalidStateTransition(Running, Running)"]`
-
+func TestPauseAndResumeAcceptTheStateTheVMIsIn(t *testing.T) {
 	tests := []struct {
-		name  string
-		err   error
-		state string
-		want  bool
+		name    string
+		op      func(context.Context, *http.Client) error
+		state   string
+		refusal string
+		wantErr bool
 	}{
-		{name: "paused paused match", err: &utils.APIError{Code: http.StatusInternalServerError, Message: chPaused}, state: "Paused", want: true},
-		{name: "running running match", err: &utils.APIError{Code: http.StatusInternalServerError, Message: chRunning}, state: "Running", want: true},
-		{name: "wrong state in match", err: &utils.APIError{Code: http.StatusInternalServerError, Message: chPaused}, state: "Running", want: false},
-		{name: "non-500 code", err: &utils.APIError{Code: http.StatusBadRequest, Message: chPaused}, state: "Paused", want: false},
-		{name: "different transition (Created→Paused)", err: &utils.APIError{Code: http.StatusInternalServerError, Message: "InvalidStateTransition(Created, Paused)"}, state: "Paused", want: false},
-		{name: "non-APIError", err: errors.New("dial unix: connection refused"), state: "Paused", want: false},
-		{name: "nil error", err: nil, state: "Paused", want: false},
-		{name: "wrapped APIError", err: fmt.Errorf("snapshot save: %w", &utils.APIError{Code: http.StatusInternalServerError, Message: chPaused}), state: "Paused", want: true},
-		{name: "empty state", err: &utils.APIError{Code: http.StatusInternalServerError, Message: chPaused}, state: "", want: false},
+		{name: "pause of a paused VM, v55", op: pauseVM, state: chStatePaused, refusal: `["Invalid transition: InvalidStateTransition(Paused, Paused)"]`},
+		{name: "pause of a paused VM, dev", op: pauseVM, state: chStatePaused, refusal: `["Invalid transition: Invalid VM state transition: Paused to Paused"]`},
+		{name: "resume of a running VM, v55", op: resumeVM, state: chStateRunning, refusal: `["Invalid transition: InvalidStateTransition(Running, Running)"]`},
+		{name: "resume of a running VM, dev", op: resumeVM, state: chStateRunning, refusal: `["Invalid transition: Invalid VM state transition: Running to Running"]`},
+		{name: "resume of a running VM, typed errors", op: resumeVM, state: chStateRunning, refusal: `["Invalid transition","Invalid VM state transition: Running to Running"]`},
+		{name: "failed pause of a running VM", op: pauseVM, state: chStateRunning, refusal: `["Could not pause the VM"]`, wantErr: true},
+		{name: "failed resume of a paused VM", op: resumeVM, state: chStatePaused, refusal: `["Could not resume the VM"]`, wantErr: true},
+		{name: "vm.info fails too", op: resumeVM, refusal: `["Could not resume the VM"]`, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isAlreadyInStateError(tt.err, tt.state); got != tt.want {
-				t.Errorf("isAlreadyInStateError(%v, %q) = %v, want %v", tt.err, tt.state, got, tt.want)
+			hc := utils.NewSocketHTTPClient(serveCHHandler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/v1/vm.info" || tt.state == "" {
+					http.Error(w, tt.refusal, http.StatusInternalServerError)
+					return
+				}
+				if err := json.MarshalWrite(w, chVMInfoResponse{State: tt.state}); err != nil {
+					t.Errorf("encode vm.info: %v", err)
+				}
+			})))
+
+			err := tt.op(t.Context(), hc)
+
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, want an error: %v", err, tt.wantErr)
+			}
+			if tt.wantErr && !strings.Contains(err.Error(), "PUT ") {
+				t.Errorf("err = %v, want the refusal itself", err)
 			}
 		})
 	}

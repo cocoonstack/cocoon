@@ -10,7 +10,7 @@ import (
 	"github.com/cocoonstack/cocoon/utils"
 )
 
-// ErrUnsupportedBackend signals the resolved hypervisor cannot resize NICs.
+// ErrUnsupportedBackend signals the backend cannot hot-plug NICs (Firecracker on the MMIO transport).
 var ErrUnsupportedBackend = errors.New("backend does not support net resize")
 
 // Spec is one resize request.

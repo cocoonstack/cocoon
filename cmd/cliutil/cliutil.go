@@ -2,6 +2,7 @@
 package cliutil
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -47,10 +48,7 @@ func (o *outputFlag) Set(v string) error {
 func (o *outputFlag) Type() string { return "string" }
 
 func CommandContext(cmd *cobra.Command) context.Context {
-	if cmd != nil && cmd.Context() != nil {
-		return cmd.Context()
-	}
-	return context.Background()
+	return cmp.Or(cmd.Context(), context.Background())
 }
 
 func GroupCommand(use, short string) *cobra.Command {

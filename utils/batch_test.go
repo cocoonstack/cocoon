@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -65,45 +65,31 @@ func TestBatchResultErrNilForNoErrors(t *testing.T) {
 	}
 }
 
-func TestForEachConcurrent(t *testing.T) {
-	var peak, cur, ready atomic.Int32
-	gate := make(chan struct{})
-
-	result := ForEach(t.Context(), []string{"a", "b", "c", "d", "e"}, func(_ context.Context, _ string) error {
-		raisePeak(&peak, cur.Add(1))
-		awaitPair(&ready, gate)
-		cur.Add(-1)
-		return nil
-	})
-
-	if len(result.Succeeded) != 5 {
-		t.Errorf("succeeded: got %d, want 5", len(result.Succeeded))
+func TestForEachConcurrency(t *testing.T) {
+	tests := []struct {
+		name  string
+		limit []int
+		want  time.Duration
+	}{
+		{"unlimited", nil, time.Second},
+		{"limited", []int{2}, 3 * time.Second},
 	}
-	if p := peak.Load(); p < 2 {
-		t.Errorf("expected concurrent execution (peak=%d), got sequential", p)
-	}
-}
-
-func TestForEachWithConcurrencyLimit(t *testing.T) {
-	var peak, cur, ready atomic.Int32
-	gate := make(chan struct{})
-
-	result := ForEach(t.Context(), []string{"a", "b", "c", "d", "e"}, func(_ context.Context, _ string) error {
-		raisePeak(&peak, cur.Add(1))
-		awaitPair(&ready, gate)
-		time.Sleep(50 * time.Millisecond)
-		cur.Add(-1)
-		return nil
-	}, 2)
-
-	if len(result.Succeeded) != 5 {
-		t.Errorf("succeeded: got %d, want 5", len(result.Succeeded))
-	}
-	if p := peak.Load(); p > 2 {
-		t.Errorf("concurrency limit violated: peak=%d, limit=2", p)
-	}
-	if p := peak.Load(); p < 2 {
-		t.Errorf("concurrency limit not reached: peak=%d, expected 2", p)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				result := ForEach(t.Context(), []string{"a", "b", "c", "d", "e"}, func(context.Context, string) error {
+					time.Sleep(time.Second)
+					return nil
+				}, tt.limit...)
+				if len(result.Succeeded) != 5 {
+					t.Errorf("succeeded: got %d, want 5", len(result.Succeeded))
+				}
+				if got := time.Since(start); got != tt.want {
+					t.Errorf("five one-second items took %s, want %s", got, tt.want)
+				}
+			})
+		})
 	}
 }
 
@@ -136,19 +122,25 @@ func TestMapAllSucceed(t *testing.T) {
 }
 
 func TestMapFailFast(t *testing.T) {
-	results, err := Map(t.Context(), []int{1, 2, 3}, func(_ context.Context, _, n int) (string, error) {
-		if n == 2 {
-			return "", fmt.Errorf("fail on %d", n)
+	synctest.Test(t, func(t *testing.T) {
+		results, err := Map(t.Context(), []int{1, 2}, func(ctx context.Context, _, n int) (string, error) {
+			if n == 2 {
+				return "", fmt.Errorf("fail on %d", n)
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Second):
+				t.Error("the sibling of a failed item was not canceled")
+			}
+			return "", ctx.Err()
+		})
+		if err == nil || err.Error() != "fail on 2" {
+			t.Fatalf("err = %v, want the first failure", err)
 		}
-		return fmt.Sprintf("v%d", n), nil
+		if results != nil {
+			t.Errorf("expected nil results on error, got %v", results)
+		}
 	})
-
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if results != nil {
-		t.Errorf("expected nil results on error, got %v", results)
-	}
 }
 
 func TestMapEmpty(t *testing.T) {
@@ -165,36 +157,37 @@ func TestMapEmpty(t *testing.T) {
 }
 
 func TestMapPreservesOrder(t *testing.T) {
-	results, err := Map(t.Context(), []int{10, 20, 30, 40, 50}, func(_ context.Context, _, n int) (int, error) {
-		time.Sleep(time.Duration(50-n) * time.Millisecond)
-		return n * 2, nil
+	synctest.Test(t, func(t *testing.T) {
+		results, err := Map(t.Context(), []int{10, 20, 30, 40, 50}, func(_ context.Context, _, n int) (int, error) {
+			time.Sleep(time.Duration(50-n) * time.Millisecond)
+			return n * 2, nil
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if want := []int{20, 40, 60, 80, 100}; !slices.Equal(results, want) {
+			t.Errorf("got %v, want %v", results, want)
+		}
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if want := []int{20, 40, 60, 80, 100}; !slices.Equal(results, want) {
-		t.Errorf("got %v, want %v", results, want)
-	}
 }
 
 func TestMapWithConcurrencyLimit(t *testing.T) {
-	var peak, cur atomic.Int32
-
-	results, err := Map(t.Context(), []int{1, 2, 3, 4, 5}, func(_ context.Context, _, n int) (int, error) {
-		raisePeak(&peak, cur.Add(1))
-		time.Sleep(50 * time.Millisecond)
-		cur.Add(-1)
-		return n * 10, nil
-	}, 2)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(results) != 5 {
-		t.Errorf("results: got %d, want 5", len(results))
-	}
-	if p := peak.Load(); p > 2 {
-		t.Errorf("concurrency limit violated: peak=%d, limit=2", p)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		results, err := Map(t.Context(), []int{1, 2, 3, 4, 5}, func(_ context.Context, _, n int) (int, error) {
+			time.Sleep(time.Second)
+			return n * 10, nil
+		}, 2)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(results) != 5 {
+			t.Errorf("results: got %d, want 5", len(results))
+		}
+		if got := time.Since(start); got != 3*time.Second {
+			t.Errorf("five one-second items two at a time took %s, want 3s", got)
+		}
+	})
 }
 
 func TestMapIndexPassedCorrectly(t *testing.T) {
@@ -207,24 +200,5 @@ func TestMapIndexPassedCorrectly(t *testing.T) {
 	}
 	if want := []string{"0:a", "1:b", "2:c"}; !slices.Equal(results, want) {
 		t.Errorf("got %v, want %v", results, want)
-	}
-}
-
-func raisePeak(peak *atomic.Int32, n int32) {
-	for {
-		old := peak.Load()
-		if n <= old || peak.CompareAndSwap(old, n) {
-			return
-		}
-	}
-}
-
-func awaitPair(ready *atomic.Int32, gate chan struct{}) {
-	if ready.Add(1) == 2 {
-		close(gate)
-	}
-	select {
-	case <-gate:
-	case <-time.After(2 * time.Second):
 	}
 }

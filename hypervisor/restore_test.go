@@ -68,14 +68,7 @@ func TestDirectRestoreFailureKeepsOriginContract(t *testing.T) {
 			b, _ := newMeteringTestBackend(t)
 			const id = "vm-direct-fail"
 			seedVMRecord(t, b, id, 1, 512, 1024, true)
-			runDir := t.TempDir()
-			if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
-				r.State = tt.origin
-				r.RunDir = runDir
-				return nil
-			}); err != nil {
-				t.Fatalf("seed state: %v", err)
-			}
+			setVMState(t, b, id, tt.origin)
 
 			spec := RestoreSpec{
 				VMCfg:      &types.VMConfig{CPU: 1, Memory: 512, Storage: 1024},
@@ -101,9 +94,7 @@ func TestRunningRestoreFailureSchedulesNetworkConvergence(t *testing.T) {
 	ctx := t.Context()
 	const id = "vm-restore-network-fail"
 	seedRunningVM(t, b, id, 1, 1<<30, 10<<30)
-	runDir := shortTempDir(t)
 	if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
-		r.RunDir = runDir
 		r.NetSetup = types.NetSetup{
 			NetBackend:     types.BackendCNI,
 			NetworkConfigs: []*types.NetworkConfig{{}},
@@ -156,7 +147,6 @@ func TestRestoreHasAQuiescePendingBeforeTheVMM(t *testing.T) {
 			const id = "vm-restore-window"
 			seedRunningVM(t, b, id, 1, 1<<30, 10<<30)
 			if err := b.UpdateRecord(ctx, id, func(r *VMRecord) error {
-				r.RunDir = shortTempDir(t)
 				r.NetSetup = types.NetSetup{
 					NetBackend:     types.BackendCNI,
 					NetworkConfigs: []*types.NetworkConfig{{}},

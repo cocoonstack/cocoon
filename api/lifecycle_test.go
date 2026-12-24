@@ -23,19 +23,22 @@ func TestRunningVMRejectsARecordWhoseVMMIsGone(t *testing.T) {
 
 func TestStartVMsRoutesEachRefToItsBackend(t *testing.T) {
 	conf := testConf(t)
-	id := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
-
 	ids, err := StartVMs(t.Context(), conf, []string{"ghost"})
 	if !errors.Is(err, hypervisor.ErrNotFound) || ids != nil {
 		t.Fatalf("StartVMs(ghost) = %v, %v; want nil IDs and ErrNotFound", ids, err)
 	}
 
-	ids, err = StartVMs(t.Context(), conf, []string{id})
-	if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.HasPrefix(err.Error(), "start: ") {
-		t.Fatalf("err = %v, want a state conflict that names the verb", err)
-	}
-	if ids == nil || len(ids) != 0 {
-		t.Errorf("IDs = %#v, want an empty list from a batch that ran", ids)
+	ch := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
+	conf.UseFirecracker = true
+	fc := reserveVM(t, conf, func(*hypervisor.VMRecord) {})
+	for backend, id := range map[string]string{"cloud-hypervisor": ch, "firecracker": fc} {
+		ids, err = StartVMs(t.Context(), conf, []string{id})
+		if !errors.Is(err, hypervisor.ErrStateConflict) || !strings.HasPrefix(err.Error(), "start: ") {
+			t.Fatalf("%s: err = %v, want a state conflict that names the verb", backend, err)
+		}
+		if ids == nil || len(ids) != 0 {
+			t.Errorf("%s: IDs = %#v, want an empty list from a batch that ran", backend, ids)
+		}
 	}
 }
 

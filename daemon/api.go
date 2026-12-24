@@ -75,7 +75,7 @@ func (d *Daemon) serveAPI(ctx context.Context) (func(), error) {
 	}, nil
 }
 
-// listen binds the unix socket, clearing a socket the previous instance left behind — the daemon lock proves no peer owns it.
+// listen binds the unix socket, clearing a socket the previous instance left behind.
 func (d *Daemon) listen() (net.Listener, error) {
 	if err := os.MkdirAll(filepath.Dir(d.conf.APIAddr), apiDirMode); err != nil {
 		return nil, err

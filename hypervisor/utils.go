@@ -75,16 +75,13 @@ func (b *Backend) PeekRecord(ctx context.Context, vmID string) (*VMRecord, error
 
 // PinnedBlobIDs reports every image blob pinned by a VM record — image GC's under-digest-lock recheck source.
 func (b *Backend) PinnedBlobIDs(ctx context.Context) (map[string]struct{}, error) {
-	pins := map[string]struct{}{}
-	if err := b.view(ctx, func(t *vmTx) error {
-		return t.Scan(func(_ string, rec *VMRecord) error {
+	return b.viewValue(ctx, func(t *vmTx) (map[string]struct{}, error) {
+		pins := map[string]struct{}{}
+		return pins, t.Scan(func(_ string, rec *VMRecord) error {
 			maps.Copy(pins, rec.ImageBlobIDs)
 			return nil
 		})
-	}); err != nil {
-		return nil, err
-	}
-	return pins, nil
+	})
 }
 
 func (b *Backend) PIDFilePath(runDir string) string {
@@ -174,6 +171,18 @@ func ExtractBlobIDs(storageConfigs []*types.StorageConfig, boot *types.BootConfi
 func BlobHexFromPath(path string) string {
 	base := filepath.Base(path)
 	return strings.TrimSuffix(base, filepath.Ext(base))
+}
+
+// ReverseLayers projects layer entries through project, topmost layer first (overlayfs lowerdir order).
+func ReverseLayers[T any](storageConfigs []*types.StorageConfig, project func(idx int, sc *types.StorageConfig) T) []T {
+	var out []T
+	for _, sc := range storageConfigs {
+		if sc.Role == types.StorageRoleLayer {
+			out = append(out, project(len(out), sc))
+		}
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // BuildBaseCmdline appends cocoon's overlay and per-NIC ip= params to the backend prefix.
@@ -273,6 +282,10 @@ func VerifyBaseFiles(storageConfigs []*types.StorageConfig, boot *types.BootConf
 
 // CloneSnapshotFiles copies snapshot files by kind: COW-class copies fan out concurrently, links and small meta stay serial.
 func CloneSnapshotFiles(ctx context.Context, dstDir, srcDir string, classify func(name string) SnapshotFileKind) error {
+	srcDir, err := filepath.Abs(srcDir)
+	if err != nil {
+		return fmt.Errorf("resolve srcDir: %w", err)
+	}
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return fmt.Errorf("read srcDir: %w", err)
@@ -388,22 +401,6 @@ func copyFile(dst, src string) error {
 		_, err = io.Copy(dstFile, srcFile)
 		return err
 	})
-}
-
-// mergeDirInto renames entries from src to dst, overwriting existing files.
-func mergeDirInto(src, dst string) error {
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return fmt.Errorf("read staging dir: %w", err)
-	}
-	for _, e := range entries {
-		srcPath := filepath.Join(src, e.Name())
-		dstPath := filepath.Join(dst, e.Name())
-		if err := os.Rename(srcPath, dstPath); err != nil {
-			return fmt.Errorf("rename %s to %s: %w", srcPath, dstPath, err)
-		}
-	}
-	return nil
 }
 
 func validateHostCPU(cpu int) error {

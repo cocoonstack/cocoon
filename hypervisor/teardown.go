@@ -52,18 +52,6 @@ func (b *Backend) RecoverTombstone(ctx context.Context, id string) (done bool, e
 	return true, nil
 }
 
-// entryGuardLoad returns the record from the guard's own transaction, so entry paths skip a second namespace read.
-func (b *Backend) entryGuardLoad(ctx context.Context, id string) (VMRecord, error) {
-	rec, err := b.entryGuard(ctx, id)
-	if err != nil {
-		return VMRecord{}, err
-	}
-	if rec == nil {
-		return VMRecord{}, fmt.Errorf("vm %s: %w", id, ErrNotFound)
-	}
-	return *rec, nil
-}
-
 func (b *Backend) lockEntry(ctx context.Context, ref string) (string, VMRecord, func(), error) {
 	id, err := b.resolveRef(ctx, ref)
 	if err != nil {
@@ -73,7 +61,7 @@ func (b *Backend) lockEntry(ctx context.Context, ref string) (string, VMRecord, 
 	if err != nil {
 		return "", VMRecord{}, nil, err
 	}
-	rec, err := b.entryGuardLoad(ctx, id)
+	rec, err := b.entryGuard(ctx, id)
 	if err != nil {
 		unlock()
 		return "", VMRecord{}, nil, err
@@ -145,44 +133,34 @@ func (b *Backend) finishVMTeardown(ctx context.Context, id, leaseID string, cl v
 	return err
 }
 
-// entryGuard keeps the common no-tombstone path off the single sqlite writer connection.
-func (b *Backend) entryGuard(ctx context.Context, id string) (*VMRecord, error) {
+// entryGuard returns the record from its own view, so the common no-tombstone path stays off the single sqlite writer connection.
+func (b *Backend) entryGuard(ctx context.Context, id string) (VMRecord, error) {
 	ts := b.tombstones()
-	var (
-		rec   *VMRecord
-		tsRec *tombstone.Record
-	)
-	if err := b.view(ctx, func(t *vmTx) error {
+	var tsRec *tombstone.Record
+	rec, err := b.viewValue(ctx, func(t *vmTx) (VMRecord, error) {
 		var err error
 		if tsRec, err = ts.Get(ctx, t.r, id); err != nil || tsRec != nil {
-			return err
+			return VMRecord{}, err
 		}
-		rec, err = t.Get(id)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	if tsRec == nil {
-		return rec, nil
+		return t.loadDetached(id)
+	})
+	if err != nil || tsRec == nil {
+		return rec, err
 	}
 	if tsRec.Phase != tombstone.PhaseLeased {
 		if _, rerr := b.RecoverTombstone(ctx, id); rerr != nil {
-			return nil, fmt.Errorf("vm %s: recover interrupted delete: %w", id, rerr)
+			return VMRecord{}, fmt.Errorf("vm %s: recover interrupted delete: %w", id, rerr)
 		}
-		return nil, fmt.Errorf("vm %s was partially deleted; recovery finished the removal: %w", id, ErrNotFound)
+		return VMRecord{}, fmt.Errorf("vm %s was partially deleted; recovery finished the removal: %w", id, ErrNotFound)
 	}
 	if err := b.update(ctx, func(t *vmTx) error {
 		taken, err := ts.TakeOver(ctx, t.w, id)
 		if err != nil {
 			return err
 		}
-		if rbErr := ts.Rollback(ctx, t.w, id, taken.LeaseID); rbErr != nil {
-			return rbErr
-		}
-		rec, err = t.Get(id)
-		return err
+		return ts.Rollback(ctx, t.w, id, taken.LeaseID)
 	}); err != nil {
-		return nil, err
+		return VMRecord{}, err
 	}
-	return rec, nil
+	return b.LoadRecord(ctx, id)
 }

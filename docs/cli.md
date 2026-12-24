@@ -11,7 +11,7 @@ cocoon
 ├── image
 │   ├── pull [--force] IMAGE [IMAGE...]  Pull OCI image(s) or cloud image URL(s) (--force re-downloads a cloud-image URL)
 │   ├── list (alias: ls)           List locally stored images
-│   ├── rm ID [ID...]              Delete locally stored image(s)
+│   ├── rm IMAGE [IMAGE...]        Delete locally stored image(s)
 │   ├── import NAME [FILE...]      Import image from file(s) or stdin
 │   └── inspect IMAGE              Show detailed image info (JSON)
 ├── vm
@@ -56,7 +56,7 @@ cocoon
 │   ├── rm SNAPSHOT [SNAPSHOT...]  Delete snapshot(s)
 │   ├── export [flags] SNAPSHOT    Export snapshot to portable archive (or stdout)
 │   └── import [flags] [FILE]      Import snapshot from archive (or stdin)
-├── gc [flags]                     Remove unreferenced blobs, VM dirs; --snapshot for LRU snapshot eviction
+├── gc [flags]                     Remove unreferenced blobs, VM dirs, network devices, orphan VMMs; --snapshot for LRU snapshot eviction
 ├── meta
 │   ├── init                       Initialize a fresh sqlite meta store (normally automatic on fresh roots)
 │   ├── convert                    Convert existing metadata to the configured meta_backend (crash-resumable)
@@ -75,9 +75,9 @@ The meta engine is selected by `meta_backend` in the config; unset auto-resolves
 | Flag              | Env Variable                   | Default            | Description                            |
 | ----------------- | ------------------------------ | ------------------ | -------------------------------------- |
 | `--config`        |                                |                    | Config file path (none is read by default; a missing explicit path is an error) |
-| `--root-dir`      | `COCOON_ROOT_DIR`              | `/var/lib/cocoon`  | Root directory for persistent data     |
-| `--run-dir`       | `COCOON_RUN_DIR`               | `/var/lib/cocoon/run` | Runtime directory for sockets and PIDs |
-| `--log-dir`       | `COCOON_LOG_DIR`               | `/var/log/cocoon`  | Log directory for VM and process logs  |
+| `--root-dir`      | `COCOON_ROOT_DIR`              | `/var/lib/cocoon`  | Root directory for persistent data; the three directories must be absolute paths |
+| `--run-dir`       | `COCOON_RUN_DIR`               | `/var/lib/cocoon/run` | Runtime directory for sockets, PIDs and VM disks; one per `root_dir`, see [Host device namespaces](networking.md#host-device-namespaces) |
+| `--log-dir`       | `COCOON_LOG_DIR`               | `/var/log/cocoon`  | Log directory for VM and process logs; one per `root_dir` |
 | `--log-level`     | `COCOON_LOG_LEVEL`             | `info`             | Log level: debug, info, warn, error    |
 | `--cni-conf-dir`  | `COCOON_CNI_CONF_DIR`          | `/etc/cni/net.d`   | CNI plugin config directory            |
 | `--cni-bin-dir`   | `COCOON_CNI_BIN_DIR`           | `/opt/cni/bin`     | CNI plugin binary directory            |
@@ -99,7 +99,7 @@ Config-file / env-only keys (no CLI flag):
 | `log.maxsize` | `COCOON_LOG_MAXSIZE` | `500` | Rotation: max log file size in MB; applies only when `log.filename` is set |
 | `log.maxage` | `COCOON_LOG_MAXAGE` | `28` | Rotation: max age in days of a retained log file; applies only when `log.filename` is set |
 | `log.maxbackups` | `COCOON_LOG_MAXBACKUPS` | `3` | Rotation: max number of retained rotated files; applies only when `log.filename` is set |
-| `use_firecracker` | `COCOON_USE_FIRECRACKER` | `false` | Make Firecracker the default backend, as if every VM command carried `--fc` |
+| `use_firecracker` | `COCOON_USE_FIRECRACKER` | `false` | Make Firecracker the default backend, as if every VM command carried `--fc`; `--fc=false` selects Cloud Hypervisor for one command |
 | `log.filename` | `COCOON_LOG_FILENAME` | empty (stderr) | Log file path; setting it is what switches logging from stderr to a file and enables the `log.maxsize` / `log.maxage` / `log.maxbackups` rotation knobs |
 | `log.usejson` | `COCOON_LOG_USEJSON` | `true` unless stderr is a terminal | Emit JSON-structured log records instead of plain text |
 | `socket_wait_timeout_seconds` | `COCOON_SOCKET_WAIT_TIMEOUT_SECONDS` | `5` | Per-phase launch timeout (API socket up, then VM running, then the vsock UDS on CH); exceeding it aborts the launch and kills the VMM — raise on slow storage |
@@ -157,11 +157,11 @@ Applies to `cocoon vm clone`:
 | ----------- | ------------------------ | ------------------------------------------------------- |
 | `--name`    | `cocoon-clone-<id8>`     | VM name; `<id8>` is the first 8 characters of the new VM ID |
 | `--nics`    | inherit from snapshot    | Override NIC count at clone time; lets a 0-NIC snapshot clone with networking (CH hot-swaps NICs after restore; Firecracker only from a `--pci` snapshot) |
-| `--queue-size` | `0` (inherit)         | Virtio-net ring depth per queue; a power of 2 no greater than 32768 (0 = inherit from snapshot) |
+| `--queue-size` | `0` (inherit)         | Virtio-net ring depth per queue; a power of 2 no greater than 32768 (0 = inherit from snapshot; CH only) |
 | `--disk-queue-size` | `0` (inherit)    | Virtio-blk ring depth per device; a power of 2 no greater than 32768 (0 = inherit from snapshot; CH only) |
 | `--network` | empty (inherit)          | CNI conflist name (empty = inherit from source VM)       |
 | `--bridge`  | empty                    | TAP-on-bridge mode (value is bridge device); mutually exclusive with `--network` |
-| `--no-direct-io` | `false` (inherit)  | Disable O_DIRECT on writable disks (inherit from snapshot if not set) |
+| `--no-direct-io` | `false` (inherit)  | Disable O_DIRECT on writable disks (inherit from snapshot if not set; CH only) |
 | `--cpu-weight` / `--cpu-quota-us` / `--cpu-period-us` / `--cpu-burst-us` / `--cpuset-cpus` | `0` / empty (defaults, **not** inherited) | The clone's cgroup CPU policy; a snapshot's knobs record its source VM and are never applied — omit for Guaranteed-at-N defaults; `--cpuset-cpus` also accepts `auto`, resolved at the clone's launch |
 | `--restore-mode` | `mmap` for plain private-anon snapshots, else `copy` | Memory restore mode: `copy`, `ondemand` (UFFD) or `mmap` (CoW map, shares page cache across clones); CH only, `mmap` needs Cloud Hypervisor v54 or newer (`cocoon-check --upgrade` installs the cocoonstack fork build) and `ondemand` v52 or newer: v52–v53 reject a mode they lack, and builds before v52 ignore the field and restore by copy; hugepages/shared snapshots degrade `mmap` to `copy` with a warning |
 | `--pull`  | `false`              | Auto-pull base image if not found locally (for cross-node clone)      |

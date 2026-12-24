@@ -3,6 +3,7 @@ package others
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -70,7 +71,7 @@ func TestParseSnapshotPolicyHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("happy path: %v", err)
 	}
-	if !p.Enabled || !p.DryRun || p.KeepLast != 10 || p.MaxAge == 0 || p.MaxSize == 0 {
+	if !p.Enabled || !p.DryRun || p.KeepLast != 10 || p.MaxAge != 720*time.Hour || p.MaxSize != 100<<30 {
 		t.Errorf("policy not populated: %+v", p)
 	}
 }

@@ -43,7 +43,7 @@ type HypervisorType string
 type Config struct {
 	// RootDir: persistent data (images, firmware, VM DB). Default: /var/lib/cocoon.
 	RootDir string `json:"root_dir" mapstructure:"root_dir"`
-	// RunDir: ephemeral runtime state (PID files, sockets). Default: /var/lib/cocoon/run.
+	// RunDir: sockets, PID files and VM disks. Default: /var/lib/cocoon/run.
 	RunDir string `json:"run_dir" mapstructure:"run_dir"`
 	// LogDir: VM and process logs. Default: /var/log/cocoon.
 	LogDir string `json:"log_dir" mapstructure:"log_dir"`
@@ -51,7 +51,7 @@ type Config struct {
 	CHBinary string `json:"ch_binary" mapstructure:"ch_binary"`
 	// FCBinary: path or name of the firecracker executable. Default: "firecracker".
 	FCBinary string `json:"fc_binary" mapstructure:"fc_binary"`
-	// UseFirecracker makes Firecracker the default backend; --fc selects it for one command. Default: false (Cloud Hypervisor).
+	// UseFirecracker makes Firecracker the default backend; --fc or --fc=false picks the backend of one command. Default: false (Cloud Hypervisor).
 	UseFirecracker bool `json:"use_firecracker,omitzero" mapstructure:"use_firecracker"`
 	// StopTimeoutSeconds: guest ACPI grace before SIGTERM/SIGKILL escalation. Default: 30.
 	StopTimeoutSeconds int `json:"stop_timeout_seconds" mapstructure:"stop_timeout_seconds"`
@@ -71,7 +71,7 @@ type Config struct {
 	NetScope string `json:"net_scope,omitempty" mapstructure:"net_scope"`
 	// SocketWaitTimeoutSeconds bounds each start phase (API socket up, VM Running, vsock socket up); exceeding it kills the VMM. Default: 5.
 	SocketWaitTimeoutSeconds int `json:"socket_wait_timeout_seconds" mapstructure:"socket_wait_timeout_seconds"`
-	// TerminateGracePeriodSeconds: SIGTERM→SIGKILL window when force-killing the VMM. Default: 5.
+	// TerminateGracePeriodSeconds: SIGTERM→SIGKILL window when force-killing the VMM; Cloud Hypervisor adds 30 s for memory teardown. Default: 5.
 	TerminateGracePeriodSeconds int `json:"terminate_grace_period_seconds" mapstructure:"terminate_grace_period_seconds"`
 	// CgroupParent: cgroup v2 slice under /sys/fs/cgroup holding per-VM CPU scopes. Default: cocoon.slice.
 	CgroupParent string `json:"cgroup_parent" mapstructure:"cgroup_parent"`
@@ -121,14 +121,10 @@ func (c *Config) CgroupCPUFence() string { return c.CgroupCPUs }
 
 // Validate checks that all config fields are within acceptable ranges; call once at startup after unmarshalling.
 func (c *Config) Validate() error {
-	if c.RootDir == "" {
-		return fmt.Errorf("root_dir must not be empty")
-	}
-	if c.RunDir == "" {
-		return fmt.Errorf("run_dir must not be empty")
-	}
-	if c.LogDir == "" {
-		return fmt.Errorf("log_dir must not be empty")
+	for _, d := range [][2]string{{"root_dir", c.RootDir}, {"run_dir", c.RunDir}, {"log_dir", c.LogDir}} {
+		if !filepath.IsAbs(d[1]) {
+			return fmt.Errorf("%s must be an absolute path, got %q", d[0], d[1])
+		}
 	}
 	if c.StopTimeoutSeconds <= 0 {
 		return fmt.Errorf("stop_timeout_seconds must be > 0, got %d", c.StopTimeoutSeconds)

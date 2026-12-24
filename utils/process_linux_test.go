@@ -149,6 +149,22 @@ func TestVerifyProcessCmdlineRejectsTheArgumentInsideAShellCommand(t *testing.T)
 	}
 }
 
+func TestTerminateProcessLeavesAStrangerAlone(t *testing.T) {
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	reapChild(t, cmd)
+	waitForExec(t, cmd.Process.Pid, "60")
+
+	if err := TerminateProcess(t.Context(), cmd.Process.Pid, "/run/vm/api.sock", time.Second); err != nil {
+		t.Fatalf("TerminateProcess: %v", err)
+	}
+	if err := WaitProcessExit(t.Context(), cmd.Process.Pid, 200*time.Millisecond); err == nil {
+		t.Fatal("a process that reused the pid was terminated")
+	}
+}
+
 func TestFindVMMByCmdline(t *testing.T) {
 	marker := "cocoon-find-marker-" + strconv.Itoa(os.Getpid())
 

@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/cocoonstack/cocoon/config"
 	"github.com/cocoonstack/cocoon/meta"
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
+	"github.com/cocoonstack/cocoon/utils"
 )
 
 func TestRecoverRetriesAnAddThatFinishedAnInterruptedTeardown(t *testing.T) {
@@ -43,6 +47,13 @@ func TestForVMReadsTheConflistsOfEachCall(t *testing.T) {
 	}
 	if _, err := after.Add(t.Context(), vm.ID, &types.VMConfig{}); err != nil {
 		t.Fatalf("Add after the conflist appeared = %v, want the provider built from the current conflists", err)
+	}
+}
+
+func TestInitNetworkRefusesABridgeThatDoesNotExist(t *testing.T) {
+	_, _, err := initNetwork(t.Context(), &config.Config{}, "vm1", 1, &types.VMConfig{}, "cocoon-no-such-br", false)
+	if !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "init network: init bridge network: ") {
+		t.Fatalf("initNetwork = %v, want the bridge rejection", err)
 	}
 }
 

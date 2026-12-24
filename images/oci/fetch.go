@@ -89,16 +89,3 @@ func isUpToDate(conf *Config, idx *imageIndex, ref, digestHex string, blobHexes 
 	}
 	return !slices.ContainsFunc(entry.Layers, func(l layerEntry) bool { return !utils.ValidFile(conf.BlobPath(l.Digest.Hex())) })
 }
-
-func collectBootHexes(idx *imageIndex) map[string]struct{} {
-	hexes := make(map[string]struct{})
-	for _, e := range idx.Images {
-		if e.KernelLayer != "" {
-			hexes[e.KernelLayer.Hex()] = struct{}{}
-		}
-		if e.InitrdLayer != "" {
-			hexes[e.InitrdLayer.Hex()] = struct{}{}
-		}
-	}
-	return hexes
-}

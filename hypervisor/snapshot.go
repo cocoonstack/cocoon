@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/projecteru2/core/log"
@@ -22,17 +21,13 @@ import (
 type IntegrityCheck func(srcDir string, sidecar []*types.StorageConfig) error
 
 // SnapshotSequence is the shared capture skeleton; only capture runs in the pause window, and persist runs under the ops lock.
-func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) (err error) {
+func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) error {
 	vmID, rec, tmpDir, unlock, err := b.prepareSnapshot(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	defer func() {
-		if err != nil {
-			os.RemoveAll(tmpDir) //nolint:errcheck,gosec
-		}
-	}()
+	defer os.RemoveAll(tmpDir) //nolint:errcheck
 
 	hc := utils.NewSocketHTTPClient(SocketPath(rec.RunDir))
 	if err = b.WithRunningVM(ctx, &rec, func(_ int) (captureErr error) {
@@ -56,17 +51,13 @@ func (b *Backend) SnapshotSequence(ctx context.Context, ref string, spec Snapsho
 }
 
 // HibernateSequence persists inside the pause window and terminates instead of resuming.
-func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) (err error) {
+func (b *Backend) HibernateSequence(ctx context.Context, ref string, spec SnapshotSpec, persist PersistFunc) error {
 	vmID, rec, tmpDir, unlock, err := b.prepareSnapshot(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	defer func() {
-		if err != nil {
-			os.RemoveAll(tmpDir) //nolint:errcheck,gosec
-		}
-	}()
+	defer os.RemoveAll(tmpDir) //nolint:errcheck
 
 	hc := utils.NewSocketHTTPClient(SocketPath(rec.RunDir))
 	var snapID string
@@ -191,18 +182,6 @@ func CloneStorageConfigs(storageConfigs []*types.StorageConfig) []*types.Storage
 	return out
 }
 
-// ReverseLayers projects layer entries through project, topmost layer first (overlayfs lowerdir order).
-func ReverseLayers[T any](storageConfigs []*types.StorageConfig, project func(idx int, sc *types.StorageConfig) T) []T {
-	var out []T
-	for _, sc := range storageConfigs {
-		if sc.Role == types.StorageRoleLayer {
-			out = append(out, project(len(out), sc))
-		}
-	}
-	slices.Reverse(out)
-	return out
-}
-
 func isUnderDir(path, dir string) bool {
 	cleaned := filepath.Clean(path)
 	root := filepath.Clean(dir)
@@ -233,16 +212,6 @@ func validateMetaPaths(meta *snapshot.SnapshotMeta, rootDir, runDir string) erro
 		if b.InitrdPath != "" && !isUnderDir(b.InitrdPath, rootDir) {
 			return fmt.Errorf("untrusted initrd path in snapshot metadata: %s", b.InitrdPath)
 		}
-	}
-	return nil
-}
-
-func populateFromSrc(runDir, srcDir string, clean RunDirHook, clone CloneFilesFunc) error {
-	if err := clean(runDir); err != nil {
-		return fmt.Errorf("clean old snapshot files: %w", err)
-	}
-	if err := clone(runDir, srcDir); err != nil {
-		return fmt.Errorf("clone snapshot files: %w", err)
 	}
 	return nil
 }

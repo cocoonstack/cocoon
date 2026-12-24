@@ -1,10 +1,13 @@
 package types
 
 import (
+	"regexp"
 	"time"
 
 	"github.com/cocoonstack/cocoon/utils"
 )
+
+var validSnapshotName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,62}$`)
 
 // SnapshotConfig carries the parameters for creating a snapshot.
 type SnapshotConfig struct {

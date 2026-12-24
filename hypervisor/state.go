@@ -78,7 +78,7 @@ func (b *Backend) isAPISocketLive(ctx context.Context, rec *VMRecord) (bool, err
 	return true, err
 }
 
-// updateState flips id to Stopped or Error; Running→Stopped emits compute.stop.
+// updateState flips id to Stopped or Error; Stopped closes an open compute interval.
 func (b *Backend) updateState(ctx context.Context, id string, state types.VMState) error {
 	now := timeNow()
 	return b.updateVM(ctx, id, func(r *VMRecord) ([]metering.Entry, bool) {

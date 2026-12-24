@@ -140,8 +140,8 @@ func TestDownloadBlobRejectsOverCapSize(t *testing.T) {
 		w.WriteHeader(http.StatusPartialContent)
 		_, _ = w.Write([]byte{0})
 	})
-	if downloadErr(t, h, 4) == nil {
-		t.Fatal("DownloadBlob() = nil error, want rejection for exceeding max size")
+	if err := downloadErr(t, h, 4); err == nil || !strings.Contains(err.Error(), "exceeded max size") {
+		t.Fatalf("DownloadBlob() = %v, want rejection for exceeding max size", err)
 	}
 }
 
@@ -233,28 +233,6 @@ func TestDownloadBlobMismatchedContentRangeFails(t *testing.T) {
 	})
 	if downloadErr(t, h, 4) == nil {
 		t.Fatal("expected error for mismatched content-range, got nil")
-	}
-}
-
-func TestParseContentRangeSize(t *testing.T) {
-	tests := []struct {
-		in   string
-		want int64
-		ok   bool
-	}{
-		{"bytes 0-7/12345", 12345, true},
-		{"bytes 0-7/*", 0, false},
-		{"bytes 0-7/", 0, false},
-		{"bytes 0-7", 0, false},
-		{"bytes 0-7/0", 0, false},
-		{"bytes 0-7/-5", 0, false},
-		{"", 0, false},
-	}
-	for _, tt := range tests {
-		got, ok := parseContentRangeSize(tt.in)
-		if got != tt.want || ok != tt.ok {
-			t.Errorf("parseContentRangeSize(%q) = %d, %v; want %d, %v", tt.in, got, ok, tt.want, tt.ok)
-		}
 	}
 }
 

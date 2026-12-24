@@ -8,37 +8,27 @@ import (
 	"runtime"
 
 	"github.com/cocoonstack/cocoon/config"
+	"github.com/cocoonstack/cocoon/gc"
 	"github.com/cocoonstack/cocoon/network"
-	"github.com/cocoonstack/cocoon/types"
 )
 
 var errUnsupported = fmt.Errorf("bridge TAP networking requires Linux (running on %s)", runtime.GOOS)
 
-type Bridge struct{}
+// Bridge has no instance off Linux: New always fails.
+type Bridge struct{ network.Network }
 
 func New(_ *config.Config, _ string) (*Bridge, error) {
 	return nil, errUnsupported
 }
 
-func (b *Bridge) Type() string { return typ }
-func (b *Bridge) Verify(_ context.Context, _ string, _ []*types.NetworkConfig) error {
-	return errUnsupported
+// GCModule returns a no-op GC module on non-Linux — bridge TAPs don't exist.
+func GCModule(_ string, _ network.VMInUse) gc.Module[struct{}] {
+	return gc.Module[struct{}]{
+		Name:    typ,
+		ReadDB:  func(context.Context) (struct{}, error) { return struct{}{}, nil },
+		Resolve: func(context.Context, struct{}, map[string]any) []string { return nil },
+		Collect: func(context.Context, []string, struct{}) error { return nil },
+	}
 }
-
-func (b *Bridge) Remove(_ context.Context, _ string, _ int) error {
-	return errUnsupported
-}
-func (b *Bridge) Quiesce(_ context.Context, _ string) error   { return nil }
-func (b *Bridge) Unquiesce(_ context.Context, _ string) error { return nil }
-
-func (b *Bridge) Prepare(_ context.Context, _ string, _ *types.VMConfig) (string, error) {
-	return "", errUnsupported
-}
-
-func (b *Bridge) Add(_ context.Context, _ string, _ *types.VMConfig, _ ...network.AddSpec) ([]*types.NetworkConfig, error) {
-	return nil, errUnsupported
-}
-
-func (b *Bridge) Delete(_ context.Context, _ string) error { return errUnsupported }
 
 func CleanupTAPs(_ string, _ []string) {}

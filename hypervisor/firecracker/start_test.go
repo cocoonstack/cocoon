@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -80,5 +81,20 @@ func TestStartCompletesInterruptedConfiguration(t *testing.T) {
 				t.Fatalf("state=%s requests=%v, want running and %v", liveState, puts, want)
 			}
 		})
+	}
+}
+
+func TestBuildMachineConfig(t *testing.T) {
+	rec := &hypervisor.VMRecord{Config: types.VMConfig{CPU: 2, Memory: 1 << 30}}
+	mmio, err := json.Marshal(buildMachineConfig(rec))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(mmio), "pcie_hotplug_ports") || !strings.Contains(string(mmio), `"mem_size_mib":1024`) {
+		t.Fatalf("mmio machine-config = %s, want no root ports", mmio)
+	}
+	rec.Config.PCI = true
+	if got := buildMachineConfig(rec).PCIeHotplugPorts; got != pcieHotplugPorts {
+		t.Fatalf("pci root ports = %d, want %d", got, pcieHotplugPorts)
 	}
 }

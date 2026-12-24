@@ -2,6 +2,7 @@ package hypervisor
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -459,5 +460,18 @@ func TestBalloonSize(t *testing.T) {
 				t.Errorf("BalloonSize = (%d, %v), want (%d, %v)", size, ok, tt.wantSize, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestReverseLayers(t *testing.T) {
+	configs := []*types.StorageConfig{
+		{Role: types.StorageRoleLayer, Serial: "L0"},
+		{Role: types.StorageRoleLayer, Serial: "L1"},
+		{Role: types.StorageRoleCOW, Serial: "C"},
+		{Role: types.StorageRoleLayer, Serial: "L2"},
+	}
+	got := ReverseLayers(configs, func(idx int, sc *types.StorageConfig) string { return fmt.Sprintf("%d:%s", idx, sc.Serial) })
+	if want := []string{"2:L2", "1:L1", "0:L0"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

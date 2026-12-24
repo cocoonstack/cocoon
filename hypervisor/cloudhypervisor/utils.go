@@ -113,30 +113,25 @@ func vmPutJSON(ctx context.Context, hc *http.Client, endpoint, kind string, payl
 	return err
 }
 
-// pauseVM is idempotent — swallows CH's Paused→Paused 500 so a stuck-paused VM recovers.
+// pauseVM is idempotent, so a VM that a killed capture left paused recovers.
 func pauseVM(ctx context.Context, hc *http.Client) error {
-	_, err := vmAPIOnce(ctx, hc, "vm.pause")
-	if err != nil && isAlreadyInStateError(err, "Paused") {
-		return nil
-	}
-	return err
+	return reachVMState(ctx, hc, "vm.pause", chStatePaused)
 }
 
-// resumeVM is idempotent — swallows CH's Running→Running 500.
 func resumeVM(ctx context.Context, hc *http.Client) error {
-	_, err := vmAPIOnce(ctx, hc, "vm.resume")
-	if err != nil && isAlreadyInStateError(err, "Running") {
+	return reachVMState(ctx, hc, "vm.resume", chStateRunning)
+}
+
+// reachVMState reads the state after a refusal, because the refusal's text differs between CH builds.
+func reachVMState(ctx context.Context, hc *http.Client, endpoint, state string) error {
+	_, err := vmAPIOnce(ctx, hc, endpoint)
+	if _, refused := errors.AsType[*utils.APIError](err); !refused {
+		return err
+	}
+	if info, infoErr := getVMInfo(ctx, hc); infoErr == nil && info.State == state {
 		return nil
 	}
 	return err
-}
-
-func isAlreadyInStateError(err error, state string) bool {
-	ae, ok := errors.AsType[*utils.APIError](err)
-	if !ok || ae.Code != http.StatusInternalServerError {
-		return false
-	}
-	return strings.Contains(ae.Message, fmt.Sprintf("Invalid transition: InvalidStateTransition(%s, %s)", state, state))
 }
 
 func snapshotVM(ctx context.Context, hc *http.Client, destDir, snapshotType string) error {

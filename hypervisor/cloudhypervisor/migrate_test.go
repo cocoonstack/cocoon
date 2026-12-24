@@ -85,7 +85,7 @@ func TestCloneSeriesFilesFailsWithoutTheDiskDeltaOfARound(t *testing.T) {
 	writeMigrateFile(t, src, "cow.raw", "x")
 	writeMigrateFile(t, src, memoryDiffPrefix+"1", "x")
 	writeMigrateFile(t, src, seriesFinalFile, "")
-	if _, err := cloneSeriesFiles(t.Context(), dst, src); err == nil || strings.Contains(err.Error(), "final round") {
+	if _, err := cloneSeriesFiles(t.Context(), dst, src); err == nil || !strings.Contains(err.Error(), "apply cow.raw round 1") {
 		t.Fatalf("cloneSeriesFiles = %v, want the missing disk delta reported", err)
 	}
 }

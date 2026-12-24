@@ -136,6 +136,9 @@ func TestRecoverLeasedRollsBack(t *testing.T) {
 	if _, err := os.Stat(rec.RunDir); err != nil {
 		t.Fatalf("run dir must survive a leased rollback: %v", err)
 	}
+	if after := tombstoneOf(t, b, "vmproto3"); after != nil {
+		t.Fatalf("tombstone = %+v, want it gone", after)
+	}
 }
 
 func TestTombstoneFencingABA(t *testing.T) {
@@ -151,12 +154,15 @@ func TestTombstoneFencingABA(t *testing.T) {
 	if err != nil || !done {
 		t.Fatalf("recover: done=%v err=%v", done, err)
 	}
-
-	err = b.update(ctx, func(tx *vmTx) error {
-		return ts.Finalize(ctx, tx.w, "vmproto4", leaseA)
-	})
-	if !errors.Is(err, tombstone.ErrLost) {
-		t.Fatalf("A's stale finalize must lose its fence, got %v", err)
+	staleFinalize := func() error {
+		return b.update(ctx, func(tx *vmTx) error { return ts.Finalize(ctx, tx.w, "vmproto4", leaseA) })
+	}
+	if err = staleFinalize(); !errors.Is(err, tombstone.ErrLost) {
+		t.Fatalf("A's finalize after the recovery = %v, want a lost fence", err)
+	}
+	leaseTombstone(t, b, rec)
+	if err = staleFinalize(); !errors.Is(err, tombstone.ErrLost) {
+		t.Fatalf("A's finalize under the next lease = %v, want a lost fence", err)
 	}
 }
 

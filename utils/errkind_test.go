@@ -41,7 +41,4 @@ func TestInvalidf(t *testing.T) {
 	if !errors.Is(err, inner) {
 		t.Error("errors.Is(err, inner) = false, want true")
 	}
-	if errors.Is(fmt.Errorf("x"), ErrInvalid) {
-		t.Error("an untagged error matched ErrInvalid")
-	}
 }

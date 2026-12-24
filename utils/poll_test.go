@@ -66,13 +66,13 @@ func TestWaitForContextCanceled(t *testing.T) {
 }
 
 func TestWaitForContextDeadlineExceeded(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
 	defer cancel()
 
-	err := WaitFor(ctx, 10*time.Second, 10*time.Millisecond, func() (bool, error) {
+	err := WaitFor(ctx, time.Second, 10*time.Millisecond, func() (bool, error) {
 		return false, nil
 	})
-	if err == nil {
-		t.Fatal("expected error")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("WaitFor = %v, want the caller's deadline", err)
 	}
 }

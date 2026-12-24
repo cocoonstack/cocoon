@@ -209,13 +209,8 @@ func createSparseFile(path string, size int64) error {
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
 	}
-	truncErr := f.Truncate(size)
-	closeErr := f.Close()
-	if truncErr != nil {
-		return fmt.Errorf("truncate %s: %w", path, truncErr)
-	}
-	if closeErr != nil {
-		return fmt.Errorf("close %s: %w", path, closeErr)
+	if err = errors.Join(f.Truncate(size), f.Close()); err != nil {
+		return fmt.Errorf("size %s: %w", path, err)
 	}
 	return nil
 }

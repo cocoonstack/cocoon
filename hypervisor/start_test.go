@@ -207,14 +207,6 @@ func TestStartSequenceLandsRunningWhenCanceledAfterLaunch(t *testing.T) {
 func seedStoppedVMWithDirs(t *testing.T, b *Backend, id string) string {
 	t.Helper()
 	seedVMRecord(t, b, id, 1, 1<<30, 10<<30, true)
-	dir := shortTempDir(t)
-	if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
-		r.State = types.VMStateStopped
-		r.RunDir = dir
-		r.LogDir = dir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed dirs: %v", err)
-	}
-	return dir
+	setVMState(t, b, id, types.VMStateStopped)
+	return recordOf(t, b, id).RunDir
 }

@@ -137,7 +137,7 @@ func (b *Backend) AbortLaunch(ctx context.Context, pid int, sockPath, runDir str
 }
 
 func (b *Backend) prepareStart(ctx context.Context, id string, scan *utils.ProcScan, spec StartSpec) (*VMRecord, error) {
-	rec, err := b.entryGuardLoad(ctx, id)
+	rec, err := b.entryGuard(ctx, id)
 	if err != nil {
 		return nil, err
 	}

@@ -23,7 +23,7 @@ func NewRecordTx[R any](ctx context.Context, ns, table string, r Reader, w Write
 	return &RecordTx[R]{ctx: ctx, r: r, w: w, recs: NewCollection[R](ns, table)}
 }
 
-// Get mirrors items[id]: nil when absent.
+// Get returns nil when id is absent.
 func (x *RecordTx[R]) Get(id string) (*R, error) {
 	rec, err := x.recs.Get(x.ctx, x.r, id)
 	if errors.Is(err, ErrNotFound) {
@@ -32,7 +32,6 @@ func (x *RecordTx[R]) Get(id string) (*R, error) {
 	return rec, err
 }
 
-// Put mirrors items[id] = rec (upsert).
 func (x *RecordTx[R]) Put(id string, rec *R, opts ...WriteOpt) error {
 	return x.recs.Upsert(x.ctx, x.w, id, rec, opts...)
 }
@@ -120,20 +119,16 @@ func (x *NamedTx[R]) Resolve(ref string, notFound error) (string, error) {
 	}
 	if len(ref) >= resolvePrefixMin {
 		match := ""
-		ambiguous := false
 		if err := x.r.ScanRaw(x.ctx, x.recs.ns, x.recs.table, func(id string, _ jsontext.Value) error {
 			if strings.HasPrefix(id, ref) {
 				if match != "" {
-					ambiguous = true
+					return fmt.Errorf("%w %q: multiple matches", ErrAmbiguous, ref)
 				}
 				match = id
 			}
 			return nil
 		}); err != nil {
 			return "", err
-		}
-		if ambiguous {
-			return "", fmt.Errorf("%w %q: multiple matches", ErrAmbiguous, ref)
 		}
 		if match != "" {
 			return match, nil

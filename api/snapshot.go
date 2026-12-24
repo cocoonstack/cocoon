@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 
 	"github.com/projecteru2/core/log"
@@ -52,24 +51,17 @@ func ListSnapshots(ctx context.Context, conf *config.Config, vmRef string) ([]*t
 	if err != nil {
 		return nil, err
 	}
-	var filterIDs map[string]struct{}
+	snapshots, err := snapBackend.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list: %w", err)
+	}
 	if vmRef != "" {
 		_, vm, findErr := findVM(ctx, conf, vmRef)
 		if findErr != nil {
 			return nil, findErr
 		}
-		filterIDs = vm.SnapshotIDs
-		if len(filterIDs) == 0 {
-			return nil, nil
-		}
-	}
-	snapshots, err := snapBackend.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
-	if filterIDs != nil {
 		snapshots = slices.DeleteFunc(snapshots, func(s *types.Snapshot) bool {
-			_, ok := filterIDs[s.ID]
+			_, ok := vm.SnapshotIDs[s.ID]
 			return !ok
 		})
 	}
@@ -206,7 +198,6 @@ func checkSnapshotName(ctx context.Context, snapBackend snapshot.Snapshot, snapN
 	return nil
 }
 
-// persistSnapshotDir stores a finalized capture dir; srcDir is consumed on every path.
 func persistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg *types.SnapshotConfig, srcDir, name, description string) (string, error) {
 	logger := log.WithFunc("api.persistSnapshotDir")
 	cfg.Name = name
@@ -214,7 +205,6 @@ func persistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg 
 	if dc, ok := snapBackend.(snapshot.DirectCreator); ok {
 		id, done, err := dc.CreateFromDir(ctx, cfg, srcDir)
 		if err != nil {
-			os.RemoveAll(srcDir) //nolint:errcheck,gosec
 			return "", fmt.Errorf("save snapshot: %w", err)
 		}
 		if done {
@@ -222,9 +212,7 @@ func persistSnapshotDir(ctx context.Context, snapBackend snapshot.Snapshot, cfg 
 			return id, nil
 		}
 	}
-	stream := utils.TarDirStream(srcDir, func() {
-		os.RemoveAll(srcDir) //nolint:errcheck,gosec
-	})
+	stream := utils.TarDirStream(srcDir, nil)
 	defer stream.Close() //nolint:errcheck
 	defer utils.CloseOnCancel(ctx, stream)()
 	logger.Info(ctx, "saving snapshot data ...")

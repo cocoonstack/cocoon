@@ -30,7 +30,6 @@ func networkSeam(conf *config.Config) *netProviders {
 	return &netProviders{conf: conf}
 }
 
-// ForVM picks the provider from the VM's persisted network state.
 func (n *netProviders) ForVM(vm *types.VM) (network.Network, error) {
 	if vm.ResolvedNetBackend() != types.BackendBridge {
 		return initCNI(n.conf)

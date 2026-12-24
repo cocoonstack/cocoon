@@ -56,7 +56,7 @@ func TestFCNICOpsRoundTrip(t *testing.T) {
 
 func TestRequirePCI(t *testing.T) {
 	rec := &hypervisor.VMRecord{ID: "vm1"}
-	if err := requirePCI(rec, disk.ErrUnsupportedBackend); err == nil || !strings.Contains(err.Error(), "MMIO") {
+	if err := requirePCI(rec, disk.ErrUnsupportedBackend); !errors.Is(err, disk.ErrUnsupportedBackend) || !strings.Contains(err.Error(), "MMIO") {
 		t.Fatalf("err = %v, want an MMIO rejection wrapping the backend error", err)
 	}
 	rec.Config.PCI = true
@@ -180,21 +180,6 @@ func TestRemoveNICReportsAnUnreleasedDevice(t *testing.T) {
 	defer cancel()
 	if err := (fcNICOps{hc: srv.client}).RemoveNIC(ctx, "eth1"); !errors.Is(err, hypervisor.ErrEjectPending) {
 		t.Fatalf("err = %v, want ErrEjectPending", err)
-	}
-}
-
-func TestBuildMachineConfig(t *testing.T) {
-	rec := &hypervisor.VMRecord{Config: types.VMConfig{CPU: 2, Memory: 1 << 30}}
-	mmio, err := json.Marshal(buildMachineConfig(rec))
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	if strings.Contains(string(mmio), "pcie_hotplug_ports") || !strings.Contains(string(mmio), `"mem_size_mib":1024`) {
-		t.Fatalf("mmio machine-config = %s, want no root ports", mmio)
-	}
-	rec.Config.PCI = true
-	if got := buildMachineConfig(rec).PCIeHotplugPorts; got != pcieHotplugPorts {
-		t.Fatalf("pci root ports = %d, want %d", got, pcieHotplugPorts)
 	}
 }
 

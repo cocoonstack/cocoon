@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,22 +142,27 @@ func TestStopAfterMarkErrorEmitsComputeStop(t *testing.T) {
 	}
 }
 
-func TestEmitDeleteCloseClosesIntervalAfterMarkError(t *testing.T) {
-	b, rec := newMeteringTestBackend(t)
-	ctx := t.Context()
-	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
-	b.markError(ctx, "vm1")
-	rec.Reset()
+func TestDeleteAfterErrorClosesOnlyAnOpenInterval(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		b, rec := newMeteringTestBackend(t)
+		ctx := t.Context()
+		seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
+		want := []metering.Kind{metering.KindVMComputeStop, metering.KindVMStorageStop}
+		if stopped {
+			if err := b.updateState(ctx, "vm1", types.VMStateStopped); err != nil {
+				t.Fatalf("updateState(stopped): %v", err)
+			}
+			want = want[1:]
+		}
+		b.markError(ctx, "vm1")
+		rec.Reset()
 
-	loaded := recordOf(t, b, "vm1")
-	if !hasOpenComputeInterval(loaded) {
-		t.Fatal("interval should still be open after markError")
-	}
-
-	b.emitDeleteClose(ctx, "vm1", shapeFromConfig(loaded.Config), metering.ReasonStopCrash, hasOpenComputeInterval(loaded))
-	entries := rec.Entries()
-	if len(entries) != 2 || entries[0].Kind != metering.KindVMComputeStop || entries[1].Kind != metering.KindVMStorageStop {
-		t.Fatalf("entries = %+v, want compute.stop then storage.stop", entries)
+		if _, err := b.DeleteAll(ctx, []string{"vm1"}, false, nil); err != nil {
+			t.Fatalf("DeleteAll: %v", err)
+		}
+		if entries := rec.Entries(); !slices.EqualFunc(entries, want, func(e metering.Entry, k metering.Kind) bool { return e.Kind == k }) {
+			t.Errorf("stopped before the error %v: entries = %+v, want %v", stopped, entries, want)
+		}
 	}
 }
 
@@ -405,28 +411,6 @@ func TestFinalizeCreateEmitsStorageStart(t *testing.T) {
 	}
 }
 
-func TestDeleteAfterErrorEmitsOnlyStorageStop(t *testing.T) {
-	b, rec := newMeteringTestBackend(t)
-	ctx := t.Context()
-	seedVMRecord(t, b, "vm1", 2, 2<<30, 20<<30, true)
-	if err := b.markStarted(ctx, "vm1"); err != nil {
-		t.Fatalf("markStarted: %v", err)
-	}
-	if err := b.updateState(ctx, "vm1", types.VMStateStopped); err != nil {
-		t.Fatalf("updateState(stopped): %v", err)
-	}
-	if err := b.updateState(ctx, "vm1", types.VMStateError); err != nil {
-		t.Fatalf("updateState(error): %v", err)
-	}
-	rec.Reset()
-
-	b.emitDeleteClose(ctx, "vm1", metering.Shape{CPU: 2, MemBytes: 2 << 30, StorageBytes: 20 << 30}, metering.ReasonStopCrash, hasOpenComputeInterval(recordOf(t, b, "vm1")))
-	entries := rec.Entries()
-	if len(entries) != 1 || entries[0].Kind != metering.KindVMStorageStop {
-		t.Fatalf("post-Error delete: got %+v, want one storage.stop", entries)
-	}
-}
-
 func TestReconcileToRunningFromError(t *testing.T) {
 	b, rec := newMeteringTestBackend(t)
 	ctx := t.Context()
@@ -456,17 +440,10 @@ func TestReconcileToRunningLeavesAnUncommittedRestore(t *testing.T) {
 	ctx := t.Context()
 	seedRunningVM(t, b, "vm1", 2, 2<<30, 20<<30)
 	b.markError(ctx, "vm1")
-	runDir := t.TempDir()
-	if err := b.UpdateRecord(ctx, "vm1", func(r *VMRecord) error {
-		r.RunDir = runDir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(runDir, restoreDirtyName), nil, 0o600); err != nil {
+	before := recordOf(t, b, "vm1")
+	if err := os.WriteFile(filepath.Join(before.RunDir, restoreDirtyName), nil, 0o600); err != nil {
 		t.Fatalf("mk tombstone: %v", err)
 	}
-	before := recordOf(t, b, "vm1")
 
 	b.ReconcileToRunning(ctx, "vm1")
 
@@ -546,7 +523,7 @@ func TestPrepareStartRefusesQuarantined(t *testing.T) {
 	ctx := t.Context()
 	seedVMRecord(t, b, "vm1", 1, 1<<30, 10<<30, true)
 
-	b.quarantineVM(ctx, "vm1", "partial snapshot merge")
+	b.quarantineVM(ctx, "vm1", "partial restore populate")
 	if _, err := b.prepareStart(ctx, "vm1", nil, StartSpec{}); !errors.Is(err, ErrStateConflict) || !strings.Contains(err.Error(), "quarantined") {
 		t.Fatalf("prepareStart = %v, want the quarantine refusal", err)
 	}
@@ -591,8 +568,8 @@ func TestPrepareStartClearsATombstoneOlderThanTheCommittedRestore(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); err != nil && strings.Contains(err.Error(), "interrupted restore") {
-		t.Fatalf("prepareStart refused a tombstone older than the committed restore: %v", err)
+	if _, err := b.prepareStart(ctx, id, nil, StartSpec{}); err != nil {
+		t.Fatalf("prepareStart with a tombstone older than the committed restore: %v", err)
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stale tombstone still present: %v", err)
@@ -733,7 +710,7 @@ func seedVMRecord(t *testing.T, b *Backend, id string, cpu int, mem, storage int
 			Config:      types.VMConfig{CPU: cpu, Memory: mem, Storage: storage},
 			FirstBooted: firstBooted,
 
-			RunDir: t.TempDir(),
+			RunDir: shortTempDir(t),
 			LogDir: t.TempDir(),
 		})
 	}); err != nil {

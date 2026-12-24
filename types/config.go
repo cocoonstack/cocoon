@@ -1,11 +1,5 @@
 package types
 
-// Image backend type names (Config.ImageType / Images.Type()).
-const (
-	ImageTypeOCI      = "oci"
-	ImageTypeCloudImg = "cloudimg"
-)
-
 // Config holds resource params shared by VMConfig and SnapshotConfig (value-copy friendly).
 type Config struct {
 	CPU           int    `json:"cpu,omitzero"`

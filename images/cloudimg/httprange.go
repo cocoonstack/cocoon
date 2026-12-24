@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -49,4 +50,14 @@ func copyRangeBody(resp *http.Response, w io.Writer, start, end int64, ver objec
 
 func objectValidator(h http.Header) string {
 	return cmp.Or(h.Get("ETag"), h.Get("Last-Modified"))
+}
+
+// parseContentRangeSize extracts the total size from a "Content-Range: bytes 0-0/12345" header value.
+func parseContentRangeSize(v string) (int64, bool) {
+	_, total, _ := strings.CutLast(v, "/")
+	size, err := strconv.ParseInt(total, 10, 64)
+	if err != nil || size <= 0 {
+		return 0, false
+	}
+	return size, true
 }

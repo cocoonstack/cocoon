@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -128,9 +129,8 @@ func TestTerminateProcessSleepProcess(t *testing.T) {
 		t.Fatalf("start sleep: %v", err)
 	}
 	pid := cmd.Process.Pid
-	waitForExec(t, pid, "60")
-
 	waitDone := reapChild(t, cmd)
+	waitForExec(t, pid, "60")
 
 	if !IsProcessAlive(pid) {
 		t.Fatal("sleep process should be alive")
@@ -142,6 +142,9 @@ func TestTerminateProcessSleepProcess(t *testing.T) {
 	}
 
 	<-waitDone
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || ws.Signal() != syscall.SIGTERM {
+		t.Errorf("sleep ended with %v, want SIGTERM", cmd.ProcessState)
+	}
 }
 
 func TestTerminateProcessAlreadyDead(t *testing.T) {

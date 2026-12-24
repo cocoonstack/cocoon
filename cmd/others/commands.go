@@ -6,7 +6,7 @@ import "github.com/spf13/cobra"
 func Commands(h Handler) []*cobra.Command {
 	gcCmd := &cobra.Command{
 		Use:   "gc",
-		Short: "Remove unreferenced blobs, boot files, VM dirs, and optionally evict snapshots",
+		Short: "Remove unreferenced blobs, VM dirs, network devices and cgroup scopes, stop orphan VMMs, and optionally evict snapshots",
 		Args:  cobra.NoArgs,
 		RunE:  h.GC,
 	}

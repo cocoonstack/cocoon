@@ -3,9 +3,13 @@ package oci
 import (
 	"archive/tar"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	ggcrtypes "github.com/google/go-containerregistry/pkg/v1/types"
 )
 
 func TestScanBootFilesNamePrefixLengths(t *testing.T) {
@@ -62,6 +66,32 @@ func TestScanBootFilesLeadingSlash(t *testing.T) {
 	}
 	if kernel == "" || initrd == "" {
 		t.Fatalf("leading-slash entries skipped: kernel=%q initrd=%q", kernel, initrd)
+	}
+}
+
+func TestCachedLayerIsReadAgainOnlyForItsLostBootFiles(t *testing.T) {
+	conf := NewConfig(t.TempDir(), 1)
+	digestHex := blobHex("layer")
+	body, err := io.ReadAll(writeBootTar(t, "boot/vmlinuz-6.8.0", "boot/initrd.img-6.8.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := layerJob{conf: conf, layer: static.NewLayer(body, ggcrtypes.DockerUncompressedLayer), workDir: t.TempDir(), result: &pullLayerResult{}}
+	selfHealBootFiles(t.Context(), job, digestHex)
+	if job.result.kernelPath != "" || job.result.initrdPath != "" {
+		t.Errorf("a layer without a boot dir was scanned: %+v", *job.result)
+	}
+
+	if err := os.MkdirAll(conf.BootDir(digestHex), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	job.result.initrdPath = conf.InitrdPath(digestHex)
+	selfHealBootFiles(t.Context(), job, digestHex)
+	if want := filepath.Join(job.workDir, "heal-0", digestHex+".vmlinuz"); job.result.kernelPath != want {
+		t.Errorf("kernel = %q, want %q", job.result.kernelPath, want)
+	}
+	if want := conf.InitrdPath(digestHex); job.result.initrdPath != want {
+		t.Errorf("initrd = %q, want the cached %q", job.result.initrdPath, want)
 	}
 }
 

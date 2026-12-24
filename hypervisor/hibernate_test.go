@@ -205,6 +205,31 @@ func TestCaptureSequencesResumeWithTheDumpTimeoutAndReportFailure(t *testing.T) 
 	})
 }
 
+func TestCaptureSequencesRemoveTheCaptureDir(t *testing.T) {
+	sequences := map[string]func(*Backend, context.Context, string, SnapshotSpec, PersistFunc) error{
+		"save":      (*Backend).SnapshotSequence,
+		"hibernate": (*Backend).HibernateSequence,
+	}
+	for name, sequence := range sequences {
+		for _, persistErr := range []error{nil, errors.New("store full")} {
+			t.Run(fmt.Sprintf("%s, persist %v", name, persistErr), func(t *testing.T) {
+				b, id := newHibernateTestVM(t)
+				var captured string
+				err := sequence(b, t.Context(), id, hibernateStubSpec(b, &hibernateCalls{}), func(_ *types.SnapshotConfig, srcDir string) error {
+					captured = srcDir
+					return persistErr
+				})
+				if !errors.Is(err, persistErr) {
+					t.Fatalf("got %v, want %v", err, persistErr)
+				}
+				if _, statErr := os.Stat(captured); captured == "" || !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("capture dir %q is left behind: %v", captured, statErr)
+				}
+			})
+		}
+	}
+}
+
 type hibernateCalls struct {
 	resumed    bool
 	terminated bool
@@ -214,15 +239,9 @@ func newHibernateTestVM(t *testing.T) (*Backend, string) {
 	t.Helper()
 	b, _ := newMeteringTestBackend(t)
 	const id = "vm-hibernate-test"
-	runDir := shortTempDir(t)
 	seedVMRecord(t, b, id, 1, 512, 1024, true)
-	if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
-		r.State = types.VMStateRunning
-		r.RunDir = runDir
-		return nil
-	}); err != nil {
-		t.Fatalf("seed state: %v", err)
-	}
+	setVMState(t, b, id, types.VMStateRunning)
+	runDir := recordOf(t, b, id).RunDir
 
 	sock := SocketPath(runDir)
 	if err := os.WriteFile(sock, nil, 0o600); err != nil {

@@ -21,14 +21,13 @@ const (
 )
 
 type layerJob struct {
-	conf           *Config
-	idx, total     int
-	layer          v1.Layer
-	digestHex      string
-	workDir        string
-	knownBootHexes map[string]struct{}
-	tracker        progress.Tracker
-	result         *pullLayerResult
+	conf       *Config
+	idx, total int
+	layer      v1.Layer
+	digestHex  string
+	workDir    string
+	tracker    progress.Tracker
+	result     *pullLayerResult
 }
 
 func processLayer(ctx context.Context, j layerJob) error {
