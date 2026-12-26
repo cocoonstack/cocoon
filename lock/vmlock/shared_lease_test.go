@@ -1,6 +1,7 @@
 package vmlock
 
 import (
+	"context"
 	"os/exec"
 	"testing"
 	"time"
@@ -97,6 +98,19 @@ func TestSharedLeaseRebindsAfterExclusiveUnlink(t *testing.T) {
 	}
 	if got, tryErr := probe.TryLock(ctx); tryErr != nil || got {
 		t.Fatalf("exclusive acquired despite a live lease (split lock): got=%v err=%v", got, tryErr)
+	}
+}
+
+func TestSharedLeasesOfOneVMAreHeldAtOnce(t *testing.T) {
+	rootDir := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	for _, holder := range []string{"first", "second"} {
+		lease, err := NewSharedLease(ctx, rootDir, "source")
+		if err != nil {
+			t.Fatalf("%s shared lease: %v", holder, err)
+		}
+		defer lease.Close()
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/cocoonstack/cocoon/cgroup"
+	"github.com/cocoonstack/cocoon/lock/vmlock"
 	"github.com/cocoonstack/cocoon/metering"
 	"github.com/cocoonstack/cocoon/network"
 	"github.com/cocoonstack/cocoon/types"
@@ -22,11 +23,19 @@ type ResizeSpec struct {
 }
 
 func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*types.VM, error) {
-	id, rec, unlock, err := b.lockEntry(ctx, ref)
+	id, err := b.resolveRef(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
+	lease, err := vmlock.NewExclusiveLease(ctx, b.Conf.RootDirPath(), id)
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Close() //nolint:errcheck
+	rec, err := b.entryGuard(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	if err = b.requireStopped(ctx, &rec); err != nil {
 		return nil, err
 	}
@@ -42,7 +51,7 @@ func (b *Backend) Resize(ctx context.Context, ref string, spec ResizeSpec) (*typ
 		return nil, utils.Invalidf("vm %s has a multi-queue NIC, which needs 2 vCPUs or more", id)
 	}
 	if cfg.Storage > old.Storage {
-		if err = growCOW(ctx, DiskPathByRole(rec.StorageConfigs, types.StorageRoleCOW), cfg.Storage); err != nil {
+		if err = growCOW(ctx, lease.File(), DiskPathByRole(rec.StorageConfigs, types.StorageRoleCOW), cfg.Storage); err != nil {
 			return nil, fmt.Errorf("grow the disk of vm %s: %w", id, err)
 		}
 	}

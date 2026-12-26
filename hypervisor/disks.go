@@ -163,7 +163,7 @@ func copyPairs(ctx context.Context, pairs [][2]string) error {
 }
 
 // growCOW grows a stopped VM's COW disk to size: a qcow2 by virtual size, a raw disk together with the ext4 cocoon formatted it with.
-func growCOW(ctx context.Context, path string, size int64) error {
+func growCOW(ctx context.Context, opsLock *os.File, path string, size int64) error {
 	hdr, qcow2, err := utils.ReadQcow2Header(path)
 	if err != nil {
 		return err
@@ -187,18 +187,19 @@ func growCOW(ctx context.Context, path string, size int64) error {
 	}
 	// Shell out: e2fsprogs is the reference ext4 implementation. resize2fs wants a checked filesystem, and e2fsck exits 1 after a repair.
 	log.WithFunc("hypervisor.growCOW").Debugf(ctx, "exec e2fsck, resize2fs %s", path)
-	out, err := runUninterrupted(ctx, "e2fsck", "-f", "-p", path)
+	out, err := runUninterrupted(ctx, opsLock, "e2fsck", "-f", "-p", path)
 	if ee, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || ee.ExitCode() != 1) {
 		return fmt.Errorf("e2fsck: %s: %w", strings.TrimSpace(string(out)), err)
 	}
-	if out, err = runUninterrupted(ctx, "resize2fs", path); err != nil {
+	if out, err = runUninterrupted(ctx, opsLock, "resize2fs", path); err != nil {
 		return fmt.Errorf("resize2fs: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	return nil
 }
 
-func runUninterrupted(ctx context.Context, name string, args ...string) ([]byte, error) {
+func runUninterrupted(ctx context.Context, opsLock *os.File, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), name, args...) //nolint:gosec
+	cmd.ExtraFiles = []*os.File{opsLock}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd.CombinedOutput()
 }
