@@ -688,8 +688,12 @@ func newDiskStubConfig(t *testing.T) stubBackendConfig {
 
 func newMeteringTestBackend(t *testing.T) (*Backend, *meteringcapture.Recorder) {
 	t.Helper()
+	return meteringTestBackendAt(t, t.TempDir())
+}
+
+func meteringTestBackendAt(t *testing.T, dir string) (*Backend, *meteringcapture.Recorder) {
+	t.Helper()
 	const typ = "test-hv"
-	dir := t.TempDir()
 	store := testNamespace(t, typ, dir)
 	rec := meteringcapture.New()
 	return &Backend{

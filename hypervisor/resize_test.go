@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocoonstack/cocoon/lock/vmlock"
+	"github.com/cocoonstack/cocoon/meta/contracttest"
 	"github.com/cocoonstack/cocoon/metering"
 	"github.com/cocoonstack/cocoon/types"
 	"github.com/cocoonstack/cocoon/utils"
@@ -54,6 +56,9 @@ func TestResize(t *testing.T) {
 
 			vm, err := b.Resize(t.Context(), "vm1", tt.spec)
 
+			if _, statErr := os.Stat(vmlock.Path(b.Conf.RootDirPath(), "vm1")); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("ops lock file after Resize: %v, want it gone", statErr)
+			}
 			after := shapeFromConfig(recordOf(t, b, "vm1").Config)
 			if tt.wantErr != "" || tt.want == (metering.Shape{}) {
 				if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
@@ -95,19 +100,9 @@ func TestResizeGrowsTheRawCOWAndItsFilesystem(t *testing.T) {
 	requireTools(t, "mkfs.ext4", "e2fsck", "resize2fs", "dumpe2fs")
 	const gib = int64(1) << 30
 	b, _ := newMeteringTestBackend(t)
-	seedVMRecord(t, b, "vm1", 2, 4*gib, 10*gib, true)
-	cow := filepath.Join(recordOf(t, b, "vm1").RunDir, types.COWRawFileName)
-	if err := createSparseFile(cow, 10*gib); err != nil {
-		t.Fatalf("create cow: %v", err)
-	}
+	cow := seedRawCOW(t, b, "vm1", 10*gib)
 	if err := initCOWFilesystem(t.Context(), cow); err != nil {
 		t.Fatalf("mkfs: %v", err)
-	}
-	if err := b.UpdateRecord(t.Context(), "vm1", func(r *VMRecord) error {
-		r.StorageConfigs = []*types.StorageConfig{{Path: cow, Serial: CowSerial, Role: types.StorageRoleCOW}}
-		return nil
-	}); err != nil {
-		t.Fatalf("record the cow: %v", err)
 	}
 
 	for _, run := range []string{"first", "repeated"} {
@@ -141,7 +136,7 @@ func TestGrowCOWRefusesASizeUnderTheDiskAsInvalid(t *testing.T) {
 	if err := createSparseFile(cow, 2<<20); err != nil {
 		t.Fatalf("create cow: %v", err)
 	}
-	if err := growCOW(t.Context(), cow, 1<<20); !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "is already 2097152 bytes") {
+	if err := growCOW(t.Context(), nil, cow, 1<<20); !errors.Is(err, utils.ErrInvalid) || !strings.Contains(err.Error(), "is already 2097152 bytes") {
 		t.Fatalf("growCOW = %v, want ErrInvalid that names the size", err)
 	}
 }
@@ -154,7 +149,7 @@ func TestGrowCOWGrowsAQcow2ByVirtualSize(t *testing.T) {
 		t.Fatalf("create qcow2: %v", err)
 	}
 	for _, run := range []string{"first", "repeated"} {
-		if err := growCOW(t.Context(), overlay, 20*gib); err != nil {
+		if err := growCOW(t.Context(), nil, overlay, 20*gib); err != nil {
 			t.Fatalf("%s growCOW to 20G: %v", run, err)
 		}
 		hdr, ok, err := utils.ReadQcow2Header(overlay)
@@ -162,7 +157,7 @@ func TestGrowCOWGrowsAQcow2ByVirtualSize(t *testing.T) {
 			t.Errorf("%s growCOW to 20G: header %+v, %v, %v; want virtual size %d", run, hdr, ok, err, 20*gib)
 		}
 	}
-	if err := growCOW(t.Context(), overlay, 15*gib); err == nil || !strings.Contains(err.Error(), "is already") {
+	if err := growCOW(t.Context(), nil, overlay, 15*gib); err == nil || !strings.Contains(err.Error(), "is already") {
 		t.Errorf("growCOW to 15G under a 20G disk: %v; want a refusal", err)
 	}
 }
@@ -181,18 +176,14 @@ func TestGrowCOWRunsResize2fsOnlyAfterACheckedFilesystem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			bin := t.TempDir()
 			ran := filepath.Join(bin, "resize2fs-ran")
-			for tool, script := range map[string]string{"e2fsck": tt.e2fsck, "resize2fs": ": > " + ran} {
-				if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
-					t.Fatalf("write %s: %v", tool, err)
-				}
-			}
+			writeDiskTools(t, bin, tt.e2fsck, ": > "+ran)
 			t.Setenv("PATH", bin)
 			cow := filepath.Join(t.TempDir(), types.COWRawFileName)
 			if err := createSparseFile(cow, 1<<20); err != nil {
 				t.Fatalf("create cow: %v", err)
 			}
 
-			err := growCOW(t.Context(), cow, 2<<20)
+			err := growCOW(t.Context(), nil, cow, 2<<20)
 
 			if _, statErr := os.Stat(ran); (statErr == nil) != tt.wantResize || (err == nil) != tt.wantResize {
 				t.Errorf("growCOW = %v, resize2fs ran = %v; want resize2fs to run = %v", err, statErr == nil, tt.wantResize)
@@ -208,24 +199,10 @@ func TestResizeLandsTheRecordWhenCanceledAfterTheDiskGrew(t *testing.T) {
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatalf("mkfifo: %v", err)
 	}
-	for tool, script := range map[string]string{"e2fsck": ": > " + started + "; read _ < " + gate, "resize2fs": ":"} {
-		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
-			t.Fatalf("write %s: %v", tool, err)
-		}
-	}
+	writeDiskTools(t, bin, ": > "+started+"; read _ < "+gate, ":")
 	t.Setenv("PATH", bin)
 	b, _ := newMeteringTestBackend(t)
-	seedVMRecord(t, b, "vm1", 2, 4*gib, 10*gib, true)
-	cow := filepath.Join(recordOf(t, b, "vm1").RunDir, types.COWRawFileName)
-	if err := createSparseFile(cow, 10*gib); err != nil {
-		t.Fatalf("create cow: %v", err)
-	}
-	if err := b.UpdateRecord(t.Context(), "vm1", func(r *VMRecord) error {
-		r.StorageConfigs = []*types.StorageConfig{{Path: cow, Serial: CowSerial, Role: types.StorageRoleCOW}}
-		return nil
-	}); err != nil {
-		t.Fatalf("record the cow: %v", err)
-	}
+	seedRawCOW(t, b, "vm1", 10*gib)
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		for t.Context().Err() == nil {
@@ -247,6 +224,56 @@ func TestResizeLandsTheRecordWhenCanceledAfterTheDiskGrew(t *testing.T) {
 	}
 }
 
+func TestResizeKilledUnderADiskToolLeavesTheVMLockedUntilTheToolExits(t *testing.T) {
+	for _, running := range []string{"e2fsck", "resize2fs"} {
+		t.Run(running, func(t *testing.T) {
+			bin, dir := t.TempDir(), t.TempDir()
+			started, gate := filepath.Join(bin, "started"), filepath.Join(bin, "gate")
+			if err := syscall.Mkfifo(gate, 0o600); err != nil {
+				t.Fatalf("mkfifo: %v", err)
+			}
+			scripts := map[string]string{"e2fsck": ":", "resize2fs": ":"}
+			scripts[running] = ": > " + started + "; read _ < " + gate
+			writeDiskTools(t, bin, scripts["e2fsck"], scripts["resize2fs"])
+			b, _ := meteringTestBackendAt(t, dir)
+			seedRawCOW(t, b, "vm1", 10<<30)
+			cli := contracttest.WorkerCmd("TestResizeWorker", "META_MP_DIR="+dir, "TMPDIR="+dir, "PATH="+bin)
+			cli.Stdout, cli.Stderr = t.Output(), t.Output()
+			if err := cli.Start(); err != nil {
+				t.Fatalf("start the resize: %v", err)
+			}
+			waitForFile(t, started)
+			if err := cli.Process.Kill(); err != nil {
+				t.Fatalf("kill the resize: %v", err)
+			}
+			_ = cli.Wait()
+
+			unlock, ok, err := b.TryLockVMOps(t.Context(), "vm1")
+			if ok {
+				unlock()
+			}
+			go os.WriteFile(gate, []byte("\n"), 0)
+			if err != nil || ok {
+				t.Fatalf("ops lock while %s runs: taken %v, %v; want it busy", running, ok, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if unlock, err = b.LockVMOps(ctx, "vm1"); err != nil {
+				t.Fatalf("ops lock after %s exited: %v", running, err)
+			}
+			unlock()
+		})
+	}
+}
+
+func TestResizeWorker(t *testing.T) {
+	dir, _ := contracttest.HelperEnv(t)
+	b, _ := meteringTestBackendAt(t, dir)
+	if _, err := b.Resize(t.Context(), "vm1", ResizeSpec{Storage: 20 << 30}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResizeRefusesAVMWhoseDeleteHasBegun(t *testing.T) {
 	b, ledger := newMeteringTestBackend(t)
 	seedVMRecord(t, b, "vm1", 2, 4<<30, 20<<30, true)
@@ -261,6 +288,41 @@ func TestResizeRefusesAVMWhoseDeleteHasBegun(t *testing.T) {
 			t.Errorf("ledger has %+v for a VM that is being deleted", e)
 		}
 	}
+}
+
+func seedRawCOW(t *testing.T, b *Backend, id string, size int64) string {
+	t.Helper()
+	seedVMRecord(t, b, id, 2, 4<<30, size, true)
+	cow := filepath.Join(recordOf(t, b, id).RunDir, types.COWRawFileName)
+	if err := createSparseFile(cow, size); err != nil {
+		t.Fatalf("create cow: %v", err)
+	}
+	if err := b.UpdateRecord(t.Context(), id, func(r *VMRecord) error {
+		r.StorageConfigs = []*types.StorageConfig{{Path: cow, Serial: CowSerial, Role: types.StorageRoleCOW}}
+		return nil
+	}); err != nil {
+		t.Fatalf("record the cow: %v", err)
+	}
+	return cow
+}
+
+func writeDiskTools(t *testing.T, bin, e2fsck, resize2fs string) {
+	t.Helper()
+	for tool, script := range map[string]string{"e2fsck": e2fsck, "resize2fs": resize2fs} {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatalf("write %s: %v", tool, err)
+		}
+	}
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+	}
+	t.Fatalf("%s did not appear", path)
 }
 
 func requireTools(t *testing.T, names ...string) {

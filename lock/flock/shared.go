@@ -17,24 +17,11 @@ type SharedLease struct {
 
 // AcquireShared blocks until path's shared lock is held, rebinding whenever a transient exclusive release unlinked the inode it acquired.
 func AcquireShared(ctx context.Context, path string) (*SharedLease, error) {
-	if err := ctx.Err(); err != nil {
+	f, err := acquireBound(ctx, path, unix.LOCK_SH)
+	if err != nil {
 		return nil, fmt.Errorf("acquire shared lease %s: %w", path, err)
 	}
-	for {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // lock path built by the caller from a validated root
-		if err != nil {
-			return nil, fmt.Errorf("open lease %s: %w", path, err)
-		}
-		lease, err := sharedBound(ctx, f, path)
-		if err != nil {
-			_ = f.Close()
-			return nil, fmt.Errorf("acquire shared lease %s: %w", path, err)
-		}
-		if lease != nil {
-			return lease, nil
-		}
-		_ = f.Close()
-	}
+	return &SharedLease{file: f}, nil
 }
 
 // File returns the locked file to pass through exec.Cmd.ExtraFiles.
@@ -50,26 +37,40 @@ func (l *SharedLease) Close() error {
 	return err
 }
 
-// sharedBound holds LOCK_SH on f once it is the inode bound to path; nil,nil means the inode went stale and the caller must reopen.
-func sharedBound(ctx context.Context, f *os.File, path string) (*SharedLease, error) {
+func acquireBound(ctx context.Context, path string, how int) (*os.File, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	for {
-		err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB)
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // lock path built by the caller from a validated root
+		if err != nil {
+			return nil, err
+		}
+		bound, err := flockBound(ctx, f, path, how)
+		if bound {
+			return f, nil
+		}
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+// flockBound holds how on f and reports whether f is still the inode bound to path; false with a nil error means it went stale and the caller must reopen.
+func flockBound(ctx context.Context, f *os.File, path string, how int) (bool, error) {
+	for {
+		err := unix.Flock(int(f.Fd()), how|unix.LOCK_NB)
 		switch {
 		case err == nil:
 			held, statErr := f.Stat()
-			if statErr != nil {
-				return nil, statErr
-			}
-			if boundToPath(held, path) {
-				return &SharedLease{file: f}, nil
-			}
-			return nil, nil
+			return statErr == nil && boundToPath(held, path), statErr
 		case !errors.Is(err, unix.EWOULDBLOCK):
-			return nil, err
+			return false, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return false, ctx.Err()
 		case <-time.After(retryDelay):
 		}
 	}
